@@ -99,7 +99,7 @@ To replay a validation-window release after acquiring the pinned basemap and opt
 
 [Coastal Europe](.github/workflows/coast.yml) runs on **the third day of each month at 04:17 UTC** and on changes to the geographic policy on main. A manual run with an extract ID such as `malta` builds only a pilot and cannot publish. Leave the ID empty for Europe. Manual publication also requires the publish switch on main. The [ten-window workflow](.github/workflows/europe.yml) is manual and cannot update the release.
 
-1. Select shoreline cells using the pinned OpenCPN Full data. A 32-pixel-per-degree Low mask flood-filled from the configured seas suppresses inland lakes, allowing one cell of tolerance for the coarser geometry. The planner intersects the selected grid with the live Geofabrik index. It checks that all original control windows remain accounted for.
+1. Select shoreline cells using the pinned OpenCPN Full data. A 32-pixel-per-degree Low mask flood-filled from the configured seas suppresses inland lakes, allowing one cell of tolerance for the coarser geometry. The [versioned grid](config/coast-grid-v1.json) pins the intersection with the Geofabrik extract boundaries. Only the data inside those boundaries refresh monthly. It checks that all original control windows remain accounted for.
 2. Process up to ten [regional PBFs](https://download.geofabrik.de/) in parallel. Each worker resolves member ways before routing complete objects into 0.06° padded windows. Separate runners retry failed downloads twice. The inventory records URLs, PBF replication times, SHA-256 hashes and source-level geometry rejections. Incomplete relations are excluded and reported. The workflow does not splice a broken polygon together from partial extracts.
 3. Run up to sixteen tile jobs concurrently, with three generator processes on each runner. Select the highest complete revision for each typed OSM identity. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
 4. A single coordinator validates the complete plan, source revisions and disjoint grid before updating the release. The worker artifacts and per-cell preservation evidence are retained for seven days. Rerun failed jobs within that interval.
@@ -107,7 +107,6 @@ To replay a validation-window release after acquiring the pinned basemap and opt
 To run the same small pilot locally, install the reader and generation dependencies above and use a clean directory for each stage.
 
 ```sh
-python -m pip install scipy==1.17.0
 mkdir -p out-coast
 python tools/coast_plan.py cache out-coast/plan.json --pilot malta
 python tools/coast_extract.py out-coast/plan.json malta out-coast/routed
@@ -115,6 +114,8 @@ python tools/coast_build.py out-coast/plan.json 0 cache out-coast/routed out-coa
 python tools/coast_assemble.py out-coast/plan.json out-coast/cells out-coast/product
 build/osea-inspect out-coast/product/catalog.json --verify
 ```
+
+To revise geographic coverage, install `scipy==1.17.0` and run `python tools/coast_plan.py cache out-coast/plan.json --write-grid config/coast-grid-v1.json`. Review changes to the input URLs and grid spans before committing. Each span stores the latitude row, first longitude column and exclusive last column in quarter degrees. The source index hash is independent of the monthly OSM revisions.
 
 For a repeat build, save the plan and each original PBF. Pass each PBF via `--pbf PATH` and compare its hash to the published source inventory. A moving upstream URL may later serve different content.
 

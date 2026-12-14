@@ -28,7 +28,9 @@ class Located:
     def __init__(self, paths):
         self.items = {}
         for path in paths:
-            with zstd.ZstdDecompressor().stream_reader(path.open("rb")) as reader:
+            with zstd.ZstdDecompressor().stream_reader(
+                path.open("rb"), read_across_frames=True
+            ) as reader:
                 decoder = cbor2.CBORDecoder(reader)
                 while True:
                     try:
@@ -61,7 +63,9 @@ def build_one(args):
     files = []
     for k in names:
         name = filename(cell, k)
-        if name in meta[k]["files"]:
+        if name not in meta[k]["files"]:
+            raise ValueError("missing cell inventory " + name)
+        if meta[k]["files"][name] is not None:
             if digest(src / name) != meta[k]["files"][name]:
                 raise ValueError("changed routed objects")
             files.append(src / name)

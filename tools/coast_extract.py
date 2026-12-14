@@ -1,7 +1,7 @@
 """Stream one Geofabrik PBF once for membership and once for located objects."""
 
 import argparse
-from collections import Counter
+from collections import Counter, OrderedDict
 from contextlib import ExitStack
 import json
 from pathlib import Path
@@ -80,6 +80,31 @@ def filename(cell, source):
     return f"{source}.{cell[0]}.{cell[1]}.cbor.zst"
 
 
+class Streams:
+    """Bound file descriptors and codec memory even for Arctic-sized extracts."""
+
+    def __init__(self, limit=192):
+        self.limit = limit
+        self.opened = OrderedDict()
+        self.written = set()
+
+    def write(self, path, data):
+        if path not in self.opened:
+            if len(self.opened) >= self.limit:
+                self.opened.popitem(last=False)[1].close()
+            mode = "ab" if path in self.written else "wb"
+            self.opened[path] = zstd.ZstdCompressor(level=2).stream_writer(
+                path.open(mode)
+            )
+            self.written.add(path)
+        self.opened.move_to_end(path)
+        self.opened[path].write(data)
+
+    def close(self):
+        while self.opened:
+            self.opened.popitem()[1].close()
+
+
 def extract(plan, source, path, out):
     out.mkdir(parents=True, exist_ok=True)
     who = sorted(plan["sources"]).index(source)
@@ -94,10 +119,11 @@ def extract(plan, source, path, out):
         raise ValueError("source has no planned coverage")
     windows = [s.box(*bounds(cell)).buffer(ctx).envelope for cell in cells]
     tree = s.STRtree(windows)
-    outputs = {}
+    outputs = Streams()
     rejected = Counter()
     counts = Counter()
     with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+        stack.callback(outputs.close)
         rel = Relations(Path(tmp) / "members.sqlite")
         stack.callback(rel.db.close)
         wanted = rel.scan(path)
@@ -116,12 +142,7 @@ def extract(plan, source, path, out):
             geoms = s.from_wkb([q[-1] for q in queue])
             for i, j in tree.query(geoms, predicate="intersects").T:
                 j = int(j)
-                if j not in outputs:
-                    target = out / filename(cells[j], source)
-                    outputs[j] = stack.enter_context(
-                        zstd.ZstdCompressor(level=2).stream_writer(target.open("wb"))
-                    )
-                outputs[j].write(cbor2.dumps(queue[i]))
+                outputs.write(out / filename(cells[j], source), cbor2.dumps(queue[i]))
                 counts["routed"] += 1
             queue.clear()
 
@@ -197,11 +218,10 @@ def extract(plan, source, path, out):
             origin[1] = who
             route(key, t, origin, g.wkb)
         flush()
-    files = {
-        filename(cell, source): digest(out / filename(cell, source))
-        for cell in cells
-        if (out / filename(cell, source)).exists()
-    }
+    files = {}
+    for cell in cells:
+        target = out / filename(cell, source)
+        files[target.name] = digest(target) if target in outputs.written else None
     meta = dict(
         url=plan["sources"][source],
         sha256=digest(path),

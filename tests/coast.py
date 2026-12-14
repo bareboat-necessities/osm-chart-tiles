@@ -53,6 +53,44 @@ def pbf(path, v):
 
 
 class Coast(unittest.TestCase):
+    def test_europe(self):
+        policy = coast_plan.config("coast-v1")
+        plan = coast_plan.pinned(policy, None)
+        all_cells = [
+            cell for job in plan["jobs"].values() for cell, keys in job["cells"]
+        ]
+        self.assertEqual(len(all_cells), len(set(all_cells)))
+        self.assertEqual(len(all_cells), 6565)
+        self.assertEqual(len(plan["sources"]), 76)
+        self.assertLessEqual(len(plan["jobs"]), policy["workers"])
+        # Atlantic, Baltic, Channel, Mediterranean, Black Sea and Arctic.
+        for lon, lat in [
+            (-9.14, 38.7),
+            (24.96, 60.15),
+            (1.31, 51.12),
+            (12.34, 45.43),
+            (30.74, 46.48),
+            (15.64, 78.22),
+        ]:
+            import math
+
+            self.assertIn((math.floor(lon * 4), math.floor(lat * 4)), set(all_cells))
+        self.assertNotIn((9, 195), all_cells)
+
+    def test_many_destinations(self):
+        import cbor2
+
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp) / "first", Path(tmp) / "second"
+            outputs = coast_extract.Streams(limit=1)
+            for i, dest in enumerate([first, second, first]):
+                outputs.write(
+                    dest, cbor2.dumps([f"n{i}", {}, [1, 0, "", []], s.Point(i, 0).wkb])
+                )
+            outputs.close()
+            db = coast_build.Located([first, second])
+            self.assertEqual(list(db.items), ["n0", "n2", "n1"])
+
     def test_shards(self):
         policy = dict(
             sourceGroups={"coast": ["a", "b"]}, contextDegrees=0.06, workers=2

@@ -120,6 +120,11 @@ def plan(cells, policy, idx, pilot=None):
             )
         )
         work.append([cell, active])
+    return split(policy, {k: v[0] for k, v in src.items()}, work, pilot)
+
+
+def split(policy, urls, work, pilot):
+    keys = sorted(urls)
     if not work:
         raise ValueError("no coastal cells selected")
     # Keep neighbouring cells and sources together to bound transfer.
@@ -137,14 +142,79 @@ def plan(cells, policy, idx, pilot=None):
     if max(len(jobs), len(used)) > 256:
         raise ValueError("Actions matrix overflow")
     return dict(
-        policy=policy, jobs=jobs, sources={k: src[k][0] for k in used}, pilot=pilot
+        policy=policy, jobs=jobs, sources={k: urls[k] for k in used}, pilot=pilot
     )
 
 
-def main(cache, out, pilot):
-    policy = config("coast-v1")
-    cache.mkdir(parents=True, exist_ok=True)
-    basemap(cache)
+def signature(policy):
+    import hashlib
+
+    return hashlib.sha256(
+        json.dumps([policy, config("basemap")["sha256"]], sort_keys=True).encode()
+    ).hexdigest()
+
+
+def write_coverage(result, target):
+    """Geographic config only. Group equal input sets into horizontal runs."""
+    from collections import defaultdict
+
+    groups = defaultdict(list)
+    for job in result["jobs"].values():
+        for (x, y), keys in job["cells"]:
+            groups[tuple(keys)].append((y, x))
+    doc = {
+        "policySha256": signature(result["policy"]),
+        "indexSha256": result["indexSha256"],
+        "urls": result["sources"],
+        "coverage": [],
+    }
+    for keys, cells in sorted(groups.items()):
+        runs = []
+        for y, x in sorted(cells):
+            if runs and runs[-1][0] == y and runs[-1][2] == x:
+                runs[-1][2] += 1
+            else:
+                runs.append([y, x, x + 1])
+        doc["coverage"].append([list(keys), runs])
+    # One row per set of inputs, keeping the quarter-degree spans together.
+    lines = [json.dumps(row, separators=(",", ":")) for row in doc.pop("coverage")]
+    target.write_text(
+        json.dumps(doc, sort_keys=True, indent=2)[:-2]
+        + ',\n  "coverage": [\n    '
+        + ",\n    ".join(lines)
+        + "\n  ]\n}\n"
+    )
+
+
+def pinned(policy, pilot):
+    doc = config("coast-grid-v1")
+    if signature(policy) != doc["policySha256"]:
+        raise ValueError("regenerate coastal configuration")
+    urls = doc["urls"]
+    if set(urls) != {k for group in policy["sourceGroups"].values() for k in group}:
+        raise ValueError("source configuration mismatch")
+    work = []
+    seen = set()
+    for names, runs in doc["coverage"]:
+        if not names or names != sorted(set(names)) or set(names) - urls.keys():
+            raise ValueError("invalid input set")
+        if pilot and pilot not in names:
+            continue
+        for y, start, end in runs:
+            if not (-720 <= start < end <= 720 and -360 <= y < 360):
+                raise ValueError("invalid coverage row")
+            for x in range(start, end):
+                cell = (x, y)
+                if cell in seen:
+                    raise ValueError("duplicate ownership")
+                seen.add(cell)
+                work.append([cell, names])
+    result = split(policy, urls, work, pilot)
+    result["indexSha256"] = doc["indexSha256"]
+    return result
+
+
+def refresh(cache, policy, target):
     indexfile = cache / "geofabrik.json"
     h = fetch(dict(url=policy["index"], bytes=24 << 20), indexfile, True)
     cells = coast_mask(cache, policy).tolist()
@@ -153,8 +223,20 @@ def main(cache, out, pilot):
         cells.extend(
             [int(x * 4), int(y * 4)] for x, y, _, _ in tiles(windows[k]["view"])
         )
-    result = plan(cells, policy, json.loads(indexfile.read_bytes()), pilot)
+    result = plan(cells, policy, json.loads(indexfile.read_bytes()))
     result["indexSha256"] = h
+    write_coverage(result, target)
+    return result
+
+
+def main(cache, out, pilot, new_grid=None):
+    policy = config("coast-v1")
+    cache.mkdir(parents=True, exist_ok=True)
+    basemap(cache)
+    if new_grid and pilot:
+        raise ValueError("a pilot cannot change coverage")
+    result = refresh(cache, policy, new_grid) if new_grid else pinned(policy, pilot)
+    windows = config("europe-v1")["regions"]
     if not pilot:
         planned = {cell for job in result["jobs"].values() for cell, _ in job["cells"]}
         for name, spec in windows.items():
@@ -204,5 +286,6 @@ if __name__ == "__main__":
     parser.add_argument("cache", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--pilot")
+    parser.add_argument("--write-grid", type=Path)
     args = parser.parse_args()
-    main(args.cache, args.output, args.pilot)
+    main(args.cache, args.output, args.pilot, args.write_grid)

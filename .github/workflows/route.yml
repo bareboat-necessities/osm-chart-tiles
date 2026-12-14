@@ -23,7 +23,7 @@ jobs:
       max-parallel: 10
       matrix:
         source: ${{ fromJSON(inputs.sources) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.attempt == 2 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 330
     env:
       SOURCE: ${{ matrix.source }}
