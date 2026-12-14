@@ -131,9 +131,11 @@ def blocks(b, levels, records, deep):
             if g.is_empty:
                 continue
             row = {"id": tile_id(b) + "/" + k, "class": k, "paths": list(paths(g, 2))}
-            if k == "LandArea":
+            # If a real shoreline follows the frame of an otherwise water-only
+            # cell, preserve its evidence on the sole surface row.
+            if not rows:
                 row["edges"] = list(paths(cut(land.boundary, rect), 1))
-            else:
+            if k == "UnsurveyedArea":
                 row["attrs"] = {"osea:reducePattern": deep}
             rows.append(row)
         yield 0, i, len(rows), 0, b, encode(rows)

@@ -59,6 +59,30 @@ def pbf(path, v, *, moved=False, removed=False):
 
 
 class Coast(unittest.TestCase):
+    def test_shoreline_along_frame(self):
+        from audit import audit_tiles
+        from codec import blocks, pack_tile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            west = s.box(-1, -1, 0.25, 1)
+
+            def verify(east):
+                tiles = []
+                for i, land in enumerate((west, east)):
+                    b = (i / 4, 0, (i + 1) / 4, 0.25)
+                    levels = [(land, s.box(*b).difference(land))] * 5
+                    raw = pack_tile(b, blocks(b, levels, [], False), 1)
+                    (root / str(i)).write_bytes(raw)
+                    tiles.append(dict(pack=str(i), offset=0, length=len(raw)))
+                return audit_tiles(root, dict(tiles=tiles, generation="test"), {})
+
+            self.assertEqual(verify(west)["counts"]["sharedEdges"], 5)
+            # Reject a missing real edge or two land sides claiming one.
+            for east in (s.box(-1, -1, 0.24, 1), s.box(0.25, -1, 1, 1)):
+                with self.assertRaisesRegex(ValueError, "surface seam"):
+                    verify(east)
+
     def test_superseded_before_routing(self):
         plan = dict(
             policy=dict(contextDegrees=0.06),
