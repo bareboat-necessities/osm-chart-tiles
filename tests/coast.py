@@ -174,6 +174,16 @@ class Coast(unittest.TestCase):
                     coast_plan.main(base, base / "plan.json", None, grid)
             self.assertEqual(grid.read_text(), "existing")
 
+    def test_repaired_surface_clip(self):
+        from spatial import window_cut
+
+        # An OSMSHP polygon with a collapsed spike has both line and area parts.
+        g = s.make_valid(s.Polygon([(0, 0), (2, 0), (2, 1), (3, 1), (2, 1), (0, 1)]))
+        self.assertEqual(g.geom_type, "GeometryCollection")
+        window = s.box(0.5, -1, 2.5, 2)
+        for frame in (None, s.box(1, 0, 2, 1).boundary):
+            self.assertTrue(window_cut(g, window, frame).equals(s.box(0.5, 0, 2, 1)))
+
     def test_europe(self):
         policy = coast_plan.config("coast-v1")
         plan = coast_plan.pinned(policy, None)

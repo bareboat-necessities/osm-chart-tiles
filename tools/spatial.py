@@ -80,8 +80,15 @@ def index(path):
 def window_cut(geom, window, frame):
     # Insert exact grid-edge crossings on the original segment before the
     # padded clip can round either endpoint differently on neighbouring jobs.
+    # make_valid can return an area plus collapsed lines or points. Only
+    # polygon components classify a surface. GEOS precision overlays require
+    # a uniform dimension, including after nodes are inserted on the frame.
+    if geom.geom_type == "GeometryCollection":
+        geom = polygons(geom)
     if frame is not None and geom.intersects(frame):
         geom = s.difference(geom, frame, grid_size=GRID)
+        if geom.geom_type == "GeometryCollection":
+            geom = polygons(geom)
     return cut(geom, window)
 
 
