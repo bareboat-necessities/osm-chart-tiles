@@ -31,8 +31,15 @@ def freeze(cache, out):
                     sha256=digest(target),
                 )
                 source = target
-            elif not item["url"].startswith("https://api.openstreetmap.org/"):
+            elif not item["url"].startswith(
+                "https://api.openstreetmap.org/"
+            ) and not item.get("archive"):
                 continue
+            elif source.suffix == ".pbf":
+                with osmium.io.Reader(str(source)) as reader:
+                    item["sourceDate"] = reader.header().get(
+                        "osmosis_replication_timestamp"
+                    )
             if digest(source) != item["sha256"]:
                 raise ValueError("snapshot mismatch")
             target = out / (source.stem + ".osm.pbf")

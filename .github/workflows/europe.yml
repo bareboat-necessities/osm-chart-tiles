@@ -11,6 +11,7 @@ on:
         type: boolean
         default: false
   schedule:
+    # Third day of every month, 04:17 UTC.
     - cron: '17 4 3 * *'
   push:
     branches: [release/tiles-europe-v1]
@@ -64,7 +65,7 @@ jobs:
         run: |
           mkdir -p out
           trap 'echo "Failed to freeze sources for $REGIONS" > "out/sources-${{ strategy.job-index }}.failure.txt"' ERR
-          python tools/sources.py cache $REGIONS --bathymetry
+          python tools/sources.py cache $REGIONS --bathymetry --refresh
           python tools/snapshot.py freeze cache out
       - name: Generate and validate surfaces
         env:
@@ -110,6 +111,7 @@ jobs:
           python tools/measure.py out product > product/measurements.json
           python tools/evidence.py product
           python tools/audit.py product
+          cp build/osea-inspect product/osea-inspect
       - uses: actions/upload-artifact@v4
         with:
           name: osea-europe
@@ -142,6 +144,9 @@ jobs:
           name: osea-europe
           path: product
       - run: python -m pip install numpy==2.3.5 shapely==2.2.0 pyproj==3.8.0
-      - run: python tools/publish.py product
+      - name: Publish only changed chart data
+        run: |
+          chmod +x product/osea-inspect
+          python tools/publish.py product product/osea-inspect
         env:
           GH_TOKEN: ${{ github.token }}

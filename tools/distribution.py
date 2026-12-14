@@ -166,7 +166,7 @@ def validate(root, catalog, exe=None, packs_only=False):
         ):
             raise ValueError("bad asset")
     seen = set()
-    ends = {}
+    intervals = {}
     for t in c["tiles"]:
         b = t["bounds"]
         p = t["pack"]
@@ -182,20 +182,37 @@ def validate(root, catalog, exe=None, packs_only=False):
             raise ValueError("overlapping grid")
         if (
             p not in c["assets"]
-            or t["offset"] != ends.get(p, 0)
+            or not p.endswith(".pack")
+            or type(t["offset"]) is not int
+            or type(t["length"]) is not int
+            or t["offset"] < 0
             or not 0 < t["length"] <= MAX
+            or t["offset"] + t["length"] > c["assets"][p]["bytes"]
         ):
             raise ValueError("invalid extent")
         with (root / p).open("rb") as f:
             f.seek(t["offset"])
             if sha(f.read(t["length"])) != t["sha256"]:
                 raise ValueError("tile digest")
-        ends[p] = t["offset"] + t["length"]
+        intervals.setdefault(p, []).append((t["offset"], t["length"]))
         seen.add(t["id"])
-    if any(
-        ends.get(k) != a["bytes"] for k, a in c["assets"].items() if k.endswith(".pack")
-    ):
-        raise ValueError("pack end mismatch")
+    for name, asset in c["assets"].items():
+        if not name.endswith(".pack"):
+            continue
+        if name not in intervals:
+            raise ValueError("unreferenced pack")
+        end = 0
+        gaps = []
+        for start, length in sorted(intervals[name]):
+            if start < end:
+                raise ValueError("overlapping pack slices")
+            if start > end:
+                gaps.append([end, start - end])
+            end = start + length
+        if end < asset["bytes"]:
+            gaps.append([end, asset["bytes"] - end])
+        if gaps != asset.get("unused", []):
+            raise ValueError("unaccounted pack bytes")
     if exe:
         subprocess.run([str(exe), str(root / "catalog.json"), "--verify"], check=True)
 

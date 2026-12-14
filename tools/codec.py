@@ -59,6 +59,18 @@ def encode(rows):
     return cbor2.dumps([list(pool), values], canonical=True)
 
 
+def quantized_anchor(point, bounds):
+    # Clamp rounded E7 coordinates to the anchor's half-open grid cell.
+    # The same grid width applies to every fragment, including non-owners.
+    xy = point.coords[0]
+    cell = e7([bounds[2] - bounds[0], bounds[3] - bounds[1]])
+    result = []
+    for x, rounded, step in zip(xy, e7(xy), cell):
+        low = math.floor(x / (step / 1e7)) * step
+        result.append(max(low, min(low + step - 1, rounded)))
+    return result
+
+
 def fragment(r, b):
     g = r["g"]
     rect = box(*b)
@@ -86,7 +98,7 @@ def fragment(r, b):
         **r,
         "paths": coords,
         "edges": edges,
-        "anchorE7": e7(r["anchor"].coords[0]),
+        "anchorE7": quantized_anchor(r["anchor"], b),
         "owner": owns(b, r["anchor"]) and r["symbol"],
         "bbox": display,
     }

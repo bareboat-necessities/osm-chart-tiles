@@ -212,7 +212,7 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
           "unsupported catalog grid");
   Catalog c;
   std::set<std::string> ids;
-  std::map<std::string, uint64_t> ends;
+  std::map<std::string, std::vector<std::pair<uint64_t, uint64_t>>> slices;
   for (auto &t : j.at("tiles")) {
     auto name = t.at("pack").get<std::string>();
     require(name.size() == 69 && name.ends_with(".pack") &&
@@ -231,13 +231,31 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
                     std::string::npos,
             "invalid tile identity");
     require(r.length >= 28 && r.length <= limits.tileBytes &&
-                r.offset == ends[name] && r.offset <= uint64_t(1) << 31,
+                r.offset <= (uint64_t(1) << 31) &&
+                r.length <= (uint64_t(1) << 31) - r.offset,
             "bad pack interval");
-    ends[name] += r.length;
+    slices[name].emplace_back(r.offset, r.length);
     c.tiles.push_back(r);
   }
-  for (auto &[key, end] : ends)
-    require(j.at("assets").at(key).at("bytes") == end, "pack length mismatch");
+  for (auto &[key, ranges] : slices) {
+    auto &asset = j.at("assets").at(key);
+    auto length = asset.at("bytes").get<uint64_t>();
+    require(length > 0 && length <= (128ull << 20), "invalid pack length");
+    std::sort(ranges.begin(), ranges.end());
+    uint64_t end = 0;
+    Json gaps = Json::array();
+    for (auto [start, size] : ranges) {
+      require(start >= end && start + size <= length,
+              "overlapping or out-of-bounds pack interval");
+      if (start > end)
+        gaps.push_back({end, start - end});
+      end = start + size;
+    }
+    if (length > end)
+      gaps.push_back({end, length - end});
+    require(gaps == asset.value("unused", Json::array()),
+            "unaccounted pack bytes");
+  }
   j.erase("tiles");
   c.metadata = std::move(j);
   return c;

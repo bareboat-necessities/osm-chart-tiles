@@ -89,6 +89,9 @@ def freeze(cache, regions, refresh=False):
     for name in regions:
         reg = plan["regions"][name]
         for i, item in enumerate(reg["inputs"]):
+            live = item.get("refreshUrl", item.get("origin"))
+            if refresh and live:
+                item = reg["inputs"][i] = {"url": live, "archive": True}
             url = item["url"]
             path = (
                 url.split("/")[-1]

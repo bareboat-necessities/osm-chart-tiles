@@ -4,11 +4,17 @@ The OCT project uses **.osea** for a geographic tile and **.pack** for a transpo
 
 ## Coverage and addressing
 
-Grid edges are multiples of 2,500,000 E7. West and south are inclusive. North and east are exclusive for point ownership. Both fragments of a cut path retain the shared endpoint. A line on an edge belongs to the northern or eastern tile. The logical name is `<westE7>_<southE7>.osea`. Regional samples are inside Europe. Wrapping and polar caps are outside the profile. Query bounds use closed intersection to find potential display hits.
+Grid edges are multiples of 2,500,000 E7. West and south are inclusive. North and east are exclusive for point ownership. When rounding a computed anchor would move it across the east or north edge, the encoder clamps it to the final E7 coordinate of its original cell for all fragments. Both fragments of a cut path retain the shared endpoint. A line on an edge belongs to the northern or eastern tile. The logical name is `<westE7>_<southE7>.osea`. Regional samples are inside Europe. Wrapping and polar caps are outside the profile. Query bounds use closed intersection to find potential display hits.
 
 The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin versions, grid spacing, generation, attribution, sources, basemap components, optional ETOPO, compression, availability, tiles and assets. A generation is the SHA-256 of the canonical sorted compact JSON without the generation key, with UTF-8 characters and one LF. The hosted generator records its commit in `generatorRevision`. A local run without GITHUB_SHA writes null. Each immutable asset name starts with its lowercase SHA-256. The stable entry contains the same bytes as the immutable catalog. The pack is a concatenation of exact tile bytes. The external index is the catalog. Each tile record includes a pack filename, URL, byte offset relative to the start of the pack, length, SHA-256 of that slice, name, bounds, display bounds and region. Read the half-open byte interval [offset, offset + length). No archive decompression is needed for other cells.
 
 `available` indicates a built window. `empty-nautical` has a verified surface with zero nautical rows. `unbuilt` denotes regions deliberately omitted from the run. `unavailable` is the default outside configured samples. Failed shards produce an error artifact and block catalog replacement. None of these states certifies clear water.
+
+### Reuse across releases
+
+A later catalog can keep some tiles of an immutable pack while other tiles move to a different pack. Optional `assets[pack].unused` is the sorted list of maximal unreferenced intervals as `[byteOffset, byteLength]` pairs. An absent field is an empty list. Offsets refer to the original pack. Every byte must belong either to one active interval or to a declared unused interval. The reader rejects overlaps, out-of-bounds slices and undeclared gaps. Never discover tiles by scanning a pack. The catalog is authoritative. A complete download of a retained pack can include superseded bytes.
+
+Previous prerelease readers require contiguous active slices. Upgrade before using a catalog with unused intervals. The individual .osea files and Zstandard frames are unchanged. An update reuses local packs by their original hashes.
 
 ## Tile header and block directory
 

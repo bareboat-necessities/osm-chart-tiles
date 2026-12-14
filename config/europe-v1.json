@@ -118,6 +118,7 @@
       "inputs": [
         {
           "url": "https://download.geofabrik.de/europe/monaco/monaco-260101.osm.pbf",
+          "refreshUrl": "https://download.geofabrik.de/europe/monaco-latest.osm.pbf",
           "date": "2026-01-01T21:21:30Z",
           "sha256": "2c0debd7676c0d0d80ec534251cb004a6797441d14512cb83d01fe1ad81363bf"
         },
