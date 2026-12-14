@@ -278,10 +278,15 @@ class Release:
 def producer(run):
     if not run:
         # A rollout can attach to a running, automatic production build on main.
-        data = api("actions/workflows/coast.yml/runs?branch=main&status=in_progress")
+        # GitHub reports a running matrix as queued between worker starts.
+        data = api("actions/workflows/coast.yml/runs?branch=main&per_page=30")
         matches = [
-            x for x in data["workflow_runs"] if x["event"] in ("push", "schedule")
+            x
+            for x in data["workflow_runs"]
+            if x["event"] in ("push", "schedule")
+            and x["status"] in ("queued", "in_progress")
         ]
+        matches.sort(key=lambda x: x["status"] != "in_progress")
         if not matches:
             print("No active automatic Europe generation")
             return None

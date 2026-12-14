@@ -60,6 +60,31 @@ class Rolling(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "untrusted"):
                 coordinate.producer(42)
 
+    def test_active_matrix(self):
+        meta = dict(
+            id=42,
+            head_branch="main",
+            event="push",
+            status="queued",
+            path=".github/workflows/coast.yml",
+            head_repository={"full_name": publish.REPO},
+        )
+        with patch.object(
+            coordinate,
+            "api",
+            side_effect=[
+                {
+                    "workflow_runs": [
+                        dict(meta, id=44, status="completed"),
+                        dict(meta, id=43, event="pull_request"),
+                        meta,
+                    ]
+                },
+                meta,
+            ],
+        ):
+            self.assertEqual(coordinate.producer(0), 42)
+
     def test_plan_startup(self):
         with patch.object(coordinate.time, "sleep") as wait, patch.object(
             coordinate, "artifacts", side_effect=[{}, {"plan": 123}, {}]
