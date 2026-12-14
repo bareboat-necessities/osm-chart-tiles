@@ -24,6 +24,30 @@ from spatial import offshore, partition, project
 
 
 class Policy(unittest.TestCase):
+    def test_mixed_harbour_site(self):
+        # Porto di Ravenna r4820206 combines polygon and linear members.
+        from shapely.geometry import GeometryCollection, LineString
+        from codec import fragment
+
+        site = GeometryCollection(
+            [box(0.2, 0.2, 1.2, 0.6), LineString([(0.5, 0.8), (1.4, 0.8)])]
+        )
+        row = dict(
+            id="r4820206/HarbourFacility",
+            g=site,
+            display=site.bounds,
+            symbol=True,
+            anchor=site.representative_point(),
+        )
+        tiles = [fragment(row, (i, 0, i + 1, 1)) for i in range(2)]
+        self.assertEqual(sum(f["owner"] for f in tiles), 1)
+        for f in tiles:
+            self.assertEqual(f["id"], row["id"])
+            self.assertEqual([path[0] for path in f["paths"]], [2, 1])
+            self.assertTrue(f["edges"])
+            for line in f["edges"]:
+                self.assertFalse(line[1] == 10000000 and all(x == 0 for x in line[3::2]))
+
     def test_preservation_regressions(self):
         a = dict(
             candidates=1,

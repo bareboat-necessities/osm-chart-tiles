@@ -71,9 +71,14 @@ def quantized_anchor(point, bounds):
     return result
 
 
-def fragment(r, b):
-    g = r["g"]
-    rect = box(*b)
+def clipped_parts(g, rect, b):
+    # A harbour site may combine pier lines with terminal polygons. GEOS
+    # precision overlays require homogeneous input. Clip each member at its
+    # own dimension, keeping one relation identity and one symbol anchor.
+    if g.geom_type in ("GeometryCollection", "MultiPoint"):
+        for member in g.geoms:
+            yield from clipped_parts(member, rect, b)
+        return
     d = int(s.get_dimensions(g))
     if d == 0 and not owns(b, g):
         return
@@ -90,9 +95,23 @@ def fragment(r, b):
     if not coords:
         return
     edges = list(paths(cut(g.boundary, rect), 1)) if d == 2 else []
+    yield coords, edges, clipped.bounds
+
+
+def fragment(r, b):
+    g = r["g"]
+    pieces = list(clipped_parts(g, box(*b), b))
+    if not pieces:
+        return
+    if len(pieces) == 1:
+        coords, edges, bounds = pieces[0]
+    else:
+        coords = [path for paths_, _, _ in pieces for path in paths_]
+        edges = [path for _, lines, _ in pieces for path in lines]
+        bounds = s.total_bounds([box(*extent) for _, _, extent in pieces])
     x, y, u, v = g.bounds
     w, south, e, n = r["display"]
-    x0, y0, x1, y1 = clipped.bounds
+    x0, y0, x1, y1 = bounds
     display = (x0 + w - x, y0 + south - y, x1 + e - u, y1 + n - v)
     return {
         **r,
