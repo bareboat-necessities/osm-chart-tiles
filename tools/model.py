@@ -33,6 +33,7 @@ LADDER = [
 ]
 
 
+@lru_cache(None)
 def table(s):
     return dict(x.split("=") for x in s.split())
 
@@ -566,7 +567,7 @@ def components(t, kinds):
                 yield "SpanOpening", a, ""
 
 
-def scales(records, metric):
+def scales(records, metric, cell=None):
     # Calculate on logical anchors once, independently of the destination grid.
     objects = {r["osm"]: r for r in records if r["class"] != "Building"}
     keys = sorted(objects)
@@ -606,6 +607,16 @@ def scales(records, metric):
             + [0]
         )
         width = max(np.ptp(np.array(metric(r["g"]).bounds).reshape(2, 2), axis=0))
+        if cell is not None:
+            x, y, e, north = r["g"].bounds
+            # A long object may have its anchor outside a worker's halo.
+            # Compute one context-independent threshold for every such fragment.
+            if x <= cell[0] or y <= cell[1] or e >= cell[2] or north >= cell[3]:
+                n = rank = 0
+                width = (
+                    max(north - y, (e - x) * math.cos(math.radians((north + y) / 2)))
+                    * 111320
+                )
         index = (
             base
             + (1 if not n else -min(4, n // 8 + int(rank > 4)))

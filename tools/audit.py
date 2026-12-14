@@ -74,6 +74,10 @@ def audit(root):
         summary = preservation(data)
     else:
         summary = {}
+    return audit_tiles(root, catalog, summary)
+
+
+def audit_tiles(root, catalog, summary, edges=None):
     seam = {}
     symbols = set()
     identities = {}
@@ -112,6 +116,15 @@ def audit(root):
                 ]:
                     key = lod, a, z
                     edge = land.intersection(s.LineString([a, z]))
+                    if edges is not None:
+                        from distribution import sha
+
+                        # Points of tangency have zero length and do not classify an edge.
+                        lines = [line for line in s.get_parts(edge) if line.length]
+                        signature = sha(
+                            s.normalize(s.line_merge(s.MultiLineString(lines))).wkb
+                        )
+                        edges.append([lod, a, z, signature])
                     if key in seam:
                         counts["sharedEdges"] += 1
                         require(

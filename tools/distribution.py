@@ -32,32 +32,8 @@ def assemble(src, out, names, target=64 << 20):
     if not 0 < target <= MAX:
         raise ValueError("invalid pack capacity")
     out.mkdir(parents=True, exist_ok=True)
+    catalog = template()
     plan = config("europe-v1")
-    catalog = dict(
-        format=1,
-        generatorRevision=os.environ.get("GITHUB_SHA"),
-        schema=1,
-        extensions=1,
-        scamin=1,
-        mapping=2,
-        grid=plan["step"],
-        basemap=config("basemap"),
-        attribution="© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OpenCPN OSMSHP",
-        availability={},
-        tiles=[],
-        assets={},
-        sources={},
-        compression={"codec": "zstd", "maxWindow": 8 << 20},
-        profile="Community regional preview. Not for navigation. Final S-101 2.1.0 FC verification pending.",
-        outside="unavailable",
-        thematicCoverage="sources[region].view is the OSM sample window. Surface-only elsewhere within each tile. Crossing objects may extend beyond samples.",
-        targetFC="2.1.0",
-        fcVerified=False,
-        bindingIndex=digest(
-            Path(__file__).resolve().parents[1] / "config/bindings.json"
-        ),
-        regions=plan["regions"],
-    )
     asset = catalog["assets"]
 
     def add(name, data):
@@ -93,6 +69,51 @@ def assemble(src, out, names, target=64 << 20):
         reports[name] = json.loads((src / f"{name}.report.json").read_text())
     if not reports:
         raise ValueError("no built regions")
+    pack_files(src, out, catalog, target)
+    # Measurements vary on every machine. They are detached from reproducible content.
+    stable = {
+        name: {k: v for k, v in record.items() if k not in ("seconds", "peakKiB")}
+        for name, record in reports.items()
+    }
+    return finish(out, catalog, stable)
+
+
+def template():
+    plan = config("europe-v1")
+    return dict(
+        format=1,
+        generatorRevision=os.environ.get("GITHUB_SHA"),
+        schema=1,
+        extensions=1,
+        scamin=1,
+        mapping=2,
+        grid=plan["step"],
+        basemap=config("basemap"),
+        attribution="© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OpenCPN OSMSHP",
+        availability={},
+        tiles=[],
+        assets={},
+        sources={},
+        compression={"codec": "zstd", "maxWindow": 8 << 20},
+        profile="Community regional preview. Not for navigation. Final S-101 2.1.0 FC verification pending.",
+        outside="unavailable",
+        thematicCoverage="sources[region].view is the OSM sample window. Surface-only elsewhere within each tile. Crossing objects may extend beyond samples.",
+        targetFC="2.1.0",
+        fcVerified=False,
+        bindingIndex=digest(
+            Path(__file__).resolve().parents[1] / "config/bindings.json"
+        ),
+        regions=plan["regions"],
+    )
+
+
+def pack_files(src, out, catalog, target=64 << 20, consume=False):
+    def add(name, data):
+        put(out, name, data)
+        catalog["assets"][name] = dict(
+            sha256=sha(data), bytes=len(data), url=BASE + name
+        )
+
     buf = bytearray()
     pending = []
 
@@ -119,12 +140,18 @@ def assemble(src, out, names, target=64 << 20):
         tile["offset"] = len(buf)
         pending.append(tile)
         buf.extend(data)
+        if consume:
+            (src / tile["id"]).unlink()
     flush()
-    # Measurements vary on every machine. They are detached from reproducible content.
-    stable = {
-        name: {k: v for k, v in record.items() if k not in ("seconds", "peakKiB")}
-        for name, record in reports.items()
-    }
+
+
+def finish(out, catalog, stable):
+    def add(name, data):
+        put(out, name, data)
+        catalog["assets"][name] = dict(
+            sha256=sha(data), bytes=len(data), url=BASE + name
+        )
+
     data = serial(stable)
     add(sha(data) + ".preservation.json", data)
     catalog["generation"] = sha(serial(catalog))

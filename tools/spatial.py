@@ -5,7 +5,7 @@ from functools import lru_cache
 import numpy as np
 import shapely as s
 from shapely.geometry import shape, box, Polygon, LineString, Point
-from shapely.ops import transform
+
 from pyproj import Transformer
 from sources import config, digest
 
@@ -60,7 +60,7 @@ def project(bounds):
         f"+proj=aeqd +lat_0={(y+v)/2} +lon_0={(x+u)/2} +datum=WGS84 +units=m",
         always_xy=True,
     )
-    return lambda geom: transform(t.transform, geom)
+    return lambda geom: s.transform(geom, t.transform, interleaved=False)
 
 
 @lru_cache(5)
@@ -77,7 +77,15 @@ def index(path):
     return np.ascontiguousarray(data[offsets[:, None] + np.arange(32)]).view("<f8")
 
 
-def base_land(path, window):
+def window_cut(geom, window, frame):
+    # Insert exact grid-edge crossings on the original segment before the
+    # padded clip can round either endpoint differently on neighbouring jobs.
+    if frame is not None and geom.intersects(frame):
+        geom = s.difference(geom, frame, grid_size=GRID)
+    return cut(geom, window)
+
+
+def base_land(path, window, frame=None):
     import fiona
 
     x, y, u, v = window.bounds
@@ -90,7 +98,7 @@ def base_land(path, window):
             # Cut global shapefile pieces down before their overlapping margins are dissolved.
             if not g.is_valid:
                 g = s.make_valid(g)
-            items.extend(parts(cut(g, window), 2))
+            items.extend(parts(window_cut(g, window, frame), 2))
     return polygons(union(items))
 
 
@@ -107,12 +115,12 @@ class Geography:
         if len(self.paths) != 5:
             raise ValueError("five resolutions required")
 
-    def compose(self, window, water, islands):
-        wet = polygons(union(cut(g, window) for g in water))
-        dry = polygons(union(cut(g, window) for g in islands))
+    def compose(self, window, water, islands, frame=None):
+        wet = polygons(union(window_cut(g, window, frame) for g in water))
+        dry = polygons(union(window_cut(g, window, frame) for g in islands))
         levels = []
         for path in self.paths:
-            land = base_land(path, window)
+            land = base_land(path, window, frame)
             land = polygons(union([s.difference(land, wet, grid_size=GRID), dry]))
             sea = polygons(s.difference(window, land, grid_size=GRID))
             levels.append((land, sea))

@@ -26,10 +26,10 @@ def hazard_coverage(spec):
     return target if union(areas).covers(target) else None
 
 
-def prepare(store, geo, view, band, step, hazards=None):
+def prepare(store, geo, view, band, step, hazards=None, context=None):
     grid = list(tiles(view, step))
     rect = union(box(*b) for b in grid).envelope
-    window = rect.buffer(0.26).envelope
+    window = rect.buffer(context or 0.26).envelope
     metric = project(rect.bounds)
     report = {
         k: Counter()
@@ -54,6 +54,7 @@ def prepare(store, geo, view, band, step, hazards=None):
             report["rejectedNautical"].append([key, reason])
 
     candidates = []
+    buildings = []
     waters = []
     islands = []
     channels = []
@@ -71,6 +72,13 @@ def prepare(store, geo, view, band, step, hazards=None):
             continue
         if g.is_empty or not window.intersects(g):
             reject(key, "outside-context", kinds)
+            continue
+        if (
+            context
+            and kinds == ["Building"]
+            and not ("maritime" in t or any(k.startswith("seamark:") for k in t))
+        ):
+            buildings.append((key, t, g, origin, kinds))
             continue
         if hazards is not None and HAZARDS.intersection(kinds):
             hazards.append(g)
@@ -90,7 +98,11 @@ def prepare(store, geo, view, band, step, hazards=None):
         candidates.append((key, t, g, origin, kinds))
         if len(candidates) > 125000:
             raise ValueError("split region before generating")
-    levels = geo.compose(window, waters, islands)
+    levels = (
+        geo.compose(window, waters, islands, rect.boundary)
+        if context
+        else geo.compose(window, waters, islands)
+    )
     land, sea = levels[-1]
     shore = (
         metric(cut(land.boundary, rect.buffer(0.02)))
@@ -100,9 +112,29 @@ def prepare(store, geo, view, band, step, hazards=None):
     s.prepare(shore)
     s.prepare(sea)
     channel_index = s.STRtree(channels)
+    if buildings:
+        # Batch distances against individual Full shoreline segments. This also
+        # avoids the ordinary building load exhausting the nautical-object cap.
+        segments = s.get_segments(list(parts(shore, 1)))
+        index = s.STRtree(segments)
+        for i in range(0, len(buildings), 8192):
+            chunk = buildings[i : i + 8192]
+            geoms = metric([item[2] for item in chunk])
+            near = (
+                set(index.query(geoms, predicate="dwithin", distance=band)[0])
+                if len(segments)
+                else set()
+            )
+            for j, item in enumerate(chunk):
+                if j in near and s.get_dimensions(item[2]) == 2:
+                    candidates.append(item)
+                else:
+                    reject(item[0], "outside-building-band", item[4])
+        buildings.clear()
+    focus = rect.buffer(0.015 if not context else context)
     records = []
     for key, t, g, origin, kinds in candidates:
-        if not g.intersects(rect.buffer(0.015)):
+        if not g.intersects(focus):
             reject(key, "context-only", kinds)
             continue
         marine = (
@@ -112,7 +144,9 @@ def prepare(store, geo, view, band, step, hazards=None):
             or any(k in t for k in ["maxheight:marine", "maxheight:boat"])
         )
         if kinds == ["Building"] and not marine:
-            if s.get_dimensions(g) != 2 or not s.dwithin(shore, metric(g), band):
+            if s.get_dimensions(g) != 2 or (
+                not context and not s.dwithin(shore, metric(g), band)
+            ):
                 reject(key, "outside-building-band", kinds)
                 continue
             allowed = {"building", "height", "building:levels", "building:material"}
@@ -270,7 +304,7 @@ def prepare(store, geo, view, band, step, hazards=None):
                 translated = True
             report["mappedSource" if translated else "unmappedPreserved"][k] += 1
         records.extend(assembly)
-    scales(records, metric)
+    scales(records, metric, view if context else None)
     records = [r for r in records if r["g"].intersects(rect)]
     report["mapped"]["scaleMinimum"] = len(records)
     return grid, levels, records, report
@@ -311,6 +345,52 @@ def build(cache, output, region, geo, model, step, level):
                 raise ValueError("lagoon regression")
     if len(grid) > 128:
         raise ValueError("region requires subdivision")
+    tiles_out, uncompressed = emit(
+        output, region, grid, levels, records, level, report, context, hazards, model
+    )
+    report.update(
+        inputBytes=sum(f.stat().st_size for f in files),
+        rawBytes=uncompressed,
+        outputBytes=sum(t["length"] for t in tiles_out),
+        seconds=time.monotonic() - start,
+        peakKiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+    )
+    product = dict(
+        region=region,
+        sources=spec,
+        tiles=tiles_out,
+        level=level,
+        bathymetry=bool(model),
+        step=step,
+    )
+    (output / f"{region}.report.json").write_text(
+        json.dumps(report, sort_keys=True, indent=2)
+    )
+    (output / f"{region}.region.json").write_text(
+        json.dumps(product, sort_keys=True, indent=2)
+    )
+    print(
+        region,
+        len(grid),
+        report["retained"],
+        report["outputBytes"],
+        round(report["seconds"], 2),
+        flush=True,
+    )
+
+
+def emit(
+    output,
+    region,
+    grid,
+    levels,
+    records,
+    level,
+    report,
+    context=None,
+    hazards=None,
+    model=None,
+):
     tiles_out = []
     uncompressed = 0
     for b in grid:
@@ -341,35 +421,7 @@ def build(cache, output, region, geo, model, step, level):
                 reducePattern=deep,
             )
         )
-    report.update(
-        inputBytes=sum(f.stat().st_size for f in files),
-        rawBytes=uncompressed,
-        outputBytes=sum(t["length"] for t in tiles_out),
-        seconds=time.monotonic() - start,
-        peakKiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
-    )
-    product = dict(
-        region=region,
-        sources=spec,
-        tiles=tiles_out,
-        level=level,
-        bathymetry=bool(model),
-        step=step,
-    )
-    (output / f"{region}.report.json").write_text(
-        json.dumps(report, sort_keys=True, indent=2)
-    )
-    (output / f"{region}.region.json").write_text(
-        json.dumps(product, sort_keys=True, indent=2)
-    )
-    print(
-        region,
-        len(grid),
-        report["retained"],
-        report["outputBytes"],
-        round(report["seconds"], 2),
-        flush=True,
-    )
+    return tiles_out, uncompressed
 
 
 if __name__ == "__main__":

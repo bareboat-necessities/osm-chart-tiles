@@ -100,7 +100,8 @@ def publish(root, reader=None):
     c = json.loads((root / "catalog.json").read_bytes())
     validate(root, c)
     if (
-        not c["tiles"]
+        c.get("pilot")
+        or not c["tiles"]
         or not c["availability"]
         or set(c["availability"]) != {t["region"] for t in c["tiles"]}
         or any(

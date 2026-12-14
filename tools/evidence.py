@@ -5,11 +5,11 @@ import json, sys
 from distribution import put, sha, BASE, serial
 
 
-def seal(root):
+def seal(root, names=("preview.png", "measurements.json")):
     catalog = root / "catalog.json"
     original = catalog.read_bytes()
     c = json.loads(original)
-    for name in ["preview.png", "measurements.json"]:
+    for name in names:
         data = (root / name).read_bytes()
         key = sha(data) + "." + name
         put(root, key, data)
