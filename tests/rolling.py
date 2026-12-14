@@ -1,0 +1,164 @@
+"""Progressive release tests on real encoded objects and an in-memory release."""
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from coast import Geography, READER, pbf
+from publication import Release
+from coast_assemble import assemble
+from coast_plan import pinned, regional, config
+from distribution import validate, serial, sha, install
+from rolling import reconcile, ready, SeamConflict
+import coordinate
+import coast_build
+import coast_extract
+import publish
+
+
+class Rolling(unittest.TestCase):
+    def test_dependencies(self):
+        plan = pinned(config("coast-v1"), None)
+        regional_plan = regional(plan)
+
+        def cells(p):
+            return sorted(
+                (tuple(c), tuple(s)) for v in p["jobs"].values() for c, s in v["cells"]
+            )
+
+        self.assertEqual(cells(plan), cells(regional_plan))
+        self.assertTrue(
+            all(len(v["cells"]) <= 72 for v in regional_plan["jobs"].values())
+        )
+        self.assertEqual(ready(regional_plan, ["pbf-malta"], set(), 16), ["malta-000"])
+        self.assertFalse(ready(regional_plan, ["retry-1-malta"], set(), 16))
+        self.assertFalse(ready(regional_plan, ["pbf-malta"], {"malta-000"}, 16))
+        self.assertEqual(
+            len(ready(regional_plan, ["pbf-" + k for k in plan["sources"]], set(), 16)),
+            16,
+        )
+        self.assertFalse(
+            any("+" in k for k in ready(regional_plan, ["pbf-england"], set(), 16))
+        )
+
+    def test_producer(self):
+        with patch.object(
+            coordinate,
+            "api",
+            return_value=dict(
+                head_branch="main",
+                event="pull_request",
+                path=".github/workflows/coast.yml",
+                head_repository={"full_name": publish.REPO},
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "untrusted"):
+                coordinate.producer(42)
+
+    def test_live(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(
+            coast_build, "Geography", Geography
+        ):
+            base = Path(d)
+            jobs = {
+                k: dict(inputs=["a"], cells=[[[i, 0], ["a"]]])
+                for i, k in enumerate(["left", "right"])
+            }
+            plan = dict(
+                policy={"contextDegrees": 0.06},
+                sources={"a": "source-one"},
+                jobs=jobs,
+                indexSha256="0" * 64,
+                pilot=None,
+            )
+            path = base / "a.osm.pbf"
+            pbf(path, 1)
+            src = base / "input"
+            work = base / "out"
+            coast_extract.extract(plan, "a", path, src)
+            for k in jobs:
+                coast_build.build(plan, k, base, src, work, READER)
+            remote = Release()
+            with patch.object(publish, "gh", remote.gh), patch.object(
+                publish, "inventory", remote.inventory
+            ), patch.object(publish, "download", remote.files.__getitem__), patch.dict(
+                os.environ, GITHUB_STEP_SUMMARY=""
+            ):
+
+                def stage(n, keys):
+                    root = base / n
+                    c = assemble(plan, work, root, jobs=keys)
+                    with self.assertRaisesRegex(ValueError, "incomplete coverage"):
+                        publish.publish(root)
+                    entry, prior = publish.baseline(remote.inventory())
+                    result, changed = reconcile(
+                        plan, prior, c, root, READER, remote.files.__getitem__
+                    )
+                    return publish.promote(
+                        root, result, changed, remote.inventory(), entry, prior
+                    )
+
+                first = stage("one", ["left"])
+                a = json.loads(remote.files["catalog.json"])
+                self.assertEqual(first["changedTiles"], 1)
+                self.assertEqual(len(a["tiles"]), 1)
+                self.assertEqual(a["progress"]["pending"], ["coast-right", "offshore"])
+                original = remote.files.copy()
+                file = work / "worker-right.json"
+                worker = json.loads(file.read_bytes())
+                old = file.read_bytes()
+                for row in worker["edges"]:
+                    if row[1][0] == row[2][0] == 2500000:
+                        row[-1] = "9" * 64
+                file.write_bytes(serial(worker))
+                with self.assertRaises(SeamConflict):
+                    stage("seam", ["right"])
+                file.write_bytes(old)
+                worker = json.loads(old)
+                worker["sources"]["a"]["sha256"] = "1" * 64
+                file.write_bytes(serial(worker))
+                with self.assertRaisesRegex(ValueError, "inconsistent"):
+                    stage("tampered", ["right"])
+                file.write_bytes(old)
+                self.assertEqual(original, remote.files)
+                second = stage("two", ["right"])
+                b = json.loads(remote.files["catalog.json"])
+                self.assertEqual(
+                    remote.files["previous.json"], original["catalog.json"]
+                )
+                self.assertEqual(second["uploads"][-1], "catalog.json")
+                self.assertEqual(
+                    [second["changedTiles"], second["reusedTiles"]], [1, 1]
+                )
+                self.assertEqual(a["tiles"][0], b["tiles"][0])
+                self.assertEqual(len(b["tiles"]), 2)
+                self.assertEqual(stage("three", ["right"])["uploads"], [])
+                remote.files["catalog.json"] = b"{"
+                self.assertEqual(
+                    stage("recover", ["right"])["uploads"], ["catalog.json"]
+                )
+
+                def download(item, target):
+                    target.write_bytes(remote.files[item["url"].split("/")[-1]])
+
+                validate(base / "client", install(base / "client", download), READER)
+                # A new edition can change a region while neighbours keep their provenance.
+                plan["sources"]["a"] = "source-two"
+                for k in jobs:
+                    file = work / ("worker-" + k + ".json")
+                    w = json.loads(file.read_bytes())
+                    w["plan"] = sha(serial(plan))
+                    w["sources"]["a"].update(
+                        url="source-two", date="2026-02-01T00:00:00Z"
+                    )
+                    file.write_bytes(serial(w))
+                self.assertEqual(stage("no-op", ["left"])["uploads"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

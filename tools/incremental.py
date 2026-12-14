@@ -21,6 +21,7 @@ def content(c):
             "generatorRevision",
             "sourceInventory",
             "extractIndexSha256",
+            "progress",
             "generation",
         )
     }
@@ -73,7 +74,9 @@ def repack(root, candidate, previous, fetch_pack, target=96 << 20):
         changed += 1
         if t["length"] > target:
             raise ValueError("tile exceeds pack target")
-        if len(buf) + t["length"] > target:
+        if len(buf) + t["length"] > target or (
+            out.get("progress") and pending and pending[-1]["region"] != t["region"]
+        ):
             flush()
         with (root / t["pack"]).open("rb") as f:
             f.seek(t["offset"])
@@ -95,7 +98,7 @@ def repack(root, candidate, previous, fetch_pack, target=96 << 20):
             or not 0 < a["bytes"] <= MAX
         ):
             raise ValueError("bad retained pack")
-        if not (root / name).exists():
+        if fetch_pack is not None and not (root / name).exists():
             put(root, name, fetch_pack(name))
         meta = assets[name] = {k: a[k] for k in ("url", "sha256", "bytes")}
         # Superseded bytes are explicitly accounted for, never returned as tiles.
@@ -108,7 +111,7 @@ def repack(root, candidate, previous, fetch_pack, target=96 << 20):
             meta.setdefault("unused", []).append([end, a["bytes"] - end])
     out.pop("generation")
     out["generation"] = sha(serial(out))
-    validate(root, out)
+    validate(root, out, retained=previous if fetch_pack is None else None)
     data = serial(out)
     put(root, sha(data) + ".catalog.json", data)
     put(root, "catalog.json", data)

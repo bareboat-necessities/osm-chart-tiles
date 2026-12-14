@@ -144,7 +144,7 @@ def audit_tiles(root, catalog, summary, edges=None):
                 anchor,
                 owner,
                 paths,
-                edges,
+                strokes,
                 reason,
             ) in rows:
                 counts["fragments"] += 1
@@ -157,7 +157,7 @@ def audit_tiles(root, catalog, summary, edges=None):
                     scale in LADDER and attrs["scaleMinimum"] == scale,
                     "threshold outside ladder",
                 )
-                for p in paths + edges:
+                for p in paths + strokes:
                     xy = coords(p)
                     require(
                         ((xy >= [w, b]) & (xy <= [e, t])).all(),

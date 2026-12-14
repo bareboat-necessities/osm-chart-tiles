@@ -1,0 +1,376 @@
+"""One trusted writer. Start read-only workers as their padded inputs arrive."""
+
+from pathlib import Path
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import time
+from urllib.request import Request, urlopen
+from zipfile import ZipFile
+
+import publish
+from coast_assemble import assemble
+from distribution import serial, sha, validate
+from evidence import seal
+from incremental import content
+from publish import REPO, TAG, gh, retry
+from rolling import ready, reconcile, trusted_plan, SeamConflict
+from sources import digest
+
+
+def api(path):
+    return retry(lambda: json.loads(gh("api", f"repos/{REPO}/{path}")))
+
+
+def artifacts(run):
+    data = {}
+    page = 1
+    while True:
+        result = api(f"actions/runs/{run}/artifacts?per_page=100&page={page}")
+        data.update({x["name"]: x for x in result["artifacts"] if not x["expired"]})
+        if page * 100 >= result["total_count"]:
+            return data
+        page += 1
+
+
+def unpack(item, dest, names=None):
+    """Only accept the expected flat files. Never execute a downloaded artifact."""
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / "download.zip"
+
+        def get():
+            with archive.open("wb") as stream:
+                subprocess.run(
+                    [
+                        "gh",
+                        "api",
+                        f"repos/{REPO}/actions/artifacts/{int(item['id'])}/zip",
+                    ],
+                    stdout=stream,
+                    check=True,
+                )
+            if "sha256:" + digest(archive) != item["digest"]:
+                raise ValueError("artifact digest")
+
+        retry(get)
+        with ZipFile(archive) as z:
+            if sum(x.file_size for x in z.infolist()) > 4 << 30:
+                raise ValueError("artifact size limit")
+            for x in z.infolist():
+                if names is not None and x.filename not in names:
+                    continue
+                if Path(x.filename).name != x.filename or x.filename in (".", ".."):
+                    raise ValueError("unexpected artifact path")
+                with z.open(x) as src, (dest / x.filename).open("xb") as f:
+                    shutil.copyfileobj(src, f)
+
+
+def launch(source, plan, keys):
+    matrix = [
+        dict(key=k, pattern="pbf-@(" + "|".join(plan["jobs"][k]["inputs"]) + ")")
+        for k in keys
+    ]
+    body = dict(
+        ref="main",
+        inputs=dict(
+            source=str(source),
+            revision=os.environ["GITHUB_SHA"],
+            workers=json.dumps(matrix, separators=(",", ":")),
+        ),
+    )
+    response = subprocess.check_output(
+        [
+            "gh",
+            "api",
+            "-X",
+            "POST",
+            "-H",
+            "X-GitHub-Api-Version: 2026-03-10",
+            "--input",
+            "-",
+            f"repos/{REPO}/actions/workflows/regional.yml/dispatches",
+        ],
+        input=serial(body),
+    )
+    job = json.loads(response)
+    print("Dispatched", keys, job["html_url"], flush=True)
+    return int(job["workflow_run_id"])
+
+
+class Release:
+    """One release inventory per coordinator. Verify each upload at the API."""
+
+    def __init__(self):
+        self.id = int(api(f"releases/tags/{TAG}")["id"])
+        self.assets = retry(publish.inventory)
+        self.entry, self.prior = publish.baseline(self.assets)
+
+    def fetch(self, name):
+        ident = int(self.assets[name]["id"])
+        return retry(
+            lambda: gh(
+                "api",
+                "-H",
+                "Accept: application/octet-stream",
+                f"repos/{REPO}/releases/assets/{ident}",
+            )
+        )
+
+    def write(self, path, mutable, h):
+        name = path.name
+        first = True
+
+        def send():
+            nonlocal first
+            obj = self.assets.get(name) if first else publish.inventory().get(name)
+            first = False
+            if publish.matches(obj, h):
+                self.assets[name] = obj
+                return
+            if obj:
+                if not mutable and obj["state"] != "starter":
+                    raise ValueError("immutable asset differs: " + name)
+                gh(
+                    "api",
+                    "--method",
+                    "DELETE",
+                    f"repos/{REPO}/releases/assets/{int(obj['id'])}",
+                )
+            url = f"https://uploads.github.com/repos/{REPO}/releases/{self.id}/assets?name={name}"
+            req = Request(
+                url,
+                data=path.read_bytes(),
+                headers={
+                    "Content-Type": "application/octet-stream",
+                    "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                },
+            )
+            with urlopen(req, timeout=180) as response:
+                result = json.load(response)
+            if (
+                result["name"] != name
+                or result["size"] != path.stat().st_size
+                or not publish.matches(result, h)
+            ):
+                raise ValueError("upload verification failed: " + name)
+            self.assets[name] = result
+
+        retry(send)
+
+    def commit(self, root, c, changed):
+        result = publish.promote(
+            root,
+            c,
+            changed,
+            self.assets,
+            self.entry,
+            self.prior,
+            writer=self.write,
+            read=self.fetch,
+        )
+        if not result["unchanged"]:
+            self.prior = c
+        self.entry = "catalog.json"
+
+
+def producer(run):
+    if not run:
+        # A rollout can attach to a running, automatic production build on main.
+        data = api("actions/workflows/coast.yml/runs?branch=main&status=in_progress")
+        matches = [
+            x for x in data["workflow_runs"] if x["event"] in ("push", "schedule")
+        ]
+        if not matches:
+            print("No active automatic Europe generation")
+            return None
+        run = matches[0]["id"]
+    meta = api(f"actions/runs/{int(run)}")
+    if (
+        meta["head_branch"] != "main"
+        or meta["head_repository"]["full_name"] != REPO
+        or meta["path"] != ".github/workflows/coast.yml"
+        or meta["event"] not in ("push", "schedule", "workflow_dispatch")
+    ):
+        raise ValueError("untrusted producer")
+    return int(run)
+
+
+def activate(plan, reader, release, inbox, keys, done):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        batch = assemble(
+            plan, inbox, root, jobs=keys - {"offshore"}, offshore="offshore" in keys
+        )
+        c, changed = reconcile(
+            plan, release.prior, batch, root, reader, release.fetch, completed=done
+        )
+        if c["progress"]["complete"] and (
+            not release.prior
+            or content(c) != content(release.prior)
+            or not release.prior.get("progress", {}).get("complete")
+        ):
+            from preview import render
+            from sources import config
+            from spatial import box
+
+            views = [box(*r["view"]) for r in config("europe-v1")["regions"].values()]
+            for tile in c["tiles"]:
+                name = tile["pack"]
+                if not (root / name).exists() and any(
+                    box(*tile["display"]).intersects(v) for v in views
+                ):
+                    data = release.fetch(name)
+                    if sha(data) != c["assets"][name]["sha256"]:
+                        raise ValueError("bad preview pack")
+                    (root / name).write_bytes(data)
+            render(reader, root / "catalog.json", root / "preview.png")
+            seal(root, ["preview.png"])
+            c = json.loads((root / "catalog.json").read_bytes())
+            validate(root, c, reader, retained=release.prior)
+        try:
+            release.commit(root, c, changed)
+        except Exception as exc:
+            # Never keep writing after a possibly interrupted pointer update.
+            raise RuntimeError(
+                "publication interrupted, resume from the release inventory"
+            ) from exc
+        done.update("coast-" + k if k != "offshore" else k for k in keys)
+        for t in batch["tiles"]:
+            (inbox / t["id"]).unlink()
+        print(
+            "Validated",
+            sorted(keys),
+            len(done),
+            "regions checked,",
+            len(c["tiles"]),
+            "live tiles",
+            flush=True,
+        )
+
+
+def collect(active, inbox, waiting, failed):
+    for run, keys in list(active.items()):
+        files = artifacts(run)
+        for k in sorted(keys.copy()):
+            if "chart-" + k not in files:
+                continue
+            item = files["chart-" + k]
+            with tempfile.TemporaryDirectory(dir=inbox) as tmp:
+                stage = Path(tmp)
+                unpack(item, stage)
+                if not (stage / ("worker-" + k + ".json")).is_file():
+                    raise ValueError("missing worker result")
+                for f in stage.iterdir():
+                    if f.suffix == ".osea" or f.name == "worker-" + k + ".json":
+                        if (inbox / f.name).exists():
+                            raise ValueError("overlapping regional artifact")
+                        f.rename(inbox / f.name)
+            waiting.add(k)
+            keys.remove(k)
+        if not keys:
+            del active[run]
+        elif api(f"actions/runs/{run}")["status"] == "completed":
+            # Refresh once in case the final upload raced our artifact listing.
+            final = artifacts(run)
+            if any("chart-" + k in final for k in keys):
+                continue
+            print("::error::Missing regions from run", run, sorted(keys), flush=True)
+            failed.update(keys)
+            del active[run]
+
+
+def drain(plan, reader, release, inbox, waiting, done, failed):
+    def apply(keys):
+        try:
+            activate(plan, reader, release, inbox, keys, done)
+        except SeamConflict as e:
+            print("Waiting for adjacent replacement", e, flush=True)
+            return False
+        except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
+            if len(keys) > 1:
+                return False
+            print("::error::Rejected", sorted(keys), exc, flush=True)
+            failed.update(keys)
+        waiting.difference_update(keys)
+        return True
+
+    # A single bad result must not prevent independent regions from advancing.
+    if not apply(waiting.copy()) and len(waiting) > 1:
+        for k in sorted(waiting):
+            apply({k})
+
+
+def run(source, reader, inbox):
+    listing = artifacts(source)
+    unpack(listing["plan"], inbox, {"plan.json"})
+    plan = trusted_plan(json.loads((inbox / "plan.json").read_bytes()))
+    release = Release()
+    identity = sha(serial(plan))
+    done = {
+        k
+        for k, v in (release.prior or {}).get("sources", {}).items()
+        if v.get("planSha256") == identity
+    }
+    scheduled = {k.removeprefix("coast-") for k in done}
+    active, waiting, failed = {}, set(), set()
+    deadline = time.monotonic() + 330 * 60
+    while time.monotonic() < deadline:
+        before = len(waiting)
+        collect(active, inbox, waiting, failed)
+        free = 16 - sum(map(len, active.values()))
+        keys = ready(plan, listing, scheduled, free)
+        if keys:
+            active[launch(source, plan, keys)] = set(keys)
+            scheduled.update(keys)
+        if "offshore" not in scheduled and "chart-offshore" in listing:
+            unpack(listing["chart-offshore"], inbox)
+            waiting.add("offshore")
+            scheduled.add("offshore")
+        if len(waiting) > before and (waiting != {"offshore"} or done):
+            drain(plan, reader, release, inbox, waiting, done, failed)
+        if len(done) == len(plan["jobs"]) + 1:
+            print("All coastal regions verified", flush=True)
+            return
+        if not active and (
+            len(scheduled) == len(plan["jobs"]) + 1
+            or "routing-finished" in listing
+            or api(f"actions/runs/{source}")["status"] == "completed"
+        ):
+            break
+        print(
+            "Published or unchanged",
+            len(done),
+            "building",
+            sum(map(len, active.values())),
+            "held",
+            len(waiting),
+            "failed",
+            len(failed),
+            flush=True,
+        )
+        time.sleep(90)
+        listing = artifacts(source)
+    missing = (set(plan["jobs"]) | {"offshore"}) - scheduled
+    raise RuntimeError(
+        f"Incomplete generation: unavailable {sorted(missing)}, held {sorted(waiting)}, failed {sorted(failed)}, active {active}"
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=int, default=0)
+    parser.add_argument("--reader", type=Path, default=Path("build/osea-inspect"))
+    args = parser.parse_args()
+    if (
+        os.environ.get("GITHUB_REPOSITORY") != REPO
+        or os.environ.get("GITHUB_REF") != "refs/heads/main"
+    ):
+        raise SystemExit("trusted main required")
+    source = producer(args.source)
+    if source:
+        print("Following Coastal Europe", source, flush=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            run(source, args.reader, Path(tmp))

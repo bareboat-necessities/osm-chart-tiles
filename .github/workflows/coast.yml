@@ -9,6 +9,8 @@ on:
     paths:
       - .github/workflows/coast.yml
       - .github/workflows/route.yml
+      - .github/workflows/rolling.yml
+      - .github/workflows/regional.yml
       - config/coast-v1.json
       - config/coast-grid-v1.json
       - tools/*.py
@@ -23,7 +25,7 @@ on:
         description: Optional Geofabrik ID for a read-only pilot. Leave blank for Europe.
         type: string
       publish:
-        description: Publish a complete Europe generation from main
+        description: Publish each verified region from main
         type: boolean
         default: false
 
@@ -44,6 +46,7 @@ jobs:
       inputs: ${{ steps.plan.outputs.inputs }}
       workers: ${{ steps.plan.outputs.workers }}
       pilot: ${{ steps.plan.outputs.pilot }}
+      release: ${{ steps.plan.outputs.pilot == '' && github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -136,7 +139,7 @@ jobs:
   generate:
     needs: [plan, extract, retry, last-try]
     if: >-
-      !cancelled() && needs.extract.result == 'success' &&
+      !cancelled() && needs.plan.outputs.release == 'no' && needs.extract.result == 'success' &&
       (needs.extract.outputs.retry == '[]' || (needs.retry.result == 'success' &&
       (needs.retry.outputs.retry == '[]' || needs.last-try.result == 'success')))
     strategy:
@@ -222,34 +225,25 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  publish:
-    needs: [plan, verify]
-    if: >-
-      always() && needs.verify.result == 'success' && needs.plan.outputs.pilot == '' &&
-      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish)
+  routing-finished:
+    needs: [plan, extract, retry, last-try, offshore]
+    if: always() && !cancelled() && needs.plan.outputs.release == 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    permissions:
-      contents: write
-    concurrency:
-      group: tiles-europe-v1
-      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v6
+      - run: touch finished
+      - uses: actions/upload-artifact@v4
         with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: osea-coastal-europe
-          path: product
-      - run: python -m pip install numpy==2.3.5 shapely==2.2.0 pyproj==3.8.0
-      - name: Reuse unchanged slices and publish the verified catalog last
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          chmod +x product/osea-inspect
-          python tools/publish.py product product/osea-inspect
+          name: routing-finished
+          path: finished
+          retention-days: 7
+          overwrite: true
+
+  publish:
+    needs: plan
+    if: needs.plan.outputs.release == 'yes'
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/rolling.yml
+    with:
+      source: ${{ format('{0}', github.run_id) }}
