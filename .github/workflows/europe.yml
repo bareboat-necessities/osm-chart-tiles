@@ -109,6 +109,7 @@ jobs:
           python tools/preview.py build/osea-inspect product/catalog.json product/preview.png
           python tools/measure.py out product > product/measurements.json
           python tools/evidence.py product
+          python tools/audit.py product
       - uses: actions/upload-artifact@v4
         with:
           name: osea-europe

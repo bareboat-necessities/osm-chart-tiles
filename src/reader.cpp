@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <memory>
+#include <numbers>
 #include <openssl/evp.h>
 #include <osea/reader.hpp>
 #include <set>
@@ -143,6 +145,50 @@ std::vector<Path> parsePaths(const Json &arr, bool edges) {
   }
   return result;
 }
+bool expectedTile(const Tile &t) {
+  const auto &b = t.bounds;
+  auto w = std::llround(b[0] * 1e7), s = std::llround(b[1] * 1e7);
+  return w % 2500000 == 0 && s % 2500000 == 0 && b[0] == w / 1e7 &&
+         b[1] == s / 1e7 && b[2] == b[0] + 0.25 && b[3] == b[1] + 0.25 &&
+         t.id == std::to_string(w) + "_" + std::to_string(s) + ".osea";
+}
+Bounds featureBounds(const Feature &f, const Bounds &tile) {
+  Bounds b{180, 90, -180, -90};
+  for (const auto &path : f.geometry)
+    for (auto p : path.points) {
+      auto x = p.lonE7 / 1e7, y = p.latE7 / 1e7;
+      b[0] = std::min(x, b[0]);
+      b[1] = std::min(y, b[1]);
+      b[2] = std::max(x, b[2]);
+      b[3] = std::max(y, b[3]);
+    }
+  require(b[0] >= tile[0] && b[1] >= tile[1] && b[2] <= tile[2] &&
+              b[3] <= tile[3],
+          "geometry exceeds tile");
+  if (!f.anchor)
+    return b;
+  auto x = f.anchor->lonE7 / 1e7, y = f.anchor->latE7 / 1e7;
+  if (f.ownsSymbol)
+    require(x >= tile[0] && y >= tile[1] && x < tile[2] && y < tile[3],
+            "invalid symbol owner");
+  double nauticalMiles = 0.12;
+  if (f.type.starts_with("Light")) {
+    nauticalMiles = 1;
+    for (auto &[key, value] : f.source.items()) {
+      if (!key.starts_with("seamark:light:") || !key.ends_with(":range"))
+        continue;
+      auto &str = value.get_ref<const std::string &>();
+      double distance = 0;
+      auto end = str.data() + str.size();
+      auto res = std::from_chars(str.data(), end, distance);
+      if (res.ec == std::errc() && res.ptr == end && distance < 1e6)
+        nauticalMiles = std::max(nauticalMiles, distance);
+    }
+  }
+  double dy = nauticalMiles / 60.0,
+         dx = dy / std::max(0.1, std::cos(y * std::numbers::pi / 180.));
+  return {b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy};
+}
 unsigned detail(unsigned s) {
   return s >= 10000000  ? 0
          : s >= 1500000 ? 1
@@ -162,6 +208,8 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
   });
   require(j.at("format") == 1 && j.at("schema") == 1 && j.at("extensions") == 1,
           "unsupported catalog");
+  require(j.at("grid") == 0.25 && j.at("tiles").is_array(),
+          "unsupported catalog grid");
   Catalog c;
   std::set<std::string> ids;
   std::map<std::string, uint64_t> ends;
@@ -178,7 +226,9 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
            t.at("bounds").get<Bounds>(),
            t.at("display").get<Bounds>()};
     require(ids.insert(r.id).second && valid(r.bounds) && valid(r.display) &&
-                r.sha256.size() == 64,
+                r.sha256.size() == 64 && expectedTile(r) &&
+                r.sha256.find_first_not_of("0123456789abcdef") ==
+                    std::string::npos,
             "invalid tile identity");
     require(r.length >= 28 && r.length <= limits.tileBytes &&
                 r.offset == ends[name] && r.offset <= uint64_t(1) << 31,
@@ -298,6 +348,8 @@ Stats read(const Tile &t, const Query &q, Visitor visit, Limits limits,
       f.realEdges = parsePaths(row.at(9), true);
       f.visibilityReason = row.at(10);
       require(!f.geometry.empty(), "empty geometry");
+      if (!intersects(featureBounds(f, tileBox), q.bounds))
+        continue;
       stats.features++;
       visit(std::move(f));
     }

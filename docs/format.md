@@ -1,0 +1,66 @@
+# OSEA 1 • binary contract
+
+The OCT project uses **.osea** for a geographic tile and **.pack** for a transport file. All binary header integers are little endian. Coordinates are signed WGS84 longitude and latitude in units of 10⁻⁷ degrees, also called E7. The schema version is 1. No serialized C++ layout, platform pointer, dictionary or renderer state is required.
+
+## Coverage and addressing
+
+Grid edges are multiples of 2,500,000 E7. West and south are inclusive. North and east are exclusive for point ownership. Both fragments of a cut path retain the shared endpoint. A line on an edge belongs to the northern or eastern tile. The logical name is `<westE7>_<southE7>.osea`. Regional samples are inside Europe. Wrapping and polar caps are outside the profile. Query bounds use closed intersection to find potential display hits.
+
+The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin versions, grid spacing, generation, attribution, sources, basemap components, optional ETOPO, compression, availability, tiles and assets. A generation is the SHA-256 of the canonical sorted compact JSON without the generation key, with UTF-8 characters and one LF. Each immutable asset name starts with its lowercase SHA-256. The stable entry contains the same bytes as the immutable catalog. The pack is a concatenation of exact tile bytes. The external index is the catalog. Each tile record includes a pack filename, URL, byte offset relative to the start of the pack, length, SHA-256 of that slice, name, bounds, display bounds and region. Read the half-open byte interval [offset, offset + length). No archive decompression is needed for other cells.
+
+`available` indicates a built window. `empty-nautical` has a verified surface with zero nautical rows. `unbuilt` denotes regions deliberately omitted from the run. `unavailable` is the default outside configured samples. Failed shards produce an error artifact and block catalog replacement. None of these states certifies clear water.
+
+## Tile header and block directory
+
+The fixed header is 28 bytes, encoded by Python struct format `<4sHH4iI`.
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | 4 bytes | ASCII OSEA |
+| 4 | u16 | Format 1 |
+| 6 | u16 | Schema 1 |
+| 8 | 4 × i32 | west, south, east, north in E7 |
+| 24 | u32 | Number of 36-byte directory entries |
+
+Immediately following are entries encoded by `<BBHI4iIII`.
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | u8 | Surface 0 or thematic 1 |
+| 1 | u8 | Level 0–4 for surfaces or 0 for thematic blocks |
+| 2 | u16 | Row count, 1–2 for surfaces and 1–64 otherwise |
+| 4 | u32 | Common scaleMinimum denominator, zero for surfaces |
+| 8 | 4 × i32 | Display envelope in E7 including symbol or sector reach |
+| 24 | u32 | Frame offset from start of tile |
+| 28 | u32 | Compressed byte length |
+| 32 | u32 | Uncompressed byte length |
+
+Ordered frames follow without gaps or trailing bytes. Each is a single Zstandard frame with a declared content size and checksum. Entries 0 through 4 cover Crude, Low, Medium, High and Full respectively. For denominators from 10,000,000, 1,500,000, 350,000, 90,000 and below 90,000, select the corresponding level. Thematic rows are sorted by descending scaleMinimum, anchor and ID. This separates overview surfaces and lets queries skip hidden blocks. Feature geometry has one resolution. The directory is a flat spatial index, and feature IDs are filtered after decompressing candidate blocks.
+
+## Frame payload
+
+Use definite-length canonical CBOR. Integers are mathematical values using standard CBOR byte order. A payload is the array `[strings, rows]`. Interned strings are zero-based references into this block alone. Every row has 11 positions.
+
+| Position | Value |
+|---|---|
+| 0 | Stable semantic ID as text, formed from n, w or r plus OSM ID, feature class and optional light component. Surface IDs use tile ID and class |
+| 1 | Interned class code |
+| 2 | Typed attribute map. Complex values are maps, repeated values are arrays, null is explicit unknown, absent keys remain absent |
+| 3 | Source dictionary of [interned key, interned value] pairs, always strings |
+| 4 | List of [association type, target ID] text pairs |
+| 5 | [revision, region input index, UTC timestamp, ordered relation member pairs] or [] for foundation |
+| 6 | Absolute [lonE7, latE7] logical anchor or null |
+| 7 | Boolean symbol owner flag |
+| 8 | Geometry paths |
+| 9 | True boundary line paths |
+| 10 | Visibility rationale as text |
+
+Paths are flat arrays `[kind, dx, dy, ...]`. Restart the accumulator at (0, 0) for every path. The first pair is absolute. Kind 0 contains one point. Kind 1 contains a line with at least two vertices. Kind 2 starts a new polygon and each subsequent kind 3 ring is a hole of that polygon. Rings repeat their first point. Longitude fits ±1,800,000,000 and latitude ±900,000,000. Within-tile deltas fit i32. Use 64-bit accumulators and check every addition.
+
+Artificial polygon edges are for filling. Stroke field 9, computed by clipping the original boundary, to avoid drawing tile edges. The resolved LandArea carries the shared shoreline. The matching UnsurveyedArea carries no duplicate stroke. Thematic areas may overlap both surfaces. Related components share an assembly threshold. Read field 4 in both directions for feature links. Contact information is a forward link into the containing row's information map. A raw OSM member reference in field 5 is provenance and can refer to an object without its own semantic row.
+
+## Compatibility and error handling
+
+Reject unsupported major formats, schemas, catalog extension versions, invalid references, bad lengths, invalid grid locations and noncontiguous frames. Within extension version 1, skip unfamiliar `osea:` fields for display and preserve them for inspection. Catalog hashes cover the directory as well as compressed payloads. Verify the complete slice before trusting a new cache entry. Digests detect corruption and do not authenticate a publisher by themselves.
+
+Defaults are 32 MiB per catalog, 128 MiB per tile, 16,384 entries, 8 MiB each for compressed block, decoded block and Zstd window, and 128 MiB of output per read. CBOR depth is below 32 with at most one million items per frame. Objects returned by a visitor and aggregate catalog reads are the caller's responsibility. Violations raise exceptions. Cancellation can occur after partial callbacks. Stage results when all-or-nothing application behavior is needed.
