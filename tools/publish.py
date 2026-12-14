@@ -99,8 +99,13 @@ def baseline(assets):
 def publish(root, reader=None):
     c = json.loads((root / "catalog.json").read_bytes())
     validate(root, c)
-    if not c["tiles"] or any(
-        v not in ("available", "empty-nautical") for v in c["availability"].values()
+    if (
+        not c["tiles"]
+        or not c["availability"]
+        or set(c["availability"]) != {t["region"] for t in c["tiles"]}
+        or any(
+            v not in ("available", "empty-nautical") for v in c["availability"].values()
+        )
     ):
         raise ValueError("refusing incomplete coverage")
     immutable = sha(serial(c)) + ".catalog.json"

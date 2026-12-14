@@ -27,8 +27,15 @@ def fetch(item, dest, refresh=False):
                 "osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)",
                 "--fail",
                 "--location",
+                # Hosted runners can lose the initial TCP connection to an
+                # extract mirror (curl 7). Retry this idempotent file GET too.
                 "--retry",
-                "3",
+                "4",
+                "--retry-all-errors",
+                "--retry-max-time",
+                "240",
+                "--connect-timeout",
+                "30",
                 "--max-time",
                 "900",
                 "--max-filesize",

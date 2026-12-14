@@ -112,6 +112,18 @@ def test(root, cli):
     ), patch.dict(
         os.environ, GITHUB_STEP_SUMMARY=""
     ):
+        incomplete = build(directory, set(), 0)
+        incomplete["availability"]["other"] = "unbuilt"
+        del incomplete["generation"]
+        incomplete["generation"] = sha(serial(incomplete))
+        put(directory, "catalog.json", serial(incomplete))
+        try:
+            publish.publish(directory, cli)
+        except ValueError as exc:
+            assert "incomplete coverage" in str(exc)
+        else:
+            raise AssertionError("partial release accepted")
+        assert not remote.attempts
         a = build(directory, set(), 1)
         publish.publish(directory, cli)
         original = remote.files.copy()
