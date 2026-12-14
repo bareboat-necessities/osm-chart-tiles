@@ -164,20 +164,28 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
             reject(key, "no-water-intersection", kinds)
             continue
         if not g.intersects(rect):
-            # Retain a pre-clip anchor for context, without counting a published object.
+            # A neighbouring light can be standalone or attached to a
+            # structure. Rank the same component classes on both sides of
+            # the edge. scales() counts only one anchor per OSM key.
             reject(key, "context-only", kinds)
             anchor = g.representative_point()
-            records.append(
-                dict(
-                    osm=key,
-                    id=key + "/context",
-                    g=g,
-                    anchor=anchor,
-                    attrs={},
-                    tags=t,
-                    **{"class": kinds[0]},
-                )
+            classes = (
+                dict.fromkeys(k for k, _, _ in components(t, kinds))
+                if s.get_dimensions(g) == 0
+                else kinds[:1]
             )
+            for kind in classes:
+                records.append(
+                    dict(
+                        osm=key,
+                        id=key + "/context",
+                        g=g,
+                        anchor=anchor,
+                        attrs={},
+                        tags=t,
+                        **{"class": kind},
+                    )
+                )
             continue
         report["retained"] += 1
         report["preserved"].update(t.keys())

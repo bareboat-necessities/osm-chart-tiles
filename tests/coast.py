@@ -59,6 +59,40 @@ def pbf(path, v, *, moved=False, removed=False):
 
 
 class Coast(unittest.TestCase):
+    def test_light_rank_across_cell_edge(self):
+        from generate import prepare
+
+        for tags in (
+            {"seamark:type": "light_minor"},
+            {"man_made": "lighthouse", "seamark:light:character": "Fl"},
+            {"seamark:type": "buoy_lateral", "seamark:light:character": "Fl"},
+        ):
+            with self.subTest(tags=tags):
+                db = coast_build.Located([])
+                db.items["n1"] = (tags, [1, 0, "", []], s.Point(0.251, 0.15).wkb)
+                db.items["n2"] = (
+                    {"seamark:type": "buoy_cardinal"},
+                    [1, 0, "", []],
+                    s.Point(0.249, 0.15).wkb,
+                )
+                # Busy shoreline reduces the ordinary scale below the
+                # approach floors. Only the competing light affects rank.
+                for i in range(24):
+                    db.items[f"n{10+i}"] = (
+                        {"man_made": "pier"},
+                        [1, 0, "", []],
+                        s.Point(0.248, 0.15).wkb,
+                    )
+                for east in (0.25, 0.5):
+                    _, _, records, _ = prepare(
+                        db, Geography(None), (0, 0, east, 0.25), 50, 0.25, context=0.06
+                    )
+                    self.assertEqual(
+                        any(r["osm"] == "n1" for r in records), east == 0.5
+                    )
+                    buoy = next(r for r in records if r["osm"] == "n2")
+                    self.assertEqual(buoy["scale"], 59999)
+
     def test_shoreline_along_frame(self):
         from audit import audit_tiles
         from codec import blocks, pack_tile
