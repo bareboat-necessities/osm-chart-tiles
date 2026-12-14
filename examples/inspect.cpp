@@ -66,12 +66,13 @@ static void extract(const std::vector<Tile> &tiles,
 int main(int argc, char **argv) try {
   if (argc < 2)
     throw std::runtime_error(
-        "osea-inspect TILE|CATALOG [--verify] [--dump] [--scale N] [--id ID] "
+        "osea-inspect TILE|CATALOG [--catalog-only] [--verify] [--dump] "
+        "[--scale N] [--id ID] "
         "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
         "[--level 0..4] [--features-only|--surfaces-only]");
   Query q;
   std::optional<std::filesystem::path> output;
-  bool validate = false, dump = false;
+  bool validate = false, dump = false, catalogOnly = false;
   unsigned repeat = 1;
   for (int i = 2; i < argc; i++) {
     std::string a = argv[i];
@@ -80,7 +81,9 @@ int main(int argc, char **argv) try {
         throw std::runtime_error("missing argument");
       return argv[i];
     };
-    if (a == "--verify")
+    if (a == "--catalog-only")
+      catalogOnly = true;
+    else if (a == "--verify")
       validate = true;
     else if (a == "--dump")
       dump = true;
@@ -112,6 +115,12 @@ int main(int argc, char **argv) try {
     tiles.push_back(Tile{file});
   else
     tiles = Catalog::open(file).query(q.bounds);
+  if (catalogOnly) {
+    if (file.extension() == ".osea" || output || dump || validate)
+      throw std::runtime_error("catalog-only requires a catalog alone");
+    std::cout << tiles.size() << " indexed tiles\n";
+    return 0;
+  }
   if (output) {
     if (file.extension() == ".osea")
       throw std::runtime_error("extraction requires a catalog");

@@ -1,0 +1,102 @@
+name: Build ready coastal regions
+run-name: Coastal regions from ${{ inputs.source }}
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+      workers:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  region:
+    if: github.ref == 'refs/heads/main'
+    name: Build ${{ matrix.key }}
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        include: ${{ fromJSON(inputs.workers) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      REGION: ${{ matrix.key }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          run-id: ${{ inputs.source }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: matrix.pattern != ''
+        with:
+          pattern: ${{ matrix.pattern }}
+          path: routed
+          merge-multiple: true
+          run-id: ${{ inputs.source }}
+          github-token: ${{ github.token }}
+      - uses: actions/cache/restore@v4
+        id: surface
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: python -m pip install -r requirements.txt
+      - name: Download recovered dependencies
+        if: matrix.recovered != '[]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECOVERED: ${{ matrix.recovered }}
+        run: |
+          PYTHONPATH=tools python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from coordinate import unpack
+          dest = Path("routed")
+          dest.mkdir(exist_ok=True)
+          for item in json.loads(os.environ["RECOVERED"]):
+              unpack(item, dest)
+          PY
+      - name: Verify the plan and build the complete region
+        run: |
+          python tools/rolling.py plan.json
+          if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
+            PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
+          fi
+          chmod +x osea-inspect
+          python tools/coast_build.py regions.json "$REGION" cache routed out --reader "$PWD/osea-inspect" --workers 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chart-${{ matrix.key }}
+          path: out/
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: error-${{ matrix.key }}
+          path: out/*.failure.txt
+          retention-days: 7
+          overwrite: true

@@ -36,7 +36,31 @@ def check_edges(edges, cell, rows):
         raise ValueError("missing surface validation")
 
 
-def assemble(plan, src, out, consume=False):
+def signatures(cell, rows):
+    """Match all five levels on each side, independent of edge iteration order."""
+    check_edges({}, cell, rows)
+    sides = {}
+    w, b = [round(x * 1e7) for x in cell[:2]]
+    for lod, a, z, h in rows:
+        if len(h) != 64:
+            raise ValueError("bad seam signature")
+        side = (
+            ("W" if a[0] == w else "E") if a[0] == z[0] else ("S" if a[1] == b else "N")
+        )
+        sides.setdefault(side, []).append((lod, h))
+    return {side: sha(serial(sorted(levels))) for side, levels in sides.items()}
+
+
+def assemble(plan, src, out, consume=False, *, jobs=None, offshore=None):
+    """An explicit subset still uses the full plan identity and source ordering."""
+    selected = plan["jobs"].keys() if jobs is None else jobs
+    if offshore is None:
+        offshore = jobs is None and not plan["pilot"]
+    required = (
+        set(plan["sources"])
+        if jobs is None
+        else {key for job in selected for key in plan["jobs"][job]["inputs"]}
+    )
     out.mkdir(parents=True, exist_ok=True)
     c = template()
     c.update(
@@ -48,13 +72,14 @@ def assemble(plan, src, out, consume=False):
         sourceOrder=sorted(plan["sources"]),
         sourceInventory={},
         regions={},
-        scamin=2,
+        scamin=4,
     )
     reports = {}
     edges = {}
     expected = sha(serial(plan))
     seen = set()
-    for job, work in sorted(plan["jobs"].items()):
+    for job in sorted(selected):
+        work = plan["jobs"][job]
         result = json.loads((src / ("worker-" + job + ".json")).read_bytes())
         if (
             result["plan"] != expected
@@ -94,14 +119,16 @@ def assemble(plan, src, out, consume=False):
             ):
                 raise ValueError("unplanned, overlapping or incomplete coverage")
             seen.add(tile["id"])
-            check_edges(edges, b, result["edges"][i * 20 : (i + 1) * 20])
+            rows = result["edges"][i * 20 : (i + 1) * 20]
+            check_edges(edges, b, rows)
+            tile["seams"] = signatures(b, rows)
             tile["region"] = name
             c["tiles"].append(tile)
-    if not seen or set(c["sourceOrder"]) != set(c["sourceInventory"]):
+    if (not seen and not offshore) or required != set(c["sourceInventory"]):
         raise ValueError("missing source inventory")
-    if len({meta["date"] for meta in c["sourceInventory"].values()}) != 1:
+    if len({meta["date"] for meta in c["sourceInventory"].values()}) > 1:
         raise ValueError("mixed OSM replication timestamps")
-    if not plan["pilot"]:
+    if offshore:
         # Preserve the remote control tile and its padded bathymetry inputs.
         region = json.loads((src / "offshore.region.json").read_bytes())
         spec = config("europe-v1")["regions"]["offshore"]
@@ -122,6 +149,8 @@ def assemble(plan, src, out, consume=False):
             else "empty-nautical"
         )
         reports["offshore"] = json.loads((src / "offshore.report.json").read_bytes())
+        for field in ("peakKiB", "seconds"):
+            reports["offshore"].pop(field, None)
         for item in region["sources"]["inputs"]:
             key = item["snapshot"]
             if Path(key).name != key:
@@ -131,6 +160,8 @@ def assemble(plan, src, out, consume=False):
                 raise ValueError("bad snapshot")
             c["assets"][key] = dict(url=BASE + key, bytes=len(data), sha256=sha(data))
             put(out, key, data)
+    if jobs is not None:
+        c["regionalBatch"] = expected
     preservation(reports)
     c["tiles"].sort(key=lambda t: (t["bounds"][0] // 2, t["bounds"][1], t["bounds"][0]))
     pack_files(src, out, c, 96 << 20, consume)

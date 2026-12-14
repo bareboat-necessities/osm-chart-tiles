@@ -161,7 +161,17 @@ def finish(out, catalog, stable):
     return catalog
 
 
-def validate(root, catalog, exe=None, packs_only=False):
+def validate(root, catalog, exe=None, packs_only=False, *, retained=None):
+    # Only the release coordinator can supply a verified remote baseline.
+    # Local installs always read and hash every selected slice.
+    old = {t["id"]: t for t in retained["tiles"]} if retained else {}
+
+    def reused(name):
+        a = retained["assets"].get(name) if retained else None
+        return a and all(
+            a[k] == catalog["assets"][name][k] for k in ("url", "bytes", "sha256")
+        )
+
     if (
         any(catalog[k] != 1 for k in ("format", "schema", "extensions"))
         or catalog["grid"] != 0.25
@@ -184,7 +194,7 @@ def validate(root, catalog, exe=None, packs_only=False):
             or a["url"] != BASE + name
         ):
             raise ValueError("asset name")
-        if packs_only and not name.endswith(".pack"):
+        if reused(name) or (packs_only and not name.endswith(".pack")):
             continue
         if (
             a["bytes"] > MAX
@@ -217,10 +227,19 @@ def validate(root, catalog, exe=None, packs_only=False):
             or t["offset"] + t["length"] > c["assets"][p]["bytes"]
         ):
             raise ValueError("invalid extent")
-        with (root / p).open("rb") as f:
-            f.seek(t["offset"])
-            if sha(f.read(t["length"])) != t["sha256"]:
-                raise ValueError("tile digest")
+        prev = old.get(t["id"])
+        if not (
+            reused(p)
+            and prev
+            and all(
+                t[k] == prev[k]
+                for k in ("pack", "offset", "length", "sha256", "bounds")
+            )
+        ):
+            with (root / p).open("rb") as f:
+                f.seek(t["offset"])
+                if sha(f.read(t["length"])) != t["sha256"]:
+                    raise ValueError("tile digest")
         intervals.setdefault(p, []).append((t["offset"], t["length"]))
         seen.add(t["id"])
     for name, asset in c["assets"].items():
@@ -241,7 +260,14 @@ def validate(root, catalog, exe=None, packs_only=False):
         if gaps != asset.get("unused", []):
             raise ValueError("unaccounted pack bytes")
     if exe:
-        subprocess.run([str(exe), str(root / "catalog.json"), "--verify"], check=True)
+        subprocess.run(
+            [
+                str(exe),
+                str(root / "catalog.json"),
+                "--catalog-only" if retained else "--verify",
+            ],
+            check=True,
+        )
 
 
 def install(root, downloader=fetch, packs_only=False):

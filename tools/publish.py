@@ -101,7 +101,8 @@ def publish(root, reader=None):
     c = json.loads((root / "catalog.json").read_bytes())
     validate(root, c)
     if (
-        c.get("pilot")
+        c.get("regionalBatch")
+        or c.get("pilot")
         or not c["tiles"]
         or not c["availability"]
         or set(c["availability"]) != {t["region"] for t in c["tiles"]}
@@ -134,8 +135,39 @@ def publish(root, reader=None):
     current = retry(inventory)
 
     entry, prior = baseline(current)
+    changed = len(c["tiles"])
+    if prior is not None and content(c) != content(prior):
+        c, changed = repack(root, c, prior, lambda name: retry(lambda: download(name)))
+        validate(root, c, reader)
+    return promote(root, c, changed, current, entry, prior)
+
+
+def promote(root, c, changed, current, entry, prior, writer=None, read=None):
+    if (
+        c.get("pilot")
+        or c.get("regionalBatch")
+        or not c["tiles"]
+        or (
+            set(c["availability"]) != {t["region"] for t in c["tiles"]}
+            or set(c["availability"].values()) - {"available", "empty-nautical"}
+        )
+    ):
+        raise ValueError("refusing incomplete coverage")
+    immutable = sha(serial(c)) + ".catalog.json"
+    if (root / immutable).read_bytes() != serial(c):
+        raise ValueError("immutable catalog mismatch")
+    read = read or download
     uploaded = []
     unchanged = prior is not None and content(c) == content(prior)
+
+    if (
+        unchanged
+        and prior.get("progress", {}).get("planSha256")
+        == c.get("progress", {}).get("planSha256")
+        and c.get("progress", {}).get("complete")
+        and not prior.get("progress", {}).get("complete")
+    ):
+        unchanged = False
 
     def result(changed, generation):
         stats = dict(
@@ -164,6 +196,11 @@ def publish(root, reader=None):
         if path.stat().st_size >= 2**31:
             raise ValueError("excessive release asset")
         if matches(current.get(name), h):
+            return
+
+        if writer is not None:
+            writer(path, mutable, h)
+            uploaded.append(name)
             return
 
         def send():
@@ -199,15 +236,10 @@ def publish(root, reader=None):
         if entry != "catalog.json":
             # Repair a missing/broken pointer without generating new evidence or assets.
             upload(put(root, "catalog.json", serial(prior)), True)
-            if retry(lambda: download("catalog.json")) != serial(prior):
+            if retry(lambda: read("catalog.json")) != serial(prior):
                 raise ValueError("entry point recovery failed")
         return result(0, prior["generation"])
 
-    changed = len(c["tiles"])
-    if prior is not None:
-        c, changed = repack(root, c, prior, lambda name: retry(lambda: download(name)))
-        immutable = sha(serial(c)) + ".catalog.json"
-        validate(root, c, reader)
     expected = set(c["assets"]) | {immutable, "catalog.json", "previous.json"}
     if len(set(current) | expected) > 1000:
         raise ValueError("staged and retained generations exceed 1000 assets")
@@ -225,7 +257,7 @@ def publish(root, reader=None):
         upload(put(root, "previous.json", serial(prior)), True)
     # Replacement is delete + upload. Keep previous.json and all immutable objects.
     upload(root / "catalog.json", True)
-    if retry(lambda: download("catalog.json")) != serial(c):
+    if retry(lambda: read("catalog.json")) != serial(c):
         raise ValueError("entry point mismatch")
     return result(changed, c["generation"])
 

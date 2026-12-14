@@ -6,7 +6,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import numpy as np
 from shapely.geometry import box, Point
-from model import attributes, classify, components, lights, scales
+from model import (
+    attributes,
+    classify,
+    components,
+    lights,
+    scales,
+    chart_names,
+    BINDINGS,
+)
 from objects import Store
 from compare import changes
 from references import collect
@@ -16,6 +24,30 @@ from spatial import offshore, partition, project
 
 
 class Policy(unittest.TestCase):
+    def test_mixed_harbour_site(self):
+        # Porto di Ravenna r4820206 combines polygon and linear members.
+        from shapely.geometry import GeometryCollection, LineString
+        from codec import fragment
+
+        site = GeometryCollection(
+            [box(0.2, 0.2, 1.2, 0.6), LineString([(0.5, 0.8), (1.4, 0.8)])]
+        )
+        row = dict(
+            id="r4820206/HarbourFacility",
+            g=site,
+            display=site.bounds,
+            symbol=True,
+            anchor=site.representative_point(),
+        )
+        tiles = [fragment(row, (i, 0, i + 1, 1)) for i in range(2)]
+        self.assertEqual(sum(f["owner"] for f in tiles), 1)
+        for f in tiles:
+            self.assertEqual(f["id"], row["id"])
+            self.assertEqual([path[0] for path in f["paths"]], [2, 1])
+            self.assertTrue(f["edges"])
+            for line in f["edges"]:
+                self.assertFalse(line[1] == 10000000 and all(x == 0 for x in line[3::2]))
+
     def test_preservation_regressions(self):
         a = dict(
             candidates=1,
@@ -83,6 +115,19 @@ class Policy(unittest.TestCase):
         self.assertTrue(land.covers(Point(12.105, 45.105)))
         self.assertTrue(sea.covers(Point(12.24, 45.10302)))
         self.assertAlmostEqual(land.union(sea).area, rect.area)
+
+    def test_venice_island_overlays(self):
+        from spatial import island_land
+
+        lagoon = box(0, 0, 5, 5)
+        island = box(1, 1, 4, 4)
+        canal = box(0, 2, 5, 2.3)
+        islet = box(2.1, 2.1, 2.2, 2.2)
+        for window in (lagoon, box(2, 1.9, 3, 2.4)):
+            dry = island_land(window, [island, islet], [lagoon, canal], window.boundary)
+            self.assertTrue(dry.covers(Point(2.15, 2.15)))
+            self.assertTrue(dry.covers(Point(2.15, 1.95)))
+            self.assertFalse(dry.covers(Point(2.5, 2.15)))
 
     def test_water_within_an_island(self):
         # Four alternating levels, all encoded as direct members of one relation.
@@ -192,6 +237,54 @@ class Policy(unittest.TestCase):
         self.assertNotIn(
             "SpanFixed", [k for k, a, p in components({"maxheight": "3"}, ["Bridge"])]
         )
+
+    def test_local_names_and_waterfront_scale(self):
+        names, keys = chart_names(
+            {"name": "Venezia", "name:it": "Venezia", "name:en": "Venice"}
+        )
+        self.assertEqual(
+            names,
+            [
+                {"name": "Venezia", "language": "ita", "nameUsage": 1},
+                {"name": "Venice", "language": "eng", "nameUsage": 2},
+            ],
+        )
+        self.assertEqual(keys, {"name", "name:it", "name:en"})
+        self.assertEqual(BINDINGS["featureName"]["nameUsage"], [0, 1, [1, 2]])
+        self.assertEqual(chart_names({"name": "Giudecca"})[0][0]["language"], "und")
+        self.assertEqual(chart_names({"name:en": "Venice"})[0][0]["language"], "eng")
+        self.assertEqual(chart_names({"name": "  "})[0], [])
+        self.assertEqual(
+            classify(
+                {"natural": "water", "water": "lagoon", "name": "Laguna di Venezia"}
+            ),
+            ["SeaAreaNamedWaterArea"],
+        )
+        items = []
+        for i, (width, kind) in enumerate(
+            [
+                (4, "Building"),
+                (22, "Building"),
+                (90, "Building"),
+                (900, "LandArea"),
+                (2100, "Canal"),
+            ]
+        ):
+            g = box(0, 0, width, 3)
+            items.append(
+                dict(
+                    osm=str(i),
+                    g=g,
+                    anchor=g.centroid,
+                    attrs={},
+                    tags={"name": "Local"} if i >= 3 else {},
+                    **{"class": kind},
+                )
+            )
+        scales(items, lambda g: g)
+        self.assertEqual([r["scale"] for r in items[:3]], [7999, 29999, 59999])
+        self.assertGreaterEqual(items[3]["scale"], 119999)
+        self.assertGreaterEqual(items[4]["scale"], 59999)
 
     def test_context_on_both_sides(self):
         def run(reverse):

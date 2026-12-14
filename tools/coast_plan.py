@@ -147,6 +147,26 @@ def split(policy, urls, work, pilot):
     )
 
 
+def regional(plan, size=72):
+    """Independent units grouped by the exact set of padded source dependencies."""
+    from collections import defaultdict
+
+    groups = defaultdict(list)
+    for job in plan["jobs"].values():
+        for cell, names in job["cells"]:
+            groups[tuple(names)].append(cell)
+    jobs = {}
+    for inputs, cells in sorted(groups.items()):
+        cells.sort(key=lambda p: (p[0] // 6, p[1] // 6, p[0], p[1]))
+        for i in range(0, len(cells), size):
+            key = "+".join(inputs) + f"-{i // size:03}"
+            jobs[key] = dict(
+                inputs=list(inputs),
+                cells=[[cell, list(inputs)] for cell in cells[i : i + size]],
+            )
+    return dict(plan, jobs=jobs)
+
+
 def signature(policy):
     import hashlib
 
