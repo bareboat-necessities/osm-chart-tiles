@@ -1,0 +1,8 @@
+{
+  "title":"NOAA National Centers for Environmental Information. 2022. ETOPO 2022 60 arc-second Global Relief Model. NOAA National Centers for Environmental Information.",
+  "doi":"https://doi.org/10.25921/fd45-gt74",
+  "date":"2022-10-04",
+  "license":"US government public data. Credit NOAA NCEI. No warranty.",
+  "url":"https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/60s/60s_surface_elev_gtif/ETOPO_2022_v1_60s_N90W180_surface.tif",
+  "sha256":"9d27d4b8ea8e76977e2988bca667d7c8fa68b927355feffcddd6b4875a7fd08e"
+}

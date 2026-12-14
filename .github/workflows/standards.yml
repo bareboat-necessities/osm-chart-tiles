@@ -1,0 +1,28 @@
+name: Verify IHO sources
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Identify published archives and check digests
+        run: |
+          curl --fail --retry 2 -sSL 'https://registry.iho.int/productspec/view.do?idx=234' -o registry.html
+          grep -Ei 'downLoad|2\.1\.0|113[0-9]' registry.html | tail -45
+          curl -fsSL --retry 2 'https://registry.iho.int/cmm/downLoad.do?idx=1137' -o fc.zip
+          unzip -l fc.zip
+          sha256sum fc.zip
+          unzip -p fc.zip '*.xml' | sha256sum
+      - uses: actions/checkout@v6
+        with:
+          path: source
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r source/requirements.txt
+          python source/tools/catalogue.py fc.zip > actual.json
+          diff source/config/bindings.json actual.json

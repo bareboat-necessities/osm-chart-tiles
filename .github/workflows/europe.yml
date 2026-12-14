@@ -1,0 +1,152 @@
+name: European regional tiles
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Region name from europe-v1.json or all
+        default: all
+        required: true
+      publish:
+        description: Publish a complete regional preview
+        type: boolean
+        default: false
+  schedule:
+    # Third day of every month, 04:17 UTC.
+    - cron: '17 4 3 * *'
+  push:
+    branches: [release/tiles-europe-v1]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: plan
+        env:
+          REGION: ${{ inputs.region || 'all' }}
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json,os
+          choices=list(json.load(open("config/europe-v1.json"))["regions"])
+          r=os.environ['REGION']
+          if r!='all' and r not in choices:raise ValueError("unknown region")
+          groups=[choices[i:i+5] for i in range(0,len(choices),5)] if r=='all' else [[r]]
+          if len(groups)>256:raise ValueError('too many shards')
+          print("shards="+json.dumps([" ".join(group) for group in groups]))
+          PY
+  generate:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        regions: ${{ fromJSON(needs.plan.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+            cache/etopo.tif
+          key: osmsurface-${{ hashFiles('config/basemap.json', 'config/etopo.json') }}
+      - name: Freeze OSM snapshots and verify the chartcatalogs release
+        env:
+          REGIONS: ${{ matrix.regions }}
+        run: |
+          mkdir -p out
+          trap 'echo "Failed to freeze sources for $REGIONS" > "out/sources-${{ strategy.job-index }}.failure.txt"' ERR
+          python tools/sources.py cache $REGIONS --bathymetry --refresh
+          python tools/snapshot.py freeze cache out
+      - name: Generate and validate surfaces
+        env:
+          REGIONS: ${{ matrix.regions }}
+        run: python tools/generate.py cache out $REGIONS --bathymetry
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regions-${{ strategy.job-index }}
+          path: out/
+          retention-days: 5
+          if-no-files-found: error
+          overwrite: true
+  verify:
+    needs: generate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: regions-*
+          path: out
+          merge-multiple: true
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libssl-dev nlohmann-json3-dev libzstd-dev fonts-dejavu-core
+          python -m pip install -r requirements.txt
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j4
+          ctest --test-dir build --output-on-failure
+      - name: Pack and check every tile via the independent reader
+        env:
+          REGION: ${{ inputs.region || 'all' }}
+        run: |
+          args=()
+          if [[ "$REGION" != all ]]; then args=(--regions "$REGION"); fi
+          python tools/distribution.py product --from-dir out "${args[@]}"
+          python tools/preview.py build/osea-inspect product/catalog.json product/preview.png
+          python tools/measure.py out product > product/measurements.json
+          python tools/evidence.py product
+          python tools/audit.py product
+          cp build/osea-inspect product/osea-inspect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osea-europe
+          path: product/
+          retention-days: 14
+          overwrite: true
+  publish:
+    if: >-
+      github.repository == 'bareboat-necessities/osm-chart-tiles' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/release/tiles-europe-v1') ||
+      (github.ref == 'refs/heads/main' && (github.event_name == 'schedule' ||
+      (inputs.publish && inputs.region == 'all'))))
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: tiles-europe-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: osea-europe
+          path: product
+      - run: python -m pip install numpy==2.3.5 shapely==2.2.0 pyproj==3.8.0
+      - name: Publish only changed chart data
+        run: |
+          chmod +x product/osea-inspect
+          python tools/publish.py product product/osea-inspect
+        env:
+          GH_TOKEN: ${{ github.token }}

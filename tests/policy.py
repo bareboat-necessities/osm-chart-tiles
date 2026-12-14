@@ -1,0 +1,240 @@
+"""Unit checks for edge cases that do not require network or real source archives."""
+
+import sys, unittest, tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import numpy as np
+from shapely.geometry import box, Point
+from model import attributes, classify, components, lights, scales
+from objects import Store
+from compare import changes
+from references import collect
+from generate import hazard_coverage
+from sources import config
+from spatial import offshore, partition, project
+
+
+class Policy(unittest.TestCase):
+    def test_preservation_regressions(self):
+        a = dict(
+            candidates=1,
+            retained=1,
+            rejections={},
+            families={"Berth": 1},
+            mappedSource={"waterway": 1},
+            unmappedPreserved={},
+            preserved={"waterway": 1},
+        )
+        b = dict(
+            candidates=1,
+            retained=0,
+            rejections={"missing-reference": 1},
+            families={},
+            mappedSource={},
+            unmappedPreserved={},
+            preserved={},
+        )
+        delta = changes({"port": a}, {"port": b})["regions"]["port"]
+        self.assertEqual(delta["families"]["Berth"], -1)
+        self.assertEqual(delta["rejections"]["missing-reference"], 1)
+        self.assertEqual(changes({"port": a}, {"port": a})["regions"], {})
+        with self.assertRaisesRegex(ValueError, "unaccounted source keys"):
+            changes({"port": a}, {"port": dict(a, mappedSource={})})
+
+    def test_missing_hazard_context(self):
+        spec = config("europe-v1")["regions"]["offshore"]
+        self.assertTrue(hazard_coverage(spec).covers(box(*spec["view"])))
+        spec["inputs"].pop()
+        self.assertIsNone(hazard_coverage(spec))
+        self.assertIsNone(hazard_coverage({}))
+
+    def test_water_context(self):
+        class Model:
+            bounds = (-180, -90, 180, 90)
+
+            def window(self, *bounds):
+                return bounds
+
+            def read(self, *a, **kw):
+                return self.values
+
+        model = Model()
+        area = box(3, 65, 3.25, 65.25)
+        island = box(3.28, 65, 3.29, 65.01)
+        distant = box(5, 65, 5.01, 65.01)
+        model.values = np.ma.array([[-310.0, -420.0]])
+        self.assertTrue(offshore(area, distant, [], model))
+        self.assertFalse(offshore(area, island, [], model))
+        self.assertFalse(offshore(area, distant, [Point(3.26, 65.1)], model))
+        self.assertFalse(offshore(area, distant, [], None))
+        model.values[0, 0] = -50
+        self.assertFalse(offshore(area, distant, [], model))
+        model.values[0, 0] = np.ma.masked
+        self.assertFalse(offshore(area, distant, [], model))
+
+    def test_island_channel(self):
+        rect = box(12, 45, 12.25, 45.25)
+        water = box(12.02, 45.02, 12.22, 45.22).difference(
+            box(12.1, 45.1, 12.11, 45.11)
+        )
+        water = water.union(box(12.219, 45.103, 12.25, 45.10305))
+        land, sea = partition(rect.difference(water), rect)
+        self.assertTrue(land.covers(Point(12.105, 45.105)))
+        self.assertTrue(sea.covers(Point(12.24, 45.10302)))
+        self.assertAlmostEqual(land.union(sea).area, rect.area)
+
+    def test_water_within_an_island(self):
+        # Four alternating levels, all encoded as direct members of one relation.
+        import json
+
+        db = Store(":memory:")
+        db.load([])
+
+        def add(key, tags, refs):
+            db.db.execute(
+                "INSERT INTO obj VALUES (?,1,?,?,0,'')",
+                (key, json.dumps(tags), json.dumps(refs)),
+            )
+
+        refs = []
+        for i in range(4):
+            nodes = []
+            for j, xy in enumerate(
+                list(box(i, i, 10 - i, 10 - i).exterior.coords)[:-1]
+            ):
+                key = f"n{i*10+j}"
+                add(key, {}, xy)
+                nodes.append(key)
+            add(f"w{i}", {}, nodes + [nodes[0]])
+            refs.append([f"w{i}", "inner" if i % 2 else "outer"])
+        add("r1", {"type": "multipolygon", "natural": "water"}, refs)
+        water = db.geometry("r1")
+        self.assertTrue(water.is_valid)
+        self.assertEqual(
+            [water.covers(Point(i + 0.5, 5)) for i in range(4)],
+            [True, False, True, False],
+        )
+        self.assertAlmostEqual(water.area, 100 - 64 + 36 - 16)
+        db.db.close()
+
+    def test_revision_merge(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Store(Path(d) / "objects.sqlite")
+            for version in [2, 1, 3, 1]:
+                f = Path(d) / "source.osm"
+                f.write_text(
+                    f'<osm version="0.6"><node id="37" version="{version}" lon="1" lat="45"><tag k="ref" v="{version}"/></node></osm>'
+                )
+                db.load([f])
+            self.assertEqual(db.find("n37")[0], {"ref": "3"})
+            db.db.close()
+
+    def test_regional_references_only(self):
+        relation = '<relation id="55" version="2"><member type="way" ref="5" role="outer"/><tag k="type" v="multipolygon"/><tag k="boundary" v="marine_protected_area"/></relation>'
+        with tempfile.TemporaryDirectory() as d:
+            primary = Path(d) / "source.osm"
+            region = Path(d) / "larger.osm"
+            selected = Path(d) / "members.osm.pbf"
+            primary.write_text('<osm version="0.6">' + relation + "</osm>")
+            region.write_text(
+                '<osm version="0.6"><node id="1" version="1" lon="1" lat="1"><tag k="leisure" v="marina"/></node>'
+                '<node id="2" version="1" lon="2" lat="1"/><node id="3" version="1" lon="2" lat="2"/>'
+                '<node id="4" version="1" lon="2" lat="9"><tag k="waterway" v="fuel"/></node>'
+                '<way id="5" version="2"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="1"/></way>'
+                + relation
+                + "</osm>"
+            )
+            stats = collect([primary], region, selected)
+            self.assertEqual(stats["matchedRelations"], 1)
+            db = Store(":memory:")
+            db.load([primary, selected], references_from=1)
+            self.assertAlmostEqual(db.geometry("r55").area, 0.5)
+            self.assertEqual(db.find("n1")[0]["leisure"], "marina")
+            self.assertEqual([k for k, _, _ in db.candidates()], ["r55"])
+            with self.assertRaisesRegex(ValueError, "missing-reference"):
+                db.find("n4")
+            db.db.close()
+
+    def test_restrictions(self):
+        t = {
+            "leisure": "nature_reserve",
+            "anchoring": "no",
+            "anchoring:conditional": "yes @ (May)",
+            "fishing": "no",
+            "entry": "no",
+            "maxspeed:boat": "4 knots",
+        }
+        a = attributes("RestrictedArea", t)
+        self.assertEqual(a["restriction"], [3, 7, 27])
+        self.assertEqual(a["categoryOfRestrictedArea"], [4])
+        self.assertEqual(attributes("RestrictedArea", {"protect_class": "2"}), {})
+
+    def test_unknown_is_distinct(self):
+        self.assertEqual(
+            attributes("Bridge", {"bridge:movable": "no"})["openingBridge"], False
+        )
+        self.assertNotIn("openingBridge", attributes("Bridge", {}))
+        self.assertEqual(
+            attributes(
+                "UnderwaterAwashRock",
+                {"seamark:type": "rock", "seamark:rock:depth": "0"},
+            )["valueOfSounding"],
+            0,
+        )
+        self.assertNotIn(
+            "valueOfSounding",
+            attributes(
+                "UnderwaterAwashRock",
+                {"seamark:type": "rock", "seamark:rock:depth": "6 ft"},
+            ),
+        )
+        self.assertNotIn(
+            "SpanFixed", [k for k, a, p in components({"maxheight": "3"}, ["Bridge"])]
+        )
+
+    def test_context_on_both_sides(self):
+        def run(reverse):
+            items = []
+            for i in range(24):
+                p = Point(4.2498 + i * 0.00002, 52.1)
+                items.append(
+                    {
+                        "class": "LateralBuoy",
+                        "osm": str(i),
+                        "anchor": p,
+                        "g": p,
+                        "attrs": {},
+                        "tags": {"seamark:light:range": "18"} if i == 0 else {},
+                    }
+                )
+            if reverse:
+                items.reverse()
+            scales(items, project((4, 52, 4.5, 52.25)))
+            return {r["osm"]: r["scale"] for r in items}
+
+        values = run(False)
+        self.assertEqual(values, run(True))
+        self.assertGreater(values["0"], values["12"])
+        self.assertLess(values["12"], 89999)
+
+    def test_no_nautical_inference(self):
+        self.assertEqual(classify({"amenity": "fuel", "fuel:diesel": "yes"}), [])
+        self.assertEqual(
+            classify({"amenity": "fuel", "boat": "yes"}), ["SmallCraftFacility"]
+        )
+        self.assertNotIn(
+            "Daymark",
+            classify(
+                {"seamark:type": "buoy_lateral", "seamark:topmark:shape": "cylinder"}
+            ),
+        )
+        self.assertIn("Daymark", classify({"seamark:type": "daymark"}))
+        self.assertIn(
+            "osea:Nautical",
+            classify({"seamark:type": "future-class", "building": "yes"}),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
