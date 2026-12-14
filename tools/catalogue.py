@@ -59,6 +59,6 @@ if __name__ == "__main__":
             for a, v in group.items()
             if v[0]
             or a
-            in "waterLevelEffect valueOfSounding restriction communicationChannel categoryOfHarbourFacility categoryOfSmallCraftFacility categoryOfRestrictedArea categoryOfShorelineConstruction signalPeriod signalGroup majorLight colour valueOfNominalRange topmark sectorLimit openingBridge featureName scaleMinimum".split()
+            in "waterLevelEffect valueOfSounding restriction communicationChannel categoryOfHarbourFacility categoryOfSmallCraftFacility categoryOfRestrictedArea categoryOfShorelineConstruction signalPeriod signalGroup majorLight colour valueOfNominalRange topmark sectorLimit openingBridge featureName nameUsage scaleMinimum".split()
         }
     print(json.dumps(output, sort_keys=True, separators=(",", ":")))

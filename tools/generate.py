@@ -197,6 +197,7 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
             else g.interpolate(0.5, normalized=True)
         )
         assembly = []
+        names, name_keys = chart_names(t)
         for kind, attrs, part in components(t, kinds):
             ident = key + "/" + kind + ("/" + part if part else "")
             if kind == "RestrictedArea" and "restriction" not in attrs:
@@ -209,13 +210,12 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
             ):
                 attrs["categoryOfSmallCraftFacility"] = [None]
             if (
-                kind != "Building"
-                and ("name:en" in t or "name" in t)
+                names
                 and kind
-                not in ("SpanFixed", "SpanOpening", "RadarReflector", "osea:Water")
+                not in ("Building", "SpanFixed", "SpanOpening", "RadarReflector")
+                and (kind.startswith("osea:") or "featureName" in BINDINGS[kind])
             ):
-                if "name:en" in t:
-                    attrs["featureName"] = [{"language": "eng", "name": t["name:en"]}]
+                attrs["featureName"] = [dict(entry) for entry in names]
             validate(kind, attrs, report)
             report["families"][kind] += 1
             report["mapped"].update(attrs.keys())
@@ -295,7 +295,7 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
             without = dict(t)
             del without[k]
             translated = list(components(without, classify(without))) != primary
-            if k == "name:en" and any("featureName" in r["attrs"] for r in assembly):
+            if k in name_keys and any("featureName" in r["attrs"] for r in assembly):
                 translated = True
             if k in (
                 "phone",

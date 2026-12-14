@@ -9,11 +9,11 @@ import subprocess
 import tempfile
 import time
 from urllib.request import Request, urlopen
-from zipfile import ZipFile
+from zipfile import ZipFile, BadZipFile
 
 import publish
 from coast_assemble import assemble
-from distribution import serial, sha, validate
+from distribution import serial, sha, validate, put
 from evidence import seal
 from incremental import content
 from publish import REPO, TAG, gh, retry
@@ -199,6 +199,21 @@ def await_plan(source):
     raise TimeoutError(f"Producer {source} did not upload its plan")
 
 
+def retired(assets, keep):
+    import re
+
+    obsolete = []
+    for name, meta in assets.items():
+        if name not in keep and re.fullmatch(
+            r"[0-9a-f]{64}\.(catalog\.json|pack|preservation\.json|preview\.png|measurements\.json|osm\.pbf)",
+            name,
+        ):
+            if not publish.matches(meta, name[:64]):
+                raise ValueError("unverified retired asset")
+            obsolete.append(name)
+    return sorted(obsolete, key=lambda n: (not n.endswith(".catalog.json"), n))
+
+
 class Release:
     """One release inventory per coordinator. Verify each upload at the API."""
 
@@ -206,6 +221,13 @@ class Release:
         self.id = int(api(f"releases/tags/{TAG}")["id"])
         self.assets = retry(publish.inventory)
         self.entry, self.prior = publish.baseline(self.assets)
+        if self.entry == "previous.json":
+            with tempfile.TemporaryDirectory() as tmp:
+                data = serial(self.prior)
+                self.write(put(Path(tmp), "catalog.json", data), True, sha(data))
+                if self.fetch("catalog.json") != data:
+                    raise ValueError("stable catalog recovery failed")
+                self.entry = "catalog.json"
 
     def fetch(self, name):
         ident = int(self.assets[name]["id"])
@@ -259,7 +281,55 @@ class Release:
 
         retry(send)
 
+    def reserve(self, candidate):
+        # Keep both live pointers, both verified immutable catalogs and every
+        # referenced asset. Retire obsolete manifests before their files.
+        staged = set(candidate["assets"]) | {sha(serial(candidate)) + ".catalog.json"}
+        if len(self.assets.keys() | staged) < 850:
+            return
+        current = retry(publish.inventory)
+        if current.keys() != self.assets.keys() or any(
+            current[k]["id"] != self.assets[k]["id"] for k in current
+        ):
+            raise RuntimeError("release changed outside the coordinator")
+        keep = set(staged)
+        for key in ("catalog.json", "previous.json"):
+            if key not in current:
+                raise ValueError("missing retained pointer")
+            raw = self.fetch(key)
+            c = json.loads(raw)
+            h = sha(raw)
+            unsigned = dict(c)
+            if (
+                unsigned.pop("generation") != sha(serial(unsigned))
+                or serial(c) != raw
+                or not publish.matches(current[key], h)
+                or not publish.matches(current.get(h + ".catalog.json"), h)
+                or any(
+                    not publish.matches(current.get(k), a["sha256"])
+                    for k, a in c["assets"].items()
+                )
+            ):
+                raise ValueError("cannot confirm retention")
+            keep.add(h + ".catalog.json")
+            keep.update(c["assets"])
+        for name in retired(current, keep):
+            gh(
+                "api",
+                "--method",
+                "DELETE",
+                f"repos/{REPO}/releases/assets/{int(current[name]['id'])}",
+            )
+            del self.assets[name]
+            time.sleep(1)
+
     def commit(self, root, c, changed):
+        if (
+            not self.prior
+            or content(c) != content(self.prior)
+            or c.get("progress", {}).get("complete")
+        ):
+            self.reserve(c)
         result = publish.promote(
             root,
             c,
@@ -362,17 +432,32 @@ def collect(active, inbox, waiting, failed, check_status):
             if "chart-" + k not in files:
                 continue
             item = files["chart-" + k]
-            with tempfile.TemporaryDirectory(dir=inbox) as tmp:
-                stage = Path(tmp)
-                unpack(item, stage)
-                if not (stage / ("worker-" + k + ".json")).is_file():
-                    raise ValueError("missing worker result")
-                for f in stage.iterdir():
-                    if f.suffix == ".osea" or f.name == "worker-" + k + ".json":
-                        if (inbox / f.name).exists():
-                            raise ValueError("overlapping regional artifact")
+            try:
+                with tempfile.TemporaryDirectory(dir=inbox) as tmp:
+                    stage = Path(tmp)
+                    unpack(item, stage)
+                    result = "worker-" + k + ".json"
+                    if not (stage / result).is_file():
+                        raise ValueError("missing worker result")
+                    selected = [
+                        f
+                        for f in stage.iterdir()
+                        if f.suffix == ".osea" or f.name == result
+                    ]
+                    if any((inbox / f.name).exists() for f in selected):
+                        raise ValueError("overlapping regional artifact")
+                    for f in selected:
                         f.rename(inbox / f.name)
-            waiting.add(k)
+                waiting.add(k)
+            except (
+                BadZipFile,
+                OSError,
+                ValueError,
+                KeyError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                print("::error::Region artifact", k, exc, flush=True)
+                failed.add(k)
             keys.remove(k)
         if not keys:
             del active[run]
@@ -388,23 +473,33 @@ def collect(active, inbox, waiting, failed, check_status):
 
 def drain(plan, reader, release, inbox, waiting, done, failed):
     def apply(keys):
-        try:
-            activate(plan, reader, release, inbox, keys, done)
-        except SeamConflict as e:
-            print("Waiting for adjacent replacement", e, flush=True)
-            return False
-        except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
-            if len(keys) > 1:
-                return False
-            print("::error::Rejected", sorted(keys), exc, flush=True)
-            failed.update(keys)
-        waiting.difference_update(keys)
-        return True
+        while keys:
+            try:
+                activate(plan, reader, release, inbox, keys, done)
+            except SeamConflict as e:
+                print("Waiting for adjacent replacement", e, flush=True)
+                if not keys.intersection(e.regions):
+                    raise
+                # Hold only the conflicting updates. Other adjacent replacements
+                # may need to be published together to match one another.
+                keys = keys - e.regions
+                continue
+            except (
+                ValueError,
+                KeyError,
+                OSError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                if len(keys) > 1:
+                    for k in sorted(keys):
+                        apply({k})
+                    return
+                print("::error::Rejected", sorted(keys), exc, flush=True)
+                failed.update(keys)
+            waiting.difference_update(keys)
+            return
 
-    # A single bad result must not prevent independent regions from advancing.
-    if not apply(waiting.copy()) and len(waiting) > 1:
-        for k in sorted(waiting):
-            apply({k})
+    apply(waiting.copy())
 
 
 def run(source, reader, inbox):
@@ -423,6 +518,7 @@ def run(source, reader, inbox):
     active, waiting, failed = {}, set(), set()
     deadline = time.monotonic() + 330 * 60
     tick = 0
+    final_listing = False
     while time.monotonic() < deadline:
         recovery.follow(listing, plan["sources"])
         before = len(waiting)
@@ -434,10 +530,35 @@ def run(source, reader, inbox):
             active[launch(source, plan, keys, recovery.files)] = set(keys)
             scheduled.update(keys)
         if "offshore" not in scheduled and "chart-offshore" in listing:
-            unpack(listing["chart-offshore"], inbox)
-            waiting.add("offshore")
+            try:
+                unpack(listing["chart-offshore"], inbox)
+                waiting.add("offshore")
+            except (
+                BadZipFile,
+                OSError,
+                ValueError,
+                KeyError,
+                subprocess.CalledProcessError,
+            ) as exc:
+                print("::error::Offshore artifact", exc, flush=True)
+                failed.add("offshore")
             scheduled.add("offshore")
-        if len(waiting) > before and (waiting != {"offshore"} or done):
+        # Do not relabel the original windows just because the offshore
+        # control completed first with identical bytes.
+        defer = (
+            waiting == {"offshore"}
+            and not done
+            and release.prior
+            and not release.prior.get("coastalPolicy")
+            and active
+            and json.loads((inbox / "offshore.region.json").read_bytes())["tiles"][0][
+                "sha256"
+            ]
+            in {
+                t["sha256"] for t in release.prior["tiles"] if t["region"] == "offshore"
+            }
+        )
+        if len(waiting) > before and not defer:
             drain(plan, reader, release, inbox, waiting, done, failed)
         if len(done) == len(plan["jobs"]) + 1:
             print("All coastal regions verified", flush=True)
@@ -448,9 +569,14 @@ def run(source, reader, inbox):
             and (
                 len(scheduled) == len(plan["jobs"]) + 1
                 or "routing-finished" in listing
+                or final_listing
                 or api(f"actions/runs/{source}")["status"] == "completed"
             )
         ):
+            if not final_listing and len(scheduled) < len(plan["jobs"]) + 1:
+                listing = artifacts(source)
+                final_listing = True
+                continue
             break
         print(
             "Published or unchanged",

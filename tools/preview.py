@@ -69,7 +69,7 @@ def pane(reader, catalog, bounds, scale):
             continue
         k = r["type"]
         if k in ("Building", "ShorelineConstruction", "Pontoon"):
-            area(r, "#bdb69d" if k == "Building" else "#71818a")
+            area(r, "#ad8863" if k == "Building" else "#71818a")
         if k in ("LandArea", "osea:Water"):
             continue
         color = (
@@ -95,6 +95,63 @@ def pane(reader, catalog, bounds, scale):
             else "#b33b5b" if k.endswith(("Beacon", "Buoy")) else "#174b5b"
         )
         draw.ellipse((px - 3, py - 3, px + 3, py + 3), color, outline="white")
+    # Place only real geographic names at their logical owner anchors.
+    used, labels = set(), []
+    priority = {
+        "LandArea": 0,
+        "LandRegion": 0,
+        "SeaAreaNamedWaterArea": 1,
+        "River": 2,
+        "Canal": 2,
+        "Tideway": 2,
+    }
+    for r in sorted(
+        rows,
+        key=lambda r: (
+            priority.get(r["type"], 3),
+            -r["attributes"].get("scaleMinimum", 0),
+            r["id"],
+        ),
+    ):
+        k = r["type"]
+        if k not in priority or not r["owner"]:
+            continue
+        name = next(
+            (
+                v["name"]
+                for v in r["attributes"].get("featureName", [])
+                if v.get("nameUsage") == 1
+            ),
+            None,
+        )
+        if not name or name in used:
+            continue
+        pos = pixel(*r["anchor"])
+        terrestrial = priority[k] == 0
+        face = font(max(12, round(W / 78)) + (2 if terrestrial else 0), terrestrial)
+        a, b, c, d = draw.textbbox(pos, name, anchor="mm", font=face)
+        if (
+            a < 4
+            or b < 4
+            or c > W - 4
+            or d > H - 4
+            or any(
+                a < x2 + 24 and c > x1 - 24 and b < y2 + 18 and d > y1 - 18
+                for x1, y1, x2, y2 in labels
+            )
+        ):
+            continue
+        labels.append((a, b, c, d))
+        used.add(name)
+        draw.text(
+            pos,
+            name,
+            font=face,
+            anchor="mm",
+            fill=ink if terrestrial else "#145474",
+            stroke_fill="#f6f8f7",
+            stroke_width=2,
+        )
     return im, count
 
 

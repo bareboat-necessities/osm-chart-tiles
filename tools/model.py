@@ -2,6 +2,7 @@
 
 import re
 from collections import Counter, defaultdict
+from bisect import bisect_right
 from objects import is_water
 from spatial import *
 
@@ -276,7 +277,10 @@ def classify(t):
     if t.get("building") == "lighthouse":
         kinds.append("Landmark")
     if is_water(t) and not kinds:
-        kinds.append("osea:Water")
+        if t.get("name") and t.get("water") in ("lagoon", "sea", "bay", "strait"):
+            kinds.append("SeaAreaNamedWaterArea")
+        else:
+            kinds.append("osea:Water")
     for equipment in (
         "daymark",
         "radar_reflector",
@@ -567,6 +571,43 @@ def components(t, kinds):
                 yield "SpanOpening", a, ""
 
 
+# Only an exact matching language tag establishes the language of a local
+# spelling. Retain all other language variants unchanged in the source section.
+LANGUAGES = table(
+    "en=eng it=ita fr=fra de=deu es=spa pt=por ca=cat gl=glg eu=eus "
+    "nl=nld fi=fin sv=swe da=dan no=nor nb=nob nn=nno is=isl fo=fao "
+    "ga=gle cy=cym gd=gla br=bre mt=mlt el=ell tr=tur hr=hrv sl=slv "
+    "sr=srp bs=bos sq=sqi pl=pol lt=lit lv=lav et=est uk=ukr ru=rus "
+    "ro=ron bg=bul ka=kat"
+)
+
+
+def chart_names(tags):
+    """Local default and optional English alternate, with source keys for auditing."""
+    local = next(
+        (k for k in ("name", "seamark:name", "name:en") if tags.get(k, "").strip()),
+        None,
+    )
+    if not local:
+        return [], set()
+    value = tags[local]
+    matches = [
+        k
+        for k in tags
+        if k.startswith("name:") and k[5:] in LANGUAGES and tags[k] == value
+    ]
+    keys = {local}
+    language = "und"
+    if len(matches) == 1:
+        language = LANGUAGES[matches[0][5:]]
+        keys.add(matches[0])
+    names = [dict(name=value, language=language, nameUsage=1)]
+    if tags.get("name:en", "").strip() and tags["name:en"] != value:
+        names.append(dict(name=tags["name:en"], language="eng", nameUsage=2))
+        keys.add("name:en")
+    return names, keys
+
+
 def scales(records, metric, cell=None):
     # Calculate on logical anchors once, independently of the destination grid.
     objects = {r["osm"]: r for r in records if r["class"] != "Building"}
@@ -625,8 +666,20 @@ def scales(records, metric, cell=None):
         )
         if nm >= 10 or t.get("seamark:type") == "light_major":
             index = max(index, 15 + int(nm >= 20))
+        policy = ""
         if k == "Building" and not t.get("seamark:type"):
-            index = 4
+            # Physical prominence from the whole footprint, even at a tile seam.
+            index = (4, 5, 6, 8, 9, 10, 11)[
+                bisect_right((6, 10, 16, 30, 65, 130), width)
+            ]
+            policy = ", waterfront footprint extent"
+        if t.get("name") or t.get("name:en"):
+            if k in ("LandArea", "LandRegion", "SeaAreaNamedWaterArea"):
+                index = max(index, 9 + bisect_right((100, 350, 800, 1800, 5000), width))
+                policy = ", geographic name"
+            elif k in ("Canal", "River", "Tideway"):
+                index = max(index, 7 + bisect_right((150, 400, 1000, 2500), width))
+                policy = ", named waterway"
         if k == "FerryRoute":
             # Local ferry variants must recede before the primary tracks.
             index = min(index, 9 if rank < 2 else 6)
@@ -634,7 +687,7 @@ def scales(records, metric, cell=None):
             index = min(index, 7)
         r["scale"] = LADDER[max(0, min(index, len(LADDER) - 1))]
         r["reason"] = (
-            f"base {LADDER[base]}, neighbours {n}, rank {rank}, extent {round(width)}m, range {nm}NM"
+            f"base {LADDER[base]}, neighbours {n}, rank {rank}, extent {round(width)}m, range {nm}NM{policy}"
         )
     best = Counter()
     for r in records:

@@ -135,6 +135,67 @@ class Rolling(unittest.TestCase):
             coordinate.Recovery(43).follow({"retry-1-a": {}}, ["a"])
             self.assertEqual(dispatch.call_count, 3)
 
+    def test_coordinator_recovery(self):
+        c = {"generation": "verified"}
+        with patch.object(coordinate, "api", return_value={"id": 1}), patch.object(
+            publish, "inventory", return_value={}
+        ), patch.object(
+            publish, "baseline", return_value=("previous.json", c)
+        ), patch.object(
+            coordinate.Release, "write"
+        ) as write, patch.object(
+            coordinate.Release, "fetch", return_value=serial(c)
+        ):
+            self.assertEqual(coordinate.Release().entry, "catalog.json")
+            write.assert_called_once()
+
+        calls = []
+
+        def activate(plan, reader, release, inbox, keys, done):
+            calls.append(keys)
+            if "c" in keys:
+                raise SeamConflict("coast-c", "coast-d", (0, 0))
+
+        waiting = {"a", "b", "c"}
+        with patch.object(coordinate, "activate", activate):
+            coordinate.drain(None, None, None, None, waiting, set(), set())
+        self.assertEqual(calls[-1], {"a", "b"})
+        self.assertEqual(waiting, {"c"})
+
+        with tempfile.TemporaryDirectory() as d:
+
+            def unpack(item, dest):
+                if item == "b":
+                    raise ValueError("bad digest")
+                (dest / "worker-a.json").write_text("{}")
+
+            active = {1: {"a", "b"}}
+            waiting, failed = set(), set()
+            with patch.object(
+                coordinate, "artifacts", return_value={"chart-a": "a", "chart-b": "b"}
+            ), patch.object(coordinate, "unpack", unpack):
+                coordinate.collect(active, Path(d), waiting, failed, False)
+            self.assertEqual(waiting, {"a"})
+            self.assertEqual(failed, {"b"})
+            self.assertFalse(active)
+
+    def test_retire_only_unreferenced_hashes(self):
+        remote = Release()
+        old = sha(b"old") + ".catalog.json"
+        reused = sha(b"reference") + ".pack"
+        stale = sha(b"retired") + ".pack"
+        remote.files = {
+            old: b"old",
+            reused: b"reference",
+            stale: b"retired",
+            "catalog.json": b"catalog",
+            "notes.txt": b"notes",
+        }
+        self.assertEqual(coordinate.retired(remote.inventory(), {reused}), [old, stale])
+        remote.files[old] = b"tampered"
+        with self.assertRaisesRegex(ValueError, "unverified"):
+            coordinate.retired(remote.inventory(), {reused})
+
     def test_live(self):
         with tempfile.TemporaryDirectory() as d, patch.object(
             coast_build, "Geography", Geography

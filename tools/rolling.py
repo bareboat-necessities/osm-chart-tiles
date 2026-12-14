@@ -13,7 +13,9 @@ from spatial import tile_id
 
 
 class SeamConflict(ValueError):
-    pass
+    def __init__(self, first, second, edge):
+        super().__init__(f"surface seam {first} {second} at {edge}")
+        self.regions = {k.removeprefix("coast-") for k in (first, second)}
 
 
 def check_seams(tiles):
@@ -24,9 +26,7 @@ def check_seams(tiles):
         for near, a, b in [((x + 0.25, y), "E", "W"), ((x, y + 0.25), "N", "S")]:
             other = grid.get(near)
             if other and t["seams"][a] != other["seams"][b]:
-                raise SeamConflict(
-                    f"surface seam {t['region']} {other['region']} at {near}"
-                )
+                raise SeamConflict(t["region"], other["region"], near)
 
 
 def evidence(c, root, fetch):
@@ -177,11 +177,26 @@ def trusted_plan(data):
 
 def ready(plan, artifacts, scheduled, capacity):
     sources = {k.removeprefix("pbf-") for k in artifacts if k.startswith("pbf-")}
-    return [
+    # Replace narrow sample windows first, then fill the rest of the coast.
+    from sources import config
+    from spatial import tiles
+
+    windows = {
+        (round(w * 4), round(b * 4))
+        for spec in config("europe-v1")["regions"].values()
+        for w, b, _, _ in tiles(spec["view"])
+    }
+    candidates = [
         k
         for k, v in plan["jobs"].items()
         if k not in scheduled and sources.issuperset(v["inputs"])
-    ][:capacity]
+    ]
+    return sorted(
+        candidates,
+        key=lambda k: not any(
+            tuple(cell) in windows for cell, _ in plan["jobs"][k]["cells"]
+        ),
+    )[:capacity]
 
 
 if __name__ == "__main__":

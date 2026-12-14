@@ -72,7 +72,7 @@ def assemble(plan, src, out, consume=False, *, jobs=None, offshore=None):
         sourceOrder=sorted(plan["sources"]),
         sourceInventory={},
         regions={},
-        scamin=2,
+        scamin=3,
     )
     reports = {}
     edges = {}
