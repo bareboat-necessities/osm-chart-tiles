@@ -59,6 +59,30 @@ def pbf(path, v, *, moved=False, removed=False):
 
 
 class Coast(unittest.TestCase):
+    def test_shoreline_along_frame(self):
+        from audit import audit_tiles
+        from codec import blocks, pack_tile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            west = s.box(-1, -1, 0.25, 1)
+
+            def verify(east):
+                tiles = []
+                for i, land in enumerate((west, east)):
+                    b = (i / 4, 0, (i + 1) / 4, 0.25)
+                    levels = [(land, s.box(*b).difference(land))] * 5
+                    raw = pack_tile(b, blocks(b, levels, [], False), 1)
+                    (root / str(i)).write_bytes(raw)
+                    tiles.append(dict(pack=str(i), offset=0, length=len(raw)))
+                return audit_tiles(root, dict(tiles=tiles, generation="test"), {})
+
+            self.assertEqual(verify(west)["counts"]["sharedEdges"], 5)
+            # Reject a missing real edge or two land sides claiming one.
+            for east in (s.box(-1, -1, 0.24, 1), s.box(0.25, -1, 1, 1)):
+                with self.assertRaisesRegex(ValueError, "surface seam"):
+                    verify(east)
+
     def test_superseded_before_routing(self):
         plan = dict(
             policy=dict(contextDegrees=0.06),
@@ -173,6 +197,16 @@ class Coast(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "would lose previous coverage"):
                     coast_plan.main(base, base / "plan.json", None, grid)
             self.assertEqual(grid.read_text(), "existing")
+
+    def test_repaired_surface_clip(self):
+        from spatial import window_cut
+
+        # An OSMSHP polygon with a collapsed spike has both line and area parts.
+        g = s.make_valid(s.Polygon([(0, 0), (2, 0), (2, 1), (3, 1), (2, 1), (0, 1)]))
+        self.assertEqual(g.geom_type, "GeometryCollection")
+        window = s.box(0.5, -1, 2.5, 2)
+        for frame in (None, s.box(1, 0, 2, 1).boundary):
+            self.assertTrue(window_cut(g, window, frame).equals(s.box(0.5, 0, 2, 1)))
 
     def test_europe(self):
         policy = coast_plan.config("coast-v1")

@@ -1,5 +1,19 @@
 name: Route coastal extracts
 on:
+  workflow_dispatch:
+    inputs:
+      parent:
+        description: Original Coastal Europe run ID
+        required: true
+        type: string
+      sources:
+        description: JSON array of failed Geofabrik IDs
+        required: true
+        type: string
+      attempt:
+        description: Recovery attempt
+        required: true
+        type: number
   workflow_call:
     inputs:
       sources:
@@ -14,6 +28,7 @@ on:
         value: ${{ jobs.collect.outputs.retry || '[]' }}
 permissions:
   contents: read
+  actions: read
 
 jobs:
   source:
@@ -37,7 +52,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: plan
-      - run: python -m pip install -r requirements.txt
+          run-id: ${{ inputs.parent || github.run_id }}
+          github-token: ${{ inputs.parent && github.token || '' }}
+      - name: Install extraction dependencies without the raster or shapefile stack
+        run: |
+          grep -Ev "^(fiona|rasterio|Pillow)==" requirements.txt > extract-deps.txt
+          python -m pip install -r extract-deps.txt
       - name: Download the assigned PBF
         id: download
         continue-on-error: ${{ inputs.attempt < 3 }}
@@ -67,7 +87,7 @@ jobs:
           mkdir -p routed
           trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
           python tools/coast_extract.py plan.json "$SOURCE" routed --pbf region.osm.pbf
-      - if: always() && steps.download.outcome == 'success'
+      - if: success() && steps.download.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: pbf-${{ matrix.source }}

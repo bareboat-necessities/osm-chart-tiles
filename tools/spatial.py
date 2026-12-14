@@ -80,8 +80,15 @@ def index(path):
 def window_cut(geom, window, frame):
     # Insert exact grid-edge crossings on the original segment before the
     # padded clip can round either endpoint differently on neighbouring jobs.
+    # make_valid can return an area plus collapsed lines or points. Only
+    # polygon components classify a surface. GEOS precision overlays require
+    # a uniform dimension, including after nodes are inserted on the frame.
+    if geom.geom_type == "GeometryCollection":
+        geom = polygons(geom)
     if frame is not None and geom.intersects(frame):
         geom = s.difference(geom, frame, grid_size=GRID)
+        if geom.geom_type == "GeometryCollection":
+            geom = polygons(geom)
     return cut(geom, window)
 
 
@@ -102,6 +109,28 @@ def base_land(path, window, frame=None):
     return polygons(union(items))
 
 
+def island_land(window, islands, waters, frame=None):
+    """Keep fine water features inside a larger island and islands in larger water."""
+    if not islands:
+        return Polygon()
+    tree = s.STRtree(waters)
+    dry = []
+    for island in islands:
+        # Compare complete source areas, never the clipped parts. A lagoon
+        # surrounds Venezia, whose place polygon in turn encloses canals.
+        area = island.area
+        cuts = [
+            window_cut(waters[i], window, frame)
+            for i in tree.query(island, predicate="intersects")
+            if waters[i].area < area
+        ]
+        g = polygons(window_cut(island, window, frame))
+        if cuts:
+            g = s.difference(g, polygons(union(cuts)), grid_size=GRID)
+        dry.append(g)
+    return polygons(union(dry))
+
+
 class Geography:
     def __init__(self, cache):
         self.paths = []
@@ -117,7 +146,7 @@ class Geography:
 
     def compose(self, window, water, islands, frame=None):
         wet = polygons(union(window_cut(g, window, frame) for g in water))
-        dry = polygons(union(window_cut(g, window, frame) for g in islands))
+        dry = island_land(window, islands, water, frame)
         levels = []
         for path in self.paths:
             land = base_land(path, window, frame)

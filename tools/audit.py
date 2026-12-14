@@ -35,6 +35,38 @@ def require(value, error):
         raise ValueError(error)
 
 
+def frame_shore(rows, rect):
+    """Only original shoreline segments lying exactly on the tile frame."""
+    lo, hi = np.array(rect.bounds).reshape(2, 2)
+    segments = []
+    for row in rows:
+        for path in row[9]:
+            p = coords(path)
+            a, z = p[:-1], p[1:]
+            on = ((a == z) & ((a == lo) | (a == hi))).any(axis=1)
+            if on.any():
+                segments.extend(zip(a[on], z[on]))
+    return s.MultiLineString(segments)
+
+
+def seam_signature(land, shore, a, z, far_side):
+    # Compare the land intervals on the west/south side and the exact real
+    # shoreline intervals. Where the shoreline follows the grid, the two
+    # tiles must show opposite surfaces and independently attest the line.
+    from distribution import sha
+
+    def intervals(g):
+        lines = [line for line in s.get_parts(g) if line.length]
+        return s.normalize(s.line_merge(s.MultiLineString(lines)).simplify(0)).wkb
+
+    frame = s.LineString([a, z])
+    dry = land.intersection(frame)
+    real = shore.intersection(frame)
+    if far_side and real.length:
+        dry = dry.symmetric_difference(real)
+    return sha(intervals(dry) + intervals(real))
+
+
 def preservation(regions):
     counts = Counter()
     for region, data in regions.items():
@@ -108,6 +140,7 @@ def audit_tiles(root, catalog, summary, edges=None):
                 require(land.intersection(water).area == 0, "surface overlap")
                 require(land.union(water).equals(rect), "surface gap")
                 counts["partitions"] += 1
+                shore = frame_shore(rows, rect)
                 for a, z in [
                     ((w, b), (w, t)),
                     ((e, b), (e, t)),
@@ -115,24 +148,14 @@ def audit_tiles(root, catalog, summary, edges=None):
                     ((w, t), (e, t)),
                 ]:
                     key = lod, a, z
-                    edge = land.intersection(s.LineString([a, z]))
+                    signature = seam_signature(land, shore, a, z, a == (w, b))
                     if edges is not None:
-                        from distribution import sha
-
-                        # Points of tangency have zero length and do not classify an edge.
-                        lines = [line for line in s.get_parts(edge) if line.length]
-                        signature = sha(
-                            s.normalize(s.line_merge(s.MultiLineString(lines))).wkb
-                        )
                         edges.append([lod, a, z, signature])
                     if key in seam:
                         counts["sharedEdges"] += 1
-                        require(
-                            seam.pop(key).symmetric_difference(edge).length == 0,
-                            "surface seam " + str(key),
-                        )
+                        require(seam.pop(key) == signature, "surface seam " + str(key))
                     else:
-                        seam[key] = edge
+                        seam[key] = signature
                 continue
             for (
                 ident,
@@ -144,7 +167,7 @@ def audit_tiles(root, catalog, summary, edges=None):
                 anchor,
                 owner,
                 paths,
-                edges,
+                strokes,
                 reason,
             ) in rows:
                 counts["fragments"] += 1
@@ -157,7 +180,7 @@ def audit_tiles(root, catalog, summary, edges=None):
                     scale in LADDER and attrs["scaleMinimum"] == scale,
                     "threshold outside ladder",
                 )
-                for p in paths + edges:
+                for p in paths + strokes:
                     xy = coords(p)
                     require(
                         ((xy >= [w, b]) & (xy <= [e, t])).all(),
