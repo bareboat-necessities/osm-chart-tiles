@@ -8,6 +8,7 @@ import numpy as np
 from shapely.geometry import box, Point
 from model import attributes, classify, components, lights, scales
 from objects import Store
+from compare import changes
 from references import collect
 from generate import hazard_coverage
 from sources import config
@@ -15,6 +16,32 @@ from spatial import offshore, partition, project
 
 
 class Policy(unittest.TestCase):
+    def test_preservation_regressions(self):
+        a = dict(
+            candidates=1,
+            retained=1,
+            rejections={},
+            families={"Berth": 1},
+            mappedSource={"waterway": 1},
+            unmappedPreserved={},
+            preserved={"waterway": 1},
+        )
+        b = dict(
+            candidates=1,
+            retained=0,
+            rejections={"missing-reference": 1},
+            families={},
+            mappedSource={},
+            unmappedPreserved={},
+            preserved={},
+        )
+        delta = changes({"port": a}, {"port": b})["regions"]["port"]
+        self.assertEqual(delta["families"]["Berth"], -1)
+        self.assertEqual(delta["rejections"]["missing-reference"], 1)
+        self.assertEqual(changes({"port": a}, {"port": a})["regions"], {})
+        with self.assertRaisesRegex(ValueError, "unaccounted source keys"):
+            changes({"port": a}, {"port": dict(a, mappedSource={})})
+
     def test_missing_hazard_context(self):
         spec = config("europe-v1")["regions"]["offshore"]
         self.assertTrue(hazard_coverage(spec).covers(box(*spec["view"])))

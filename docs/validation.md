@@ -1,6 +1,6 @@
 # Regional evaluation • December 14, 2026
 
-Run the steps in the README to regenerate the evidence. These numbers describe a local amd64 Debian Trixie run of [e4656c8](https://github.com/bareboat-necessities/osm-chart-tiles/commit/e4656c8011d8d2d405537a9f2049b66c6113c6ba). Each hosted generation publishes its own measurements, preservation report, input hashes and previews. Acquisition times and mutable OSM inputs may differ.
+Run the steps in the README to regenerate the evidence. These numbers describe a local amd64 Debian Trixie run of [d84864d](https://github.com/bareboat-necessities/osm-chart-tiles/commit/d84864d1ddbbad84dd21e2b1825efe671f9b4910). Each hosted generation publishes its own measurements, preservation report, input hashes and previews. Acquisition times and mutable OSM inputs may differ.
 
 ## Coverage and preservation
 
@@ -12,14 +12,14 @@ Run the steps in the README to regenerate the evidence. These numbers describe a
 | Warnemünde | 686 | 352 | 3 | 114,599 |
 | Malchow | 2,573 | 889 | 3 | 124,023 |
 | Mirow | 592 | 167 | 1 | 55,784 |
-| Venice | 2,908 | 1,101 | 22 | 1,060,887 |
+| Venice | 2,908 | 1,101 | 22 | 1,066,371 |
 | Monaco | 1,747 | 292 | 2 | 120,131 |
 | Bergen | 2,001 | 245 | 9 | 163,797 |
 | Norwegian Sea | 0 | 0 | 0 | 783 |
 
-46,937,770 bytes of generator input from OSM, 790,809,140 bytes of global basemap archives and the optional 60 arc-second ETOPO file produced 12 tiles. All 12 replayed byte for byte from the source snapshots. The regional processing stages totaled 82.63 s, excluding transfers, archive installation and shared input verification. Peak generator RSS was 1,569,120 KiB, including mapped file pages.
+46,938,916 bytes of generator input from OSM, 790,809,140 bytes of global basemap archives and the optional 60 arc-second ETOPO file produced 12 tiles. All 12 replayed byte for byte from the source snapshots. The regional processing stages totaled 91.41 s, excluding transfers, archive installation and shared input verification. Peak generator RSS was 1,567,108 KiB, including mapped file pages.
 
-Before ingestion, the reference filter streamed 158,863,819 bytes of city PBFs. Timings exclude this separate acquisition step. Together with targeted relation snapshots, the additional members reduced missing-reference rejections from 187 to 67 and raised admissions from 4,916 to 5,019 without changing the 13,159 candidates. The geometry corrections also changed some shoreline-building eligibility. Examples recovered include the Rialto Bridge, Canale della Giudecca, Mirower Kanal, Port de Cap d’Ail and the Vallisaari nature reserve.
+Before ingestion, the reference filter streamed 158,863,819 bytes of city PBFs. Timings exclude this separate acquisition step. Together with targeted relation snapshots, the additional members reduced missing-reference rejections from 187 to 67 and raised admissions from 4,916 to 5,019 without changing the 13,159 candidates. In Stockholm 98 more ferry routes, two land features and a named water area were retained. Eleven buildings fell outside the shoreline band after the island corrections. Run `python tools/compare.py BEFORE.preservation.json AFTER.preservation.json` to review per-region, per-class and per-key changes. Inspect the locked source dates before attributing changes to mapping policy. Examples recovered include the Rialto Bridge, Canale della Giudecca, Mirower Kanal, Port de Cap d’Ail and the Vallisaari nature reserve.
 
 The independent decoded audit checked 60 partitions, 10 shared edges across levels, 5,348 semantic features with 5,382 fragments, 677 directed links, 19 embedded information records and 4,917 unique owned anchors. The fixture tests exercise cancellation, corrupt blocks, complex attributes, explicit unknowns, source preservation, shoreline distance, half-open ownership, nested holes, clearance semantics and interrupted catalog updates. Native amd64 and arm64 hosted tests include an external consumer of the CMake installation. No physical Raspberry Pi measurements were made.
 
@@ -27,15 +27,15 @@ An additional check of the full Venetian Lagoon relation, beyond the published c
 
 ## Compression
 
-All 228 sections were independently recompressed from identical uncompressed CBOR bytes. 6,520,266 raw bytes became 2,870,811 bytes including headers and indexes, a 2.27× reduction. No trained dictionary was used.
+All 228 sections were independently recompressed from identical uncompressed CBOR bytes. 6,520,266 raw bytes became 2,876,295 bytes including headers and indexes, a 2.27× reduction. No trained dictionary was used.
 
 | Zstd level | Frame bytes | Encode s | Median decode ms | Python decoder context | Largest window |
 |---|---:|---:|---:|---:|---:|
-| 15 | 2,920,226 | 0.65 | 6.59 | 95,968 B | 594,828 B |
-| 19 | 2,862,267 | 1.74 | 12.95 | 95,968 B | 594,828 B |
-| 22 | 2,861,543 | 2.50 | 13.05 | 95,968 B | 594,828 B |
+| 15 | 2,919,664 | 0.36 | 9.70 | 95,968 B | 594,828 B |
+| 19 | 2,867,751 | 1.38 | 10.02 | 95,968 B | 594,828 B |
+| 22 | 2,867,290 | 1.88 | 9.41 | 95,968 B | 594,828 B |
 
-Level 19 saved 57,959 bytes over 15. Moving to 22 saved another 724 bytes. The 32, 64 and 128 MiB pack targets each produced a single 2,870,811-byte pack. This sample cannot distinguish transport overhead at larger scales. The middle target leaves headroom. Each tile is separately accessible from the local pack.
+Level 19 saved 51,913 bytes over 15. Moving to 22 saved another 461 bytes. The 32, 64 and 128 MiB pack targets each produced a single 2,876,295-byte pack. This sample cannot distinguish transport overhead at larger scales. The middle target leaves headroom. Each tile is separately accessible from the local pack.
 
 ## Reader
 
@@ -43,17 +43,31 @@ The CLI read all twelve tiles in one process per scale. First read follows a bes
 
 | Scale denominator | Anchors | Decompressed bytes | First ms | Warm ms |
 |---|---:|---:|---:|---:|
-| Unfiltered | 4,917 | 4,415,111 | 196.49 | 156.65 |
-| 6,000 | 4,917 | 4,415,111 | 163.62 | 158.55 |
-| 50,000 | 156 | 2,474,189 | 92.71 | 86.94 |
-| 500,000 | 1 | 485,616 | 29.81 | 13.69 |
-| 3,000,000 | 0 | 487,744 | 29.02 | 13.92 |
+| Unfiltered | 4,917 | 4,415,099 | 163.32 | 141.14 |
+| 6,000 | 4,917 | 4,415,099 | 151.70 | 121.91 |
+| 50,000 | 156 | 2,474,201 | 70.38 | 63.23 |
+| 500,000 | 1 | 485,628 | 18.45 | 17.11 |
+| 3,000,000 | 0 | 487,744 | 20.42 | 12.38 |
 
 The PNG compares 1:6,000, 1:25,000 and 1:150,000 at fixed cameras to isolate threshold effects. Point counts exclude non-point labels and attached equipment. There is no label collision engine. A very sparse overview may hide useful context and requires further tuning.
 
 ## Grid and service limits
 
-An earlier trial of the same Helsinki and IJmuiden input windows used four tiles at each step. At 0.125°, 0.25° and 0.5° it took 11.32, 18.30 and 32.46 seconds and produced 535,757, 874,671 and 1,734,115 bytes respectively. The small windows span fewer square degrees of surface at smaller steps. A fixed-area continental comparison is still needed before changing the default.
+Run `python tools/grid.py cache monaco amsterdam helsinki` to repeat the fixed-area comparison. The test composes each region once on the envelope of the half-degree cells, then clips and encodes that same surface and feature set at all three steps. Each trial reads the original sample viewport at 1:25,000 using the standalone reader. View bytes sum the lengths of directly intersecting tiles. Decoded bytes reflect just the selected frames. Owners count anchors inside the camera rectangle. These measurements exclude network transfers, adjacent symbol buffers and pack caching.
+
+| Region | Step | Tiles | All bytes | Encode s | View bytes | Decoded bytes | Owners |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Monaco | 0.125° | 16 | 195,335 | 0.48 | 74,756 | 35,991 | 5 |
+| Monaco | 0.25° | 4 | 183,941 | 0.44 | 120,338 | 134,488 | 5 |
+| Monaco | 0.5° | 1 | 179,213 | 0.45 | 179,213 | 236,496 | 5 |
+| IJmuiden | 0.125° | 32 | 150,032 | 0.71 | 91,321 | 59,661 | 13 |
+| IJmuiden | 0.25° | 8 | 125,206 | 0.34 | 97,156 | 71,184 | 13 |
+| IJmuiden | 0.5° | 2 | 117,907 | 0.31 | 117,907 | 107,382 | 13 |
+| Helsinki | 0.125° | 32 | 1,805,340 | 6.15 | 559,608 | 727,021 | 146 |
+| Helsinki | 0.25° | 8 | 1,750,653 | 5.10 | 893,977 | 1,345,539 | 146 |
+| Helsinki | 0.5° | 2 | 1,734,599 | 6.73 | 1,734,599 | 2,919,754 | 146 |
+
+The 0.25° grid keeps a quarter of the file count of 0.125° and cuts the Helsinki view's decoded bytes by more than half compared with 0.5°. The visible anchor identities matched across all three trials for each region. These are sparse regional extracts, so a continental trial remains necessary.
 
 GitHub [release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases) permit 1,000 assets with each file below 2 GiB. [Actions limits](https://docs.github.com/en/actions/reference/limits) include 256 matrix jobs and a six-hour hosted job ceiling. The workflow uses two shards at most concurrently with a two-hour generation cap. One coordinator uploads serially. Accounting includes all retained artifacts and proposed uploads. Hash reuse and revalidation allow resumption. Old generations are retained indefinitely in this implementation. Capacity exhaustion blocks further publication before changing the pointer. Garbage collection is deferred.
 
