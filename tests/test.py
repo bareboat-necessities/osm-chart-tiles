@@ -208,6 +208,9 @@ def test(root, reader, cli):
         and "n1/ShorelineConstruction" in m
     )
     assert sum(r["owner"] for r in allrows if r["id"].startswith("n1/")) == 1
+    assert ["AdditionalInformation", "n1/ContactDetails"] in m["n1/SmallCraftFacility"][
+        "links"
+    ]
     assert m["n3/osea:Nautical"]["source"]["depth"] == "0"
     assert m["w16/RestrictedArea"]["attributes"]["restriction"] == [None]
     zones = [r for r in allrows if r["id"] == "r11/RestrictedArea"]

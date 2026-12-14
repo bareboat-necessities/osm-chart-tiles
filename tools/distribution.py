@@ -80,6 +80,12 @@ def assemble(src, out, names, target=64 << 20):
             if any(t["features"] for t in reg["tiles"])
             else "empty-nautical"
         )
+        for item in reg["sources"]["inputs"]:
+            if "snapshot" in item:
+                key = item["snapshot"]
+                if Path(key).name != key:
+                    raise ValueError("snapshot name")
+                add(key, (src / key).read_bytes())
         catalog["sources"][name] = reg["sources"]
         catalog["tiles"].extend(reg["tiles"])
         reports[name] = json.loads((src / f"{name}.report.json").read_text())
@@ -139,6 +145,7 @@ def validate(root, catalog, exe=None):
                 a["sha256"] + ".preservation.json",
                 a["sha256"] + ".measurements.json",
                 a["sha256"] + ".preview.png",
+                a["sha256"] + ".osm.pbf",
             )
             or a["url"] != BASE + name
         ):

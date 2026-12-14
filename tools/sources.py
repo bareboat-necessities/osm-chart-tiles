@@ -73,7 +73,7 @@ def basemap(cache):
             continue
         dest = cache / spec["url"].split("/")[-1]
         fetch(spec, dest)
-        with tarfile.open(dest, "r|xz") as tar:
+        with tarfile.open(dest, "r:xz") as tar:
             for m in tar:
                 if m.isfile() and Path(m.name).name in files:
                     with (base / Path(m.name).name).open("wb") as out:

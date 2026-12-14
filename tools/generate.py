@@ -184,6 +184,27 @@ def prepare(store, geo, view, band, step):
                     relation = "BridgeAggregation"
                 parent["links"].append([relation, ident])
                 record["links"].append([relation, parent["id"]])
+            if kind in ("SmallCraftFacility", "HarbourFacility"):
+                contact = {}
+                if "vhf" in t:
+                    contact["communicationChannel"] = [t["vhf"]]
+                for k in ("phone", "contact:phone", "email", "contact:email"):
+                    if k in t:
+                        contact.setdefault("telecommunications", []).append(
+                            {"telecommunicationIdentifier": t[k]}
+                        )
+                for k in ("website", "contact:website"):
+                    if k in t:
+                        contact.setdefault("onlineResource", []).append(
+                            {"linkage": t[k]}
+                        )
+                if contact:
+                    cid = key + "/ContactDetails"
+                    attrs["osea:information"] = {
+                        cid: {"type": "ContactDetails", "attributes": contact}
+                    }
+                    record["links"].append(["AdditionalInformation", cid])
+                    report["mapped"]["ContactDetails"] += 1
             assembly.append(record)
         records.extend(assembly)
     scales(records, metric)

@@ -63,7 +63,9 @@ jobs:
           REGIONS: ${{ matrix.regions }}
         run: |
           mkdir -p out
+          trap 'echo "Failed to freeze sources for $REGIONS" > "out/sources-${{ strategy.job-index }}.failure.txt"' ERR
           python tools/sources.py cache $REGIONS --bathymetry
+          python tools/snapshot.py freeze cache out
       - name: Generate and validate surfaces
         env:
           REGIONS: ${{ matrix.regions }}

@@ -561,6 +561,11 @@ def scales(records, metric):
             index = max(index, 15 + int(nm >= 20))
         if k == "Building":
             index = 4
+        if k == "FerryRoute":
+            # Local ferry variants must recede before the primary tracks.
+            index = min(index, 9 if rank < 2 else 6)
+        if k == "osea:Water":
+            index = min(index, 7)
         r["scale"] = LADDER[max(0, min(index, len(LADDER) - 1))]
         r["reason"] = (
             f"base {LADDER[base]}, neighbours {n}, rank {rank}, extent {round(width)}m, range {nm}NM"

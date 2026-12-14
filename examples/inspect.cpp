@@ -1,4 +1,21 @@
 #include <chrono>
+#include <fstream>
+#include <sstream>
+// Linux reports this process's high-water mark since exec, excluding the
+// launcher.
+static long peakKiB() {
+  std::ifstream status("/proc/self/status");
+  std::string line;
+  while (std::getline(status, line)) {
+    if (line.starts_with("VmHWM:")) {
+      std::istringstream value(line.substr(6));
+      long n{};
+      if (value >> n)
+        return n;
+    }
+  }
+  return 0;
+}
 #include <iostream>
 #include <osea/reader.hpp>
 #include <set>
@@ -82,6 +99,7 @@ int main(int argc, char **argv) try {
       compressed += result.compressed;
     }
     std::cerr << Json{{"rows", count},
+                      {"peakKiB", peakKiB()},
                       {"symbols", symbols.size()},
                       {"tiles", tiles.size()},
                       {"decoded", bytes},

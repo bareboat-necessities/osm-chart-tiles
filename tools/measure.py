@@ -72,9 +72,10 @@ def run(root, exe, src):
         )
         reads = [json.loads(t) for t in p.stderr.splitlines()]
         cold = reads[0]
+        cold["peakKiB"] = max(r["peakKiB"] for r in reads)
         cold["warmMedianMs"] = statistics.median(r["ms"] for r in reads[1:])
         result["queries"][scale] = cold
-    result["readerPeakKiB"] = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    result["readerPeakKiB"] = max(q["peakKiB"] for q in result["queries"].values())
     return result
 
 
