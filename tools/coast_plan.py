@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from spatial import s, np, index, tiles, box
-from sources import basemap, config, digest, fetch
+from sources import basemap, config, fetch
 
 
 def coast_mask(cache, policy):
@@ -155,6 +155,14 @@ def main(cache, out, pilot):
         )
     result = plan(cells, policy, json.loads(indexfile.read_bytes()), pilot)
     result["indexSha256"] = h
+    if not pilot:
+        planned = {cell for job in result["jobs"].values() for cell, _ in job["cells"]}
+        for name, spec in windows.items():
+            if name == "offshore":
+                continue
+            for x, y, _, _ in tiles(spec["view"]):
+                if (int(x * 4), int(y * 4)) not in planned:
+                    raise ValueError("would lose previous coverage at " + name)
     out.write_text(json.dumps(result, sort_keys=True))
     print(
         len(result["sources"]),
@@ -166,7 +174,24 @@ def main(cache, out, pilot):
     )
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-            print("inputs=" + json.dumps(list(result["sources"])), file=f)
+            # Start the larger extracts first to limit the idle tail of the matrix.
+            heavy = [
+                "england",
+                "sweden",
+                "netherlands",
+                "finland",
+                "northwestern-fed-district",
+                "turkey",
+                "ukraine",
+                "nord-est",
+                "niedersachsen",
+                "scotland",
+            ]
+            order = sorted(
+                result["sources"],
+                key=lambda k: heavy.index(k) if k in heavy else len(heavy),
+            )
+            print("inputs=" + json.dumps(order), file=f)
             matrix = [
                 dict(id=k, pattern="pbf-@(" + "|".join(v["inputs"]) + ")")
                 for k, v in result["jobs"].items()

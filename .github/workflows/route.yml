@@ -1,0 +1,98 @@
+name: Route coastal extracts
+on:
+  workflow_call:
+    inputs:
+      sources:
+        type: string
+        required: true
+      attempt:
+        type: number
+        required: true
+    outputs:
+      retry:
+        description: Regional files that could not be downloaded
+        value: ${{ jobs.collect.outputs.retry || '[]' }}
+permissions:
+  contents: read
+
+jobs:
+  source:
+    if: inputs.sources != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        source: ${{ fromJSON(inputs.sources) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      SOURCE: ${{ matrix.source }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - run: python -m pip install -r requirements.txt
+      - name: Download the assigned PBF
+        id: download
+        continue-on-error: ${{ inputs.attempt < 3 }}
+        run: |
+          PYTHONPATH=tools python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from sources import fetch
+          url=json.loads(Path('plan.json').read_bytes())['sources'][os.environ['SOURCE']]
+          fetch(dict(url=url,bytes=5<<30),Path('region.osm.pbf'),True)
+          PY
+      - name: Schedule only failed downloads on fresh runners
+        if: always() && steps.download.outcome == 'failure'
+        run: |
+          mkdir -p failed
+          echo "$SOURCE" > "failed/$SOURCE.retry"
+      - if: always() && steps.download.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: retry-${{ inputs.attempt }}-${{ matrix.source }}
+          path: failed/
+          overwrite: true
+          retention-days: 7
+      - name: Locate complete objects and route them to padded cells
+        if: steps.download.outcome == 'success'
+        run: |
+          mkdir -p routed
+          trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
+          python tools/coast_extract.py plan.json "$SOURCE" routed --pbf region.osm.pbf
+      - if: always() && steps.download.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pbf-${{ matrix.source }}
+          path: routed/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  collect:
+    needs: source
+    if: inputs.attempt < 3
+    runs-on: ubuntu-24.04
+    outputs:
+      retry: ${{ steps.collect.outputs.retry }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: retry-${{ inputs.attempt }}-*
+          path: failed
+          merge-multiple: true
+      - id: collect
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          print("retry="+json.dumps(sorted(f.stem for f in Path("failed").glob("*.retry"))))
+          PY

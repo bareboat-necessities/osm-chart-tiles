@@ -14,7 +14,7 @@
     "mediterranean": ["nord-ovest", "nord-est", "centro", "sud", "isole", "malta", "slovenia", "croatia", "bosnia-herzegovina", "montenegro", "albania", "greece", "cyprus"],
     "blackSeaAndArctic": ["turkey", "georgia", "bulgaria", "romania", "ukraine", "crimean-fed-district", "south-fed-district", "northwestern-fed-district"]
   },
-  "retainWindows": ["malchow", "mirow", "offshore"],
+  "retainWindows": ["malchow", "mirow"],
   "workers": 150,
   "contextDegrees": 0.06
 }

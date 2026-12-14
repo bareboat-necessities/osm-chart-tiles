@@ -236,7 +236,12 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
                 g=g,
                 anchor=anchor,
                 symbol=not assembly,
-                display=(x - dx, y - extra, u + dx, v + extra),
+                display=(
+                    max(-180, x - dx),
+                    max(-90, y - extra),
+                    min(180, u + dx),
+                    min(90, v + extra),
+                ),
                 origin=origin,
                 tags=t,
                 attrs=attrs,

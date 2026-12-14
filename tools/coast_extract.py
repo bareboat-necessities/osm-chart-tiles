@@ -130,7 +130,16 @@ def extract(plan, source, path, out):
             if len(queue) >= 4096:
                 flush()
 
-        for o in processor:
+        for count, o in enumerate(processor, 1):
+            if count % 10000000 == 0:
+                print(
+                    source,
+                    count,
+                    "objects examined",
+                    counts["routed"],
+                    "routed",
+                    flush=True,
+                )
             way = o.is_way()
             needed = way and o.id in wanted
             if not o.tags and not needed:

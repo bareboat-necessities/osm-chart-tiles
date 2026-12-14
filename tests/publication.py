@@ -29,7 +29,7 @@ class Release:
                 digest="sha256:" + sha(raw or b""),
                 size=len(raw or b""),
             )
-            for i, (name, raw) in enumerate(self.files.items())
+            for i, (name, raw) in enumerate(self.files.copy().items())
         }
 
     def gh(self, *args):
