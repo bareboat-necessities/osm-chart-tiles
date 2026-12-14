@@ -60,6 +60,56 @@ class Rolling(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "untrusted"):
                 coordinate.producer(42)
 
+    def test_plan_startup(self):
+        with patch.object(coordinate.time, "sleep") as wait, patch.object(
+            coordinate, "artifacts", side_effect=[{}, {"plan": 123}, {}]
+        ), patch.object(
+            coordinate,
+            "api",
+            side_effect=[
+                {"status": "in_progress"},
+                {"status": "completed", "conclusion": "failure"},
+            ],
+        ):
+            self.assertEqual(coordinate.await_plan(42), {"plan": 123})
+            wait.assert_called_once_with(30)
+            with self.assertRaisesRegex(RuntimeError, "ended without a plan"):
+                coordinate.await_plan(43)
+
+    def test_recovery(self):
+        source = {"retry-1-a": {}, "pbf-b": {}, "retry-1-b": {}}
+        repair = coordinate.Recovery(42)
+        with patch.dict(
+            os.environ, GITHUB_RUN_ID="43", GITHUB_SHA="test"
+        ), patch.object(
+            coordinate, "dispatch", side_effect=[50, 51, 52]
+        ) as dispatch, patch.object(
+            coordinate,
+            "artifacts",
+            side_effect=[
+                {"retry-2-a": {}},
+                {"pbf-a": {"digest": "sha256:abc", "id": 27}},
+            ],
+        ):
+            repair.follow(source, ["a", "b"])
+            self.assertEqual(repair.active, {50: {"a"}})
+            repair.follow(source, ["a", "b"])
+            self.assertEqual(repair.active, {51: {"a"}})
+            repair.follow(source, ["a", "b"])
+            self.assertFalse(repair.active)
+            self.assertEqual(source["pbf-a"]["id"], 27)
+            self.assertEqual(
+                coordinate.launch(
+                    42, {"jobs": {"ab": {"inputs": ["a", "b"]}}}, ["ab"], repair.files
+                ),
+                52,
+            )
+            worker = json.loads(dispatch.call_args.args[1]["workers"])[0]
+            self.assertEqual(worker["pattern"], "pbf-@(b)")
+            self.assertEqual(json.loads(worker["recovered"]), [source["pbf-a"]])
+            coordinate.Recovery(43).follow({"retry-1-a": {}}, ["a"])
+            self.assertEqual(dispatch.call_count, 3)
+
     def test_live(self):
         with tempfile.TemporaryDirectory() as d, patch.object(
             coast_build, "Geography", Geography

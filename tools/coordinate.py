@@ -68,19 +68,8 @@ def unpack(item, dest, names=None):
                     shutil.copyfileobj(src, f)
 
 
-def launch(source, plan, keys):
-    matrix = [
-        dict(key=k, pattern="pbf-@(" + "|".join(plan["jobs"][k]["inputs"]) + ")")
-        for k in keys
-    ]
-    body = dict(
-        ref="main",
-        inputs=dict(
-            source=str(source),
-            revision=os.environ["GITHUB_SHA"],
-            workers=json.dumps(matrix, separators=(",", ":")),
-        ),
-    )
+def dispatch(workflow, inputs):
+    body = dict(ref="main", inputs=inputs)
     response = subprocess.check_output(
         [
             "gh",
@@ -91,13 +80,123 @@ def launch(source, plan, keys):
             "X-GitHub-Api-Version: 2026-03-10",
             "--input",
             "-",
-            f"repos/{REPO}/actions/workflows/regional.yml/dispatches",
+            f"repos/{REPO}/actions/workflows/{workflow}.yml/dispatches",
         ],
         input=serial(body),
     )
     job = json.loads(response)
-    print("Dispatched", keys, job["html_url"], flush=True)
+    print("Dispatched", workflow, job["html_url"], flush=True)
     return int(job["workflow_run_id"])
+
+
+def launch(source, plan, keys, recovered):
+    matrix = []
+    for k in keys:
+        names = plan["jobs"][k]["inputs"]
+        main = [n for n in names if n not in recovered]
+        extra = [recovered[n] for n in names if n in recovered]
+        matrix.append(
+            dict(
+                key=k,
+                pattern="pbf-@(" + "|".join(main) + ")" if main else "",
+                recovered=json.dumps(extra, separators=(",", ":")),
+            )
+        )
+    print("Ready", keys, flush=True)
+    return dispatch(
+        "regional",
+        dict(
+            source=str(source),
+            revision=os.environ["GITHUB_SHA"],
+            workers=json.dumps(matrix, separators=(",", ":")),
+        ),
+    )
+
+
+class Recovery:
+    """An attached coordinator can recover failed downloads from an older producer."""
+
+    def __init__(self, parent):
+        self.parent = parent
+        self.attempt = {}
+        self.active = {}
+        self.files = {}
+        self.tick = 0
+
+    def follow(self, listing, sources):
+        # The monthly producer already has its own retry matrix.
+        if str(self.parent) == os.environ.get("GITHUB_RUN_ID"):
+            return
+        self.tick += 1
+        for run, keys in list(self.active.items()):
+            files = artifacts(run)
+            for key in keys.copy():
+                item = files.get("pbf-" + key)
+                if item:
+                    self.files[key] = {k: item[k] for k in ("id", "digest")}
+                    keys.remove(key)
+                elif "retry-" + str(self.attempt[key]) + "-" + key in files:
+                    keys.remove(key)
+            if (
+                keys
+                and self.tick % 5 == 0
+                and api(f"actions/runs/{run}")["status"] == "completed"
+            ):
+                # An upload can complete between the listing and status checks.
+                latest = artifacts(run)
+                if not any("pbf-" + k in latest for k in keys):
+                    keys.clear()
+            if not keys:
+                del self.active[run]
+        busy = {k for group in self.active.values() for k in group}
+        remaining = {
+            k
+            for k in sources
+            if "retry-1-" + k in listing
+            and "pbf-" + k not in listing
+            and k not in busy
+            and k not in self.files
+        }
+        for attempt in (2, 3):
+            capacity = max(0, 6 - sum(map(len, self.active.values())))
+            keys = sorted(
+                (k for k in remaining if self.attempt.get(k, 1) == attempt - 1),
+                key=lambda k: (
+                    k not in ("england", "netherlands", "sweden", "finland"),
+                    k,
+                ),
+            )[:capacity]
+            if keys:
+                run = dispatch(
+                    "route",
+                    dict(
+                        parent=str(self.parent),
+                        sources=json.dumps(keys),
+                        attempt=str(attempt),
+                    ),
+                )
+                print("Retry", attempt, keys, flush=True)
+                self.active[run] = set(keys)
+                for k in keys:
+                    self.attempt[k] = attempt
+                remaining.difference_update(keys)
+        for key, value in self.files.items():
+            listing["pbf-" + key] = value
+
+
+def await_plan(source):
+    # A push rollout may start while the producer is still compiling its reader.
+    for _ in range(85):
+        listing = artifacts(source)
+        if "plan" in listing:
+            return listing
+        status = api(f"actions/runs/{source}")
+        if status["status"] == "completed":
+            raise RuntimeError(
+                f"Producer {source} ended without a plan: {status['conclusion']}"
+            )
+        time.sleep(30)
+    raise TimeoutError(f"Producer {source} did not upload its plan")
 
 
 class Release:
@@ -251,7 +350,7 @@ def activate(plan, reader, release, inbox, keys, done):
         )
 
 
-def collect(active, inbox, waiting, failed):
+def collect(active, inbox, waiting, failed, check_status):
     for run, keys in list(active.items()):
         files = artifacts(run)
         for k in sorted(keys.copy()):
@@ -272,7 +371,7 @@ def collect(active, inbox, waiting, failed):
             keys.remove(k)
         if not keys:
             del active[run]
-        elif api(f"actions/runs/{run}")["status"] == "completed":
+        elif check_status and api(f"actions/runs/{run}")["status"] == "completed":
             # Refresh once in case the final upload raced our artifact listing.
             final = artifacts(run)
             if any("chart-" + k in final for k in keys):
@@ -304,10 +403,11 @@ def drain(plan, reader, release, inbox, waiting, done, failed):
 
 
 def run(source, reader, inbox):
-    listing = artifacts(source)
+    listing = await_plan(source)
     unpack(listing["plan"], inbox, {"plan.json"})
     plan = trusted_plan(json.loads((inbox / "plan.json").read_bytes()))
     release = Release()
+    recovery = Recovery(source)
     identity = sha(serial(plan))
     done = {
         k
@@ -317,13 +417,16 @@ def run(source, reader, inbox):
     scheduled = {k.removeprefix("coast-") for k in done}
     active, waiting, failed = {}, set(), set()
     deadline = time.monotonic() + 330 * 60
+    tick = 0
     while time.monotonic() < deadline:
+        recovery.follow(listing, plan["sources"])
         before = len(waiting)
-        collect(active, inbox, waiting, failed)
+        tick += 1
+        collect(active, inbox, waiting, failed, tick % 4 == 0)
         free = 16 - sum(map(len, active.values()))
         keys = ready(plan, listing, scheduled, free)
         if keys:
-            active[launch(source, plan, keys)] = set(keys)
+            active[launch(source, plan, keys, recovery.files)] = set(keys)
             scheduled.update(keys)
         if "offshore" not in scheduled and "chart-offshore" in listing:
             unpack(listing["chart-offshore"], inbox)
@@ -334,10 +437,14 @@ def run(source, reader, inbox):
         if len(done) == len(plan["jobs"]) + 1:
             print("All coastal regions verified", flush=True)
             return
-        if not active and (
-            len(scheduled) == len(plan["jobs"]) + 1
-            or "routing-finished" in listing
-            or api(f"actions/runs/{source}")["status"] == "completed"
+        if (
+            not active
+            and not recovery.active
+            and (
+                len(scheduled) == len(plan["jobs"]) + 1
+                or "routing-finished" in listing
+                or api(f"actions/runs/{source}")["status"] == "completed"
+            )
         ):
             break
         print(
