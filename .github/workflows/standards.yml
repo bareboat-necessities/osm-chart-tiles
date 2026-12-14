@@ -1,0 +1,25 @@
+name: Verify IHO sources
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/standards.yml']
+permissions:
+  contents: read
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Identify published archives and check digests
+        run: |
+          curl --fail --retry 2 -sSL 'https://registry.iho.int/productspec/view.do?idx=234' -o registry.html
+          grep -Ei 'downLoad|2\.1\.0|113[0-9]' registry.html | tail -45
+          curl -fsSL --retry 2 'https://registry.iho.int/cmm/downLoad.do?idx=1137' -o fc.zip
+          unzip -l fc.zip
+          sha256sum fc.zip
+          unzip -p fc.zip '*.xml' | sha256sum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: registry-snapshot
+          path: fc.zip
+          retention-days: 1
