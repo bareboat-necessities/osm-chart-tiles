@@ -29,6 +29,8 @@ Water always has unknown depth. The community use of UnsurveyedArea says there i
 
 [The executable mapping](../tools/model.py) includes the source vocabulary and the complete v1 ladder. The attribute dictionary is a typed projection. Retained nautical sources keep all raw tags. Uncertain units, unknown enumeration strings, conditional restrictions and community depths remain available there. Reports count raw keys retained, standard or extension fields emitted, explicit unknowns, missing mandatory fields, excluded building keys and rejection reasons. These counters overlap. Source keys do not necessarily correspond one-to-one to output fields.
 
+Mapping policy 2 distinguishes unspecified moorings from positively identified buoys, piles, bollards and dolphins. A ferry stop alone cannot establish a ferry route. The preservation report tests each key by removing it and comparing the mapped classes and attributes, with separate handling of contacts and names. A key with an observed effect counts toward `mappedSource`. The others count toward `unmappedPreserved`, which can include redundant tags. This is a conversion coverage metric. It cannot verify that a meaning has been translated correctly or that the source is complete.
+
 | Input evidence | Representation |
 |---|---|
 | waterway=fuel, boat-oriented amenity=fuel or small-craft fuel_station | SmallCraftFacility category 13. Fuel type, contacts, hours, season and access remain raw. A pier or pontoon on the same object keeps a separate identity |

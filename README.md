@@ -58,6 +58,8 @@ python tools/audit.py out-release
 python tools/preview.py build/osea-inspect out-release/catalog.json out-preview.png
 ```
 
+For a smaller install, run `python tools/distribution.py out-release --packs-only`. The C++ reader only needs the catalog and the pack files. The full installation includes the inputs and evidence needed by the audit and replay tools.
+
 The downloader verifies complete bounded packs and their tiles before switching the local manifest. It tries the previous catalog on failure. The evaluation package also contains replay snapshots, a PNG comparison, measurements and a preservation report. The catalog lists their exact names. No HTTP range behavior is assumed.
 
 ## Tests and generation

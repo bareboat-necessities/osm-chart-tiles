@@ -3,6 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from generate import *
+from audit import audit
 from distribution import assemble, validate as verify_catalog, install, serial, sha
 from xml.etree.ElementTree import Element, SubElement, tostring
 
@@ -280,6 +281,10 @@ def test(root, reader, cli):
     cache = root / "install"
     install(cache, local)
     subprocess.run([cli, cache / "catalog.json", "--verify"], check=True)
+    result = audit(cache)
+    assert result["counts"]["partitions"] == 10
+    assert result["counts"]["sharedEdges"] == 5
+    assert result["counts"]["anchors"] == sum(r["owner"] for r in allrows)
     (release / name).write_bytes(b"bad")
     try:
         install(root / "fresh", local)
