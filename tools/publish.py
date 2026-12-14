@@ -2,6 +2,7 @@
 
 import os, json, subprocess, sys, time
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from distribution import validate, sha, serial, put
 from incremental import content, repack
 
@@ -100,7 +101,8 @@ def publish(root, reader=None):
     c = json.loads((root / "catalog.json").read_bytes())
     validate(root, c)
     if (
-        not c["tiles"]
+        c.get("pilot")
+        or not c["tiles"]
         or not c["availability"]
         or set(c["availability"]) != {t["region"] for t in c["tiles"]}
         or any(
@@ -209,8 +211,15 @@ def publish(root, reader=None):
     expected = set(c["assets"]) | {immutable, "catalog.json", "previous.json"}
     if len(set(current) | expected) > 1000:
         raise ValueError("staged and retained generations exceed 1000 assets")
-    for name in sorted(c["assets"]):
-        upload(root / name)
+    missing = [
+        root / name
+        for name, entry_meta in sorted(c["assets"].items())
+        if not matches(current.get(name), entry_meta["sha256"])
+    ]
+    # Only independent immutable files can overlap. Wait for all verification
+    # before writing either catalog or the recovery pointer.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(upload, missing))
     upload(root / immutable)
     if prior is not None:
         upload(put(root, "previous.json", serial(prior)), True)

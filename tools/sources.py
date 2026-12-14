@@ -37,7 +37,7 @@ def fetch(item, dest, refresh=False):
                 "--connect-timeout",
                 "30",
                 "--max-time",
-                "900",
+                "3600" if item.get("bytes", 0) > 900 << 20 else "900",
                 "--max-filesize",
                 str(item.get("bytes", 900 << 20)),
                 "--proto",

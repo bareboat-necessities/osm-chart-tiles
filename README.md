@@ -4,11 +4,13 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 **Evaluation data only. Unsafe for navigation.** This is a custom, S-101-modelled format. Coverage is partial, model bindings are provisional, and the data have no hydrographic authority. The signed final 2.1.0 Feature Catalogue still needs independent verification.
 
-[Regional prerelease](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-v1) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
+[European prerelease](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-v1) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
 
 ## What is available
 
-[The v1 plan](config/europe-v1.json) defines ten geographic windows. Helsinki, Stockholm, IJmuiden, Warnemünde, Malchow, Mirow, Venice, Monaco, Bergen and the Norwegian Sea exercise the initial pipeline. There are twelve disjoint quarter-degree cells. The basemap covers each built cell. Nautical source coverage is limited to the sampled windows and complete crossing objects. Outside the samples, absence of nautical features conveys no information. See the preservation report for incomplete relations.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) lists actual published coverage. The original prerelease covers only twelve tiles in ten [validation windows](config/europe-v1.json). The [coastal workflow](.github/workflows/coast.yml) replaces that catalog only after a complete European generation passes validation. A failed build leaves the last verified release available.
+
+The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. Two German inland control cells and the offshore Norwegian Sea control are retained. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
 The project is independent of any chartplotter. It uses the OpenCPN OSMSHP 2024.4 shapefiles. The Full level supplies the resolved shoreline for context filtering. OSM water relations including the Venetian Lagoon supply traceable corrections. No external basemap is required at runtime.
 
@@ -58,9 +60,9 @@ python tools/audit.py out-release
 python tools/preview.py build/osea-inspect out-release/catalog.json out-preview.png
 ```
 
-For a smaller install, run `python tools/distribution.py out-release --packs-only`. The C++ reader only needs the catalog and the pack files. The full installation includes the inputs and evidence needed by the audit and replay tools.
+For a smaller install, run `python tools/distribution.py out-release --packs-only`. The C++ reader only needs the catalog and the pack files. The full installation includes the published evidence. The coastal generation records the hashes of regional inputs without redistributing entire upstream extracts.
 
-The downloader verifies complete bounded packs and their tiles before switching the local manifest. It tries the previous catalog on failure. The evaluation package also contains replay snapshots, a PNG comparison, measurements and a preservation report. The catalog lists their exact names. No HTTP range behavior is assumed.
+The downloader verifies complete bounded packs and their tiles before switching the local manifest. It tries the previous catalog on failure. The evaluation packages include a PNG comparison and preservation report. The small validation builds also include their replay snapshots and measurements. The catalog lists their exact names. No HTTP range behavior is assumed.
 
 ### Extract individual .osea files
 
@@ -74,7 +76,7 @@ build/osea-inspect out-venice/122500000_452500000.osea --surfaces-only --level 4
 
 Keep the catalog for attribution and region-specific source records. Level 0 selects Crude and level 4 selects Full.
 
-## Tests and generation
+## Tests and small validation builds
 
 ```sh
 cmake -S . -B build -DBUILD_TESTING=ON -DPython3_EXECUTABLE="$(command -v python)"
@@ -91,17 +93,37 @@ python tools/measure.py out out-release
 
 For a single region add `venice` after `cache` in acquisition and after `out` in generation. Add `--regions venice` to assembly. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The PBF and XML paths share typed revision resolution in temporary SQLite. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
 
-To replay the release after acquiring the pinned basemap and optional ETOPO, run `python tools/snapshot.py restore out-release cache`, then generate directly from the restored lock. Keep the fixed source inputs accessible on the first restore. Avoid refreshing between restore and generation. Use a new directory for output.
+To replay a validation-window release after acquiring the pinned basemap and optional ETOPO, run `python tools/snapshot.py restore out-release cache`, then generate directly from the restored lock. Keep the fixed source inputs accessible on the first restore. Avoid refreshing between restore and generation. Use a new directory for output.
+
+## Automatic coastal generation
+
+[Coastal Europe](.github/workflows/coast.yml) runs on **the third day of each month at 04:17 UTC** and on changes to the geographic policy on main. A manual run with an extract ID such as `malta` builds only a pilot and cannot publish. Leave the ID empty for Europe. Manual publication also requires the publish switch on main. The [ten-window workflow](.github/workflows/europe.yml) is manual and cannot update the release.
+
+1. Select shoreline cells using the pinned OpenCPN Full data. A 32-pixel-per-degree Low mask flood-filled from the configured seas suppresses inland lakes, allowing one cell of tolerance for the coarser geometry. The [versioned grid](config/coast-grid-v1.json) pins the intersection with the Geofabrik extract boundaries. Each run freezes the Geofabrik split from two UTC dates earlier, allowing time for regional files to be published. All regional replication timestamps must agree. It checks that all original control windows remain accounted for.
+2. Process up to ten [regional PBFs](https://download.geofabrik.de/) in parallel. Each worker resolves member ways before routing complete objects into 0.06° padded windows. Separate runners retry failed downloads twice. The inventory records URLs, PBF replication times, SHA-256 hashes and source-level geometry rejections. Incomplete relations are excluded and reported. The workflow does not splice a broken polygon together from partial extracts.
+3. Run up to sixteen tile jobs concurrently, with three generator processes on each runner. Select the newest revision for each typed OSM identity. A sorted version index in each extract artifact suppresses obsolete copies even if a newer version moved outside the overlapping cell or lost its nautical tags. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
+4. A single coordinator validates the complete plan, source revisions and disjoint grid before updating the release. The worker artifacts and per-cell preservation evidence are retained for seven days. Rerun failed jobs within that interval.
+
+To run the same small pilot locally, install the reader and generation dependencies above and use a clean directory for each stage.
+
+```sh
+mkdir -p out-coast
+python tools/coast_plan.py cache out-coast/plan.json --pilot malta
+python tools/coast_extract.py out-coast/plan.json malta out-coast/routed
+python tools/coast_build.py out-coast/plan.json 0 cache out-coast/routed out-coast/cells --workers 3
+python tools/coast_assemble.py out-coast/plan.json out-coast/cells out-coast/product
+build/osea-inspect out-coast/product/catalog.json --verify
+```
+
+To revise geographic coverage, install `scipy==1.17.0` and run `python tools/coast_plan.py cache out-coast/plan.json --write-grid config/coast-grid-v1.json`. Review changes to the input URLs and grid spans before committing. Each span stores the latitude row, first longitude column and exclusive last column in quarter degrees. The source index hash is independent of the monthly OSM revisions.
+
+For a repeat build, save the plan and each original PBF. Pass each PBF via `--pbf PATH` and compare its hash to the published source inventory. Dated upstream URLs can expire.
 
 ## Publishing
 
-The [European workflow](.github/workflows/europe.yml) runs from `main` on the **third day of every month at 04:17 UTC**. It refreshes the configured OSM windows, including the live origins of pinned comparison samples and the latest Monaco PBF. It keeps the shared basemap and bathymetry versions fixed. Pass `--refresh` to `tools/sources.py` for the same inputs locally. Without it, the supplied historical comparisons remain available. Release snapshots make the selected data replayable.
+Every run rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. The [publisher](tools/publish.py) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 
-Pull requests test the reader, policies and publication behavior on amd64 and arm64. Manual runs can build one region for inspection. Only complete runs on `main` with the scheduled event or explicit publish input, and explicit promotions to `release/tiles-europe-v1`, may publish. Failed jobs can be rerun with successful region artifacts retained for five days.
-
-Every run rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. The [publisher](tools/publish.py) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. The run still has its own measurements in the workflow artifacts.
-
-When the chart changes, unchanged tiles retain their pack and offset. The coordinator packages only new or changed tiles, checks the resulting catalog in Python and C++, then uploads only missing content hashes, including changed evidence and source snapshots. Removed tiles disappear from the active index. Reused packs may include [unreferenced ranges](docs/format.md). Use the current reader to open these catalogs.
+When the chart changes, unchanged tiles retain their pack and offset. The coordinator packages only new or changed tiles, checks the resulting catalog in Python and C++, then uploads only missing content hashes, with up to three concurrent immutable uploads. Removed tiles disappear from the active index. Reused packs may include [unreferenced ranges](docs/format.md). Use the current reader to open these catalogs.
 
 The coordinator checks the retained and proposed asset count, verifies immutable uploads, preserves a working previous catalog and replaces the stable entry last. Replacement can leave a short gap. The next run can repair a missing stable entry without republishing data. Keep the previous local generation until verification succeeds. The job summary lists the reused tiles and actual release uploads.
 

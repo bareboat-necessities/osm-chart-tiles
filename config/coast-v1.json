@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "step": 0.25,
+  "index": "https://download.geofabrik.de/index-v1.json",
+  "bounds": [-32, 27, 74, 83],
+  "seaSeeds": [[-10, 48], [5, 56], [20, 58], [21, 65], [5, 39], [18, 42], [25, 37], [33, 43], [37, 46], [37, 65], [45, 74]],
+  "sourceGroups": {
+    "atlantic": ["iceland", "faroe-islands", "ireland-and-northern-ireland", "scotland", "wales", "england", "isle-of-man", "guernsey-jersey", "portugal", "canary-islands"],
+    "iberia": ["galicia", "asturias", "cantabria", "pais-vasco", "cataluna", "valencia", "murcia", "andalucia", "islas-baleares", "ceuta", "melilla"],
+    "france": ["nord-pas-de-calais", "picardie", "haute-normandie", "basse-normandie", "bretagne", "pays-de-la-loire", "poitou-charentes", "aquitaine", "languedoc-roussillon", "provence-alpes-cote-d-azur", "corse", "monaco"],
+    "northSea": ["belgium", "netherlands", "niedersachsen", "bremen", "hamburg", "schleswig-holstein", "denmark"],
+    "nordic": ["svalbard-janmayen", "nord-norge", "trondelag", "vestlandet", "sorlandet", "ostlandet", "sweden", "finland"],
+    "baltic": ["mecklenburg-vorpommern", "zachodniopomorskie", "pomorskie", "warminsko-mazurskie", "lithuania", "latvia", "estonia"],
+    "mediterranean": ["nord-ovest", "nord-est", "centro", "sud", "isole", "malta", "slovenia", "croatia", "bosnia-herzegovina", "montenegro", "albania", "greece", "cyprus"],
+    "blackSeaAndArctic": ["turkey", "georgia", "bulgaria", "romania", "ukraine", "crimean-fed-district", "south-fed-district", "northwestern-fed-district"]
+  },
+  "retainWindows": ["malchow", "mirow"],
+  "workers": 150,
+  "contextDegrees": 0.06
+}

@@ -1,0 +1,255 @@
+name: Coastal Europe
+on:
+  schedule:
+    - cron: '17 4 3 * *'
+  push:
+    branches: [main]
+    paths: [config/coast-v1.json, config/coast-grid-v1.json]
+  pull_request:
+    paths:
+      - .github/workflows/coast.yml
+      - .github/workflows/route.yml
+      - config/coast-v1.json
+      - config/coast-grid-v1.json
+      - tools/*.py
+      - config/*.json
+      - requirements.txt
+      - src/**
+      - include/**
+      - examples/**
+  workflow_dispatch:
+    inputs:
+      extract:
+        description: Optional Geofabrik ID for a read-only pilot. Leave blank for Europe.
+        type: string
+      publish:
+        description: Publish a complete Europe generation from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: coast-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    outputs:
+      inputs: ${{ steps.plan.outputs.inputs }}
+      workers: ${{ steps.plan.outputs.workers }}
+      pilot: ${{ steps.plan.outputs.pilot }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/cache@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: |
+          python -m pip install -r requirements.txt
+          sudo apt-get update -qq
+          sudo apt-get install -y libssl-dev nlohmann-json3-dev libzstd-dev
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j4
+          ctest --test-dir build --output-on-failure -j4
+          cp build/osea-inspect .
+      - id: plan
+        name: Select shoreline cells and assign their owners
+        env:
+          PILOT: ${{ github.event_name == 'pull_request' && 'malta' || inputs.extract }}
+        run: |
+          args=()
+          if [[ -n "$PILOT" ]]; then args=(--pilot "$PILOT"); fi
+          python tools/coast_plan.py cache plan.json "${args[@]}"
+          echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: |
+            plan.json
+            osea-inspect
+          overwrite: true
+          retention-days: 7
+
+  extract:
+    needs: plan
+    uses: ./.github/workflows/route.yml
+    with:
+      sources: ${{ needs.plan.outputs.inputs }}
+      attempt: 1
+  retry:
+    needs: extract
+    if: needs.extract.outputs.retry != '[]'
+    uses: ./.github/workflows/route.yml
+    with:
+      sources: ${{ needs.extract.outputs.retry }}
+      attempt: 2
+  last-try:
+    needs: retry
+    if: needs.retry.outputs.retry != '[]'
+    uses: ./.github/workflows/route.yml
+    with:
+      sources: ${{ needs.retry.outputs.retry }}
+      attempt: 3
+
+  offshore:
+    needs: plan
+    if: needs.plan.outputs.pilot == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: |
+          python -m pip install -r requirements.txt
+          mkdir -p out
+          python tools/sources.py cache offshore --bathymetry --refresh
+          python tools/snapshot.py freeze cache out
+          python tools/generate.py cache out offshore --bathymetry
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chart-offshore
+          path: out/
+          overwrite: true
+          retention-days: 7
+
+  generate:
+    needs: [plan, extract, retry, last-try]
+    if: >-
+      !cancelled() && needs.extract.result == 'success' &&
+      (needs.extract.outputs.retry == '[]' || (needs.retry.result == 'success' &&
+      (needs.retry.outputs.retry == '[]' || needs.last-try.result == 'success')))
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.workers) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.pattern }}
+          path: routed
+          merge-multiple: true
+      - uses: actions/cache/restore@v4
+        id: surface
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - name: Build and audit tiles on three cores
+        run: |
+          chmod +x osea-inspect
+          python -m pip install -r requirements.txt
+          if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
+            PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
+          fi
+          python tools/coast_build.py plan.json ${{ matrix.id }} cache routed out --reader "$PWD/osea-inspect" --workers 3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chart-${{ matrix.id }}
+          path: out/
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  verify:
+    needs: [plan, generate, offshore]
+    if: >-
+      always() && needs.generate.result == 'success' &&
+      (needs.offshore.result == 'success' || needs.plan.outputs.pilot != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chart-*
+          path: out
+          merge-multiple: true
+      - name: Reject missing tiles, inconsistent sources and mismatched seams
+        run: |
+          python -m pip install -r requirements.txt
+          chmod +x osea-inspect
+          python tools/coast_assemble.py plan.json out product --consume
+          ./osea-inspect product/catalog.json --verify
+          python tools/preview.py ./osea-inspect product/catalog.json product/preview.png
+          PYTHONPATH=tools python -c 'from evidence import seal,Path; seal(Path("product"), ["preview.png"])'
+          cp osea-inspect product/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osea-coastal-europe
+          path: product/
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: [plan, verify]
+    if: >-
+      always() && needs.verify.result == 'success' && needs.plan.outputs.pilot == '' &&
+      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    permissions:
+      contents: write
+    concurrency:
+      group: tiles-europe-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: osea-coastal-europe
+          path: product
+      - run: python -m pip install numpy==2.3.5 shapely==2.2.0 pyproj==3.8.0
+      - name: Reuse unchanged slices and publish the verified catalog last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          chmod +x product/osea-inspect
+          python tools/publish.py product product/osea-inspect

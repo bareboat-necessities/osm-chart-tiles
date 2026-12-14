@@ -19,6 +19,8 @@ def content(c):
             "tiles",
             "assets",
             "generatorRevision",
+            "sourceInventory",
+            "extractIndexSha256",
             "generation",
         )
     }
@@ -33,7 +35,7 @@ def content(c):
     return result
 
 
-def repack(root, candidate, previous, fetch_pack, target=64 << 20):
+def repack(root, candidate, previous, fetch_pack, target=96 << 20):
     """Build a complete local catalog against old immutable packs and new slices."""
     if not 0 < target <= MAX:
         raise ValueError("invalid pack target")

@@ -112,7 +112,22 @@ def render(reader, catalog, out):
         "bergen": "Bergen",
         "offshore": "Norwegian Sea",
     }
-    locations = [n for n in names if n in c["sources"]]
+    cameras = c["sources"]
+    if "coastalPolicy" in c:
+        from sources import config
+        from spatial import box
+
+        cameras = {
+            k: region
+            for k, region in config("europe-v1")["regions"].items()
+            if any(
+                box(*t["bounds"]).intersects(box(*region["view"])) for t in c["tiles"]
+            )
+        }
+        if not cameras:
+            cameras = {"pilot": {"view": c["tiles"][0]["bounds"]}}
+            names["pilot"] = c["pilot"] or "Coastal sample"
+    locations = [n for n in names if n in cameras]
     img = Image.new("RGB", (3 * W + 88, len(locations) * (H + 58) + 162), "#f6f8f7")
     d = ImageDraw.Draw(img)
     d.text((24, 14), "European waters    /    Scale comparison", ink, font(32, True))
@@ -127,7 +142,7 @@ def render(reader, catalog, out):
         d.text((left, 98), f"1 : {scale:,}", ink, font(22, True))
         for j, n in enumerate(locations):
             top = 142 + j * (H + 58)
-            im, count = pane(reader, catalog, c["sources"][n]["view"], scale)
+            im, count = pane(reader, catalog, cameras[n]["view"], scale)
             img.paste(im, (left, top))
             d.text((left, top + H + 6), names[n], ink, font(17, True))
             d.text(
