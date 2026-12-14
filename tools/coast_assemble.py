@@ -99,6 +99,8 @@ def assemble(plan, src, out, consume=False):
             c["tiles"].append(tile)
     if not seen or set(c["sourceOrder"]) != set(c["sourceInventory"]):
         raise ValueError("missing source inventory")
+    if len({meta["date"] for meta in c["sourceInventory"].values()}) != 1:
+        raise ValueError("mixed OSM replication timestamps")
     if not plan["pilot"]:
         # Preserve the remote control tile and its padded bathymetry inputs.
         region = json.loads((src / "offshore.region.json").read_bytes())

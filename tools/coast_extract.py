@@ -6,6 +6,7 @@ from contextlib import ExitStack
 import json
 from pathlib import Path
 import tempfile
+import struct
 
 import cbor2
 import osmium
@@ -25,6 +26,7 @@ class Relations(Store):
         super().__init__(path)
         self.db.execute("CREATE TABLE way(id INTEGER PRIMARY KEY,line BLOB)")
         self.restricted = False
+        self.admitted = set()
 
     def geometry(self, k, stack=(), linear=False):
         if k[0] == "w":
@@ -46,12 +48,13 @@ class Relations(Store):
                 refs = [(m.type + str(m.ref), m.role) for m in o.members]
                 if keep:
                     roots.append(key)
+                    self.admitted.add(key)
                 self.db.execute(
                     "INSERT INTO obj VALUES(?,?,?,?,?,?)",
                     (
                         key,
                         o.version,
-                        json.dumps(tags) if keep else "{}",
+                        json.dumps(tags),
                         json.dumps(refs),
                         0,
                         o.timestamp.isoformat(),
@@ -74,6 +77,14 @@ class Relations(Store):
                 if key[0] == "r":
                     roots.append(key)
         return wanted
+
+
+# Sorted 64-bit key, 2 bits for type, 40 for ID and 22 for revision.
+# Only revisions newer than one can supersede an existing object.
+def revision(kind, ident, version):
+    if not 0 < ident < 1 << 40 or not 0 < version < 1 << 22:
+        raise ValueError("OSM id or revision outside routing index")
+    return ("nwr".index(kind) << 62) | (ident << 22) | version
 
 
 def filename(cell, source):
@@ -127,6 +138,20 @@ def extract(plan, source, path, out):
         rel = Relations(Path(tmp) / "members.sqlite")
         stack.callback(rel.db.close)
         wanted = rel.scan(path)
+        journal = out / (source + ".versions")
+        versions = stack.enter_context(journal.open("wb", buffering=1 << 20))
+        last = 0
+
+        def remember(kind, ident, version):
+            nonlocal last
+            if version <= 1:
+                return
+            value = revision(kind, ident, version)
+            if value <= last:
+                raise ValueError("expected sorted Geofabrik PBF")
+            versions.write(struct.pack("<Q", value))
+            last = value
+
         factory = osmium.geom.WKBFactory()
         processor = osmium.FileProcessor(
             str(path), osmium.osm.NODE | osmium.osm.WAY
@@ -161,13 +186,17 @@ def extract(plan, source, path, out):
                     "routed",
                     flush=True,
                 )
+            # Before filtering or routing, record even tag removals and moves.
+            if o.is_node():
+                remember("n", o.id, o.version)
             way = o.is_way()
             needed = way and o.id in wanted
-            if not o.tags and not needed:
+            if not o.tags and not needed and (not way or o.version <= 1):
                 continue
             t = dict(o.tags)
             building = "building" in t
-            if not building and not needed and not classify(t):
+            candidate = building or bool(classify(t))
+            if not candidate and not needed and (not way or o.version <= 1):
                 continue
             try:
                 encoded = bytes.fromhex(
@@ -178,10 +207,12 @@ def extract(plan, source, path, out):
             except (osmium.InvalidLocationError, RuntimeError):
                 rejected["invalid-or-incomplete-geometry"] += 1
                 continue
+            if way:
+                remember("w", o.id, o.version)
             if needed:
                 rel.db.execute("INSERT INTO way VALUES(?,?)", (o.id, encoded))
-                if not t or not (building or classify(t)):
-                    continue
+            if not candidate:
+                continue
             area = (
                 way
                 and len(o.nodes) > 3
@@ -209,7 +240,13 @@ def extract(plan, source, path, out):
                 [o.version, who, o.timestamp.isoformat(), []],
                 encoded,
             )
+        for key, version in rel.db.execute(
+            "SELECT id,rev FROM obj WHERE rev>1 ORDER BY CAST(substr(id,2) AS INTEGER)"
+        ):
+            remember("r", int(key[1:]), version)
         for key, t, origin in rel.candidates():
+            if key not in rel.admitted:
+                continue
             try:
                 g = rel.geometry(key)
             except ValueError as exc:
@@ -228,6 +265,7 @@ def extract(plan, source, path, out):
         date=date,
         bytes=path.stat().st_size,
         files=files,
+        revisionSha256=digest(journal),
         rejected=rejected,
         counts=counts,
     )

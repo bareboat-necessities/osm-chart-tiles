@@ -1,6 +1,7 @@
 """Plan the entire coastal grid once. Every cell belongs to exactly one worker."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -214,7 +215,7 @@ def pinned(policy, pilot):
     return result
 
 
-def refresh(cache, policy, target):
+def refresh(cache, policy):
     indexfile = cache / "geofabrik.json"
     h = fetch(dict(url=policy["index"], bytes=24 << 20), indexfile, True)
     cells = coast_mask(cache, policy).tolist()
@@ -225,7 +226,6 @@ def refresh(cache, policy, target):
         )
     result = plan(cells, policy, json.loads(indexfile.read_bytes()))
     result["indexSha256"] = h
-    write_coverage(result, target)
     return result
 
 
@@ -235,7 +235,7 @@ def main(cache, out, pilot, new_grid=None):
     basemap(cache)
     if new_grid and pilot:
         raise ValueError("a pilot cannot change coverage")
-    result = refresh(cache, policy, new_grid) if new_grid else pinned(policy, pilot)
+    result = refresh(cache, policy) if new_grid else pinned(policy, pilot)
     windows = config("europe-v1")["regions"]
     if not pilot:
         planned = {cell for job in result["jobs"].values() for cell, _ in job["cells"]}
@@ -245,6 +245,16 @@ def main(cache, out, pilot, new_grid=None):
             for x, y, _, _ in tiles(spec["view"]):
                 if (int(x * 4), int(y * 4)) not in planned:
                     raise ValueError("would lose previous coverage at " + name)
+    if new_grid:
+        temporary = new_grid.with_suffix(".tmp")
+        write_coverage(result, temporary)
+        temporary.replace(new_grid)
+    # All extract jobs (including retries) request one completed daily split.
+    day = (datetime.now(timezone.utc).date() - timedelta(days=2)).strftime("%y%m%d")
+    result["sources"] = {
+        k: url.replace("-latest.osm.pbf", "-" + day + ".osm.pbf")
+        for k, url in result["sources"].items()
+    }
     out.write_text(json.dumps(result, sort_keys=True))
     print(
         len(result["sources"]),

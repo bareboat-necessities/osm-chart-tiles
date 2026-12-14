@@ -28,18 +28,24 @@ class Geography:
         return [(land, window.difference(land))] * 5
 
 
-def pbf(path, v):
+def pbf(path, v, *, moved=False, removed=False):
     header = osmium.io.Header()
     header.set("osmosis_replication_timestamp", "2026-01-01T00:00:00Z")
     with osmium.SimpleWriter(str(path), header=header) as writer:
-        for i, x in enumerate([0.23, 0.25, 0.27], start=1):
+        xs = [0.06, 0.07, 0.08] if moved else [0.23, 0.25, 0.27]
+        for i, x in enumerate(xs, start=1):
             tags = {"waterway": "fuel", "name": f"Fuel {v}"} if i == 2 else {}
+            if removed:
+                tags = {"name": "former fuel dock"} if i == 2 else {}
             writer.add_node(
                 osmium.osm.mutable.Node(id=i, version=v, location=(x, 0.15), tags=tags)
             )
         writer.add_way(
             osmium.osm.mutable.Way(
-                id=10, version=v, nodes=[1, 2, 3], tags={"waterway": "fairway"}
+                id=10,
+                version=v,
+                nodes=[1, 2, 3],
+                tags={} if removed else {"waterway": "fairway"},
             )
         )
         writer.add_relation(
@@ -47,12 +53,127 @@ def pbf(path, v):
                 id=20,
                 version=v,
                 members=[("w", 10, "")],
-                tags={"route": "ferry", "type": "route"},
+                tags={} if removed else {"route": "ferry", "type": "route"},
             )
         )
 
 
 class Coast(unittest.TestCase):
+    def test_superseded_before_routing(self):
+        plan = dict(
+            policy=dict(contextDegrees=0.06),
+            sources={"a": "old", "b": "new"},
+            jobs={
+                "0": dict(
+                    inputs=["a", "b"],
+                    cells=[[[0, 0], ["a", "b"]], [[1, 0], ["a", "b"]]],
+                )
+            },
+        )
+        for removed in (False, True):
+            with self.subTest(removed=removed), tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp)
+                for v, k in enumerate("ab", 1):
+                    path = src / (k + ".osm.pbf")
+                    pbf(
+                        path,
+                        v,
+                        removed=removed and v == 2,
+                        moved=not removed and v == 2,
+                    )
+                    coast_extract.extract(plan, k, path, src)
+                for x in (0, 1):
+                    paths = [src / coast_extract.filename((x, 0), k) for k in "ab"]
+                    store = coast_build.Located(
+                        [p for p in paths if p.exists()], list(src.glob("*.versions"))
+                    )
+                    self.assertEqual(
+                        set(store.items),
+                        set() if x or removed else {"n2", "w10", "r20"},
+                    )
+                    self.assertTrue(all(o[1][0] == 2 for o in store.items.values()))
+
+    def test_nested_dock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            path = src / "nested.osm.pbf"
+            header = osmium.io.Header()
+            header.set("osmosis_replication_timestamp", "2026-01-01T00:00:00Z")
+            with osmium.SimpleWriter(str(path), header=header) as writer:
+                for i, point in enumerate(
+                    [
+                        (0.02, 0.02),
+                        (0.22, 0.02),
+                        (0.22, 0.22),
+                        (0.02, 0.22),
+                        (0.07, 0.07),
+                        (0.1, 0.07),
+                        (0.1, 0.1),
+                        (0.07, 0.1),
+                    ],
+                    1,
+                ):
+                    writer.add_node(
+                        osmium.osm.mutable.Node(id=i, version=1, location=point)
+                    )
+                for ident, refs in [(11, [1, 2, 3, 4, 1]), (12, [5, 6, 7, 8, 5])]:
+                    writer.add_way(
+                        osmium.osm.mutable.Way(id=ident, version=1, nodes=refs)
+                    )
+                writer.add_relation(
+                    osmium.osm.mutable.Relation(
+                        id=20,
+                        version=1,
+                        members=[("w", 11, "outer"), ("w", 12, "inner")],
+                        tags={"type": "multipolygon"},
+                    )
+                )
+                writer.add_relation(
+                    osmium.osm.mutable.Relation(
+                        id=21,
+                        version=1,
+                        members=[("r", 20, "outer")],
+                        tags={"type": "multipolygon", "waterway": "dock"},
+                    )
+                )
+            plan = dict(
+                policy=dict(contextDegrees=0.06),
+                sources={"a": "test"},
+                jobs={"0": dict(inputs=["a"], cells=[[[0, 0], ["a"]]])},
+            )
+            coast_extract.extract(plan, "a", path, src)
+            db = coast_build.Located(list(src.glob("*.zst")))
+            self.assertEqual(set(db.items), {"r21"})
+            self.assertFalse(db.geometry("r21").covers(s.Point(0.08, 0.08)))
+
+    def test_maritime_no_requires_proximity(self):
+        from generate import prepare
+
+        db = coast_build.Located([])
+        for i, tag in enumerate(["yes", "no"], 1):
+            db.items["w" + str(i)] = (
+                {"building": "yes", "maritime": tag},
+                [1, 0, "", []],
+                s.box(0.05, 0.01, 0.06, 0.02).wkb,
+            )
+        grid, levels, records, report = prepare(
+            db, Geography(None), (0, 0, 0.25, 0.25), 50, 0.25, context=0.06
+        )
+        self.assertEqual([row["osm"] for row in records], ["w1"])
+        self.assertEqual(report["rejections"]["outside-building-band"], 1)
+
+    def test_incomplete_refresh_leaves_grid_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            grid = base / "grid.json"
+            grid.write_text("existing")
+            with patch.object(coast_plan, "basemap"), patch.object(
+                coast_plan, "refresh", return_value={"jobs": {}}
+            ):
+                with self.assertRaisesRegex(ValueError, "would lose previous coverage"):
+                    coast_plan.main(base, base / "plan.json", None, grid)
+            self.assertEqual(grid.read_text(), "existing")
+
     def test_europe(self):
         policy = coast_plan.config("coast-v1")
         plan = coast_plan.pinned(policy, None)

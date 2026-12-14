@@ -26,6 +26,15 @@ def hazard_coverage(spec):
     return target if union(areas).covers(target) else None
 
 
+def is_marine(t):
+    return (
+        any(k.startswith("seamark:") for k in t)
+        or t.get("maritime") == "yes"
+        or t.get("boundary") == "marine_protected_area"
+        or any(k in t for k in ["maxheight:marine", "maxheight:boat"])
+    )
+
+
 def prepare(store, geo, view, band, step, hazards=None, context=None):
     grid = list(tiles(view, step))
     rect = union(box(*b) for b in grid).envelope
@@ -73,11 +82,7 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
         if g.is_empty or not window.intersects(g):
             reject(key, "outside-context", kinds)
             continue
-        if (
-            context
-            and kinds == ["Building"]
-            and not ("maritime" in t or any(k.startswith("seamark:") for k in t))
-        ):
+        if context and kinds == ["Building"] and not is_marine(t):
             buildings.append((key, t, g, origin, kinds))
             continue
         if hazards is not None and HAZARDS.intersection(kinds):
@@ -137,12 +142,7 @@ def prepare(store, geo, view, band, step, hazards=None, context=None):
         if not g.intersects(focus):
             reject(key, "context-only", kinds)
             continue
-        marine = (
-            any(k.startswith("seamark:") for k in t)
-            or t.get("maritime") == "yes"
-            or t.get("boundary") == "marine_protected_area"
-            or any(k in t for k in ["maxheight:marine", "maxheight:boat"])
-        )
+        marine = is_marine(t)
         if kinds == ["Building"] and not marine:
             if s.get_dimensions(g) != 2 or (
                 not context and not s.dwithin(shore, metric(g), band)

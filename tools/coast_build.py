@@ -12,11 +12,12 @@ import time
 import traceback
 
 import cbor2
+import numpy as np
 import shapely as s
 import zstandard as zstd
 
 from audit import preservation, audit_tiles
-from coast_extract import filename
+from coast_extract import filename, revision
 from coast_plan import bounds
 from distribution import put, serial, sha
 from generate import prepare, emit
@@ -25,7 +26,7 @@ from spatial import Geography, tile_id
 
 
 class Located:
-    def __init__(self, paths):
+    def __init__(self, paths, journals=()):
         self.items = {}
         for path in paths:
             with zstd.ZstdDecompressor().stream_reader(
@@ -40,6 +41,26 @@ class Located:
                     prior = self.items.get(key)
                     if prior is None or origin[0] > prior[1][0]:
                         self.items[key] = (t, origin, data)
+
+        if journals and self.items:
+            # A higher revision may have lost its nautical purpose or moved
+            # entirely out of this tile. It will be absent from the spatial bin.
+            keys = list(self.items)
+            wanted = np.array(
+                [revision(k[0], int(k[1:]), self.items[k][1][0]) for k in keys],
+                dtype="<u8",
+            )
+            for path in journals:
+                if not path.stat().st_size:
+                    continue
+                versions = np.memmap(path, mode="r", dtype="<u8")
+                positions = np.searchsorted(versions, wanted, side="right")
+                newer = versions[np.minimum(positions, len(versions) - 1)]
+                for i in np.flatnonzero(
+                    (newer > wanted) & ((newer >> 22) == (wanted >> 22))
+                ):
+                    self.items.pop(keys[i], None)
+                del versions
 
     def candidates(self):
         for k in sorted(self.items):
@@ -70,7 +91,9 @@ def build_one(args):
                 raise ValueError("changed routed objects")
             files.append(src / name)
     ident = tile_id(b)
-    db = Located(files)
+    db = Located(
+        files, [src / (k + ".versions") for k in names] if len(names) > 1 else []
+    )
     grid, levels, records, report = prepare(
         db, geo, b, config("europe-v1")["shoreMetres"], 0.25, context=context
     )
@@ -112,6 +135,8 @@ def build(plan, job, cache, src, out, reader, workers=1):
         k: json.loads((src / (k + ".json")).read_bytes()) for k in assignment["inputs"]
     }
     for k in meta:
+        if digest(src / (k + ".versions")) != meta[k]["revisionSha256"]:
+            raise ValueError("changed revision index")
         if meta[k]["url"] != plan["sources"][k]:
             raise ValueError("wrong extract")
     summary = Counter()
