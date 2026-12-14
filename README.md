@@ -77,7 +77,7 @@ python tools/audit.py out-release
 python tools/measure.py out out-release
 ```
 
-For a single region add `venice` after `cache` in acquisition and after `out` in generation. Add `--regions venice` to assembly. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The PBF and XML paths share typed revision resolution in temporary SQLite.
+For a single region add `venice` after `cache` in acquisition and after `out` in generation. Add `--regions venice` to assembly. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The PBF and XML paths share typed revision resolution in temporary SQLite. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
 
 To replay the release after acquiring the pinned basemap and optional ETOPO, run `python tools/snapshot.py restore out-release cache`, then generate directly from the restored lock. Keep the fixed source inputs accessible on the first restore. Avoid refreshing between restore and generation. Use a new directory for output.
 

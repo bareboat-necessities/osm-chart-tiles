@@ -3,15 +3,36 @@
 import json, sys, osmium
 from pathlib import Path
 from sources import digest
+from references import collect
 
 
 def freeze(cache, out):
     lock = json.loads((cache / "lock.json").read_text())
     for name, reg in lock.items():
+        primary = [
+            cache / a["file"] for a in reg["inputs"] if not a.get("referencesOnly")
+        ]
         for item in reg["inputs"]:
-            if not item["url"].startswith("https://api.openstreetmap.org/"):
-                continue
             source = cache / item["file"]
+            if item.get("filter") == "relation-members-v1":
+                if "sourceSha256" in item:
+                    source = cache / item["sourceFile"]
+                    if digest(source) != item["sourceSha256"]:
+                        raise ValueError("changed regional reference input")
+                elif digest(source) != item["sha256"]:
+                    raise ValueError("regional input hash")
+                target = cache / (name + "-references.osm.pbf")
+                item.update(collect(primary, source, target))
+                item.update(
+                    sourceFile=source.name,
+                    sourceSha256=digest(source),
+                    sourceBytes=source.stat().st_size,
+                    file=target.name,
+                    sha256=digest(target),
+                )
+                source = target
+            elif not item["url"].startswith("https://api.openstreetmap.org/"):
+                continue
             if digest(source) != item["sha256"]:
                 raise ValueError("snapshot mismatch")
             target = out / (source.stem + ".osm.pbf")

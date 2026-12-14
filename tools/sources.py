@@ -101,7 +101,11 @@ def freeze(cache, regions, refresh=False):
                 and i < len(prior[name]["inputs"])
                 and prior[name]["inputs"][i]["url"] == url
             ):
-                item.update(prior[name]["inputs"][i])
+                last = prior[name]["inputs"][i]
+                if "sourceSha256" in last:
+                    item.update(sha256=last["sourceSha256"], date=last["date"])
+                else:
+                    item.update(last)
             item["file"] = path
             item["sha256"] = fetch(item, cache / path, refresh and "sha256" not in item)
             item.setdefault(

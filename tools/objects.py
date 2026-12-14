@@ -26,8 +26,15 @@ class Store:
         CREATE TABLE obj(id TEXT PRIMARY KEY, rev INTEGER, tags TEXT, refs TEXT, src INTEGER, stamp TEXT) WITHOUT ROWID;
         """)
 
-    def load(self, files):
+    def load(self, files, references_from=None):
+        self.restricted = references_from is not None
         for source, f in enumerate(files):
+            if source == references_from:
+                self.db.executescript(
+                    "DROP TABLE IF EXISTS temp.seed;"
+                    "CREATE TEMP TABLE seed(id TEXT PRIMARY KEY) WITHOUT ROWID;"
+                    "INSERT INTO seed SELECT id FROM obj WHERE tags<>'{}';"
+                )
             with self.db:
                 for o in osmium.FileProcessor(str(f)):
                     if o.is_node():
@@ -118,9 +125,10 @@ class Store:
         return union(gs)
 
     def candidates(self):
-        for k, v, t, refs, src, stamp in self.db.execute(
-            "SELECT * FROM obj WHERE tags<>'{}' ORDER BY id"
-        ):
+        query = "SELECT * FROM obj WHERE tags<>'{}'"
+        if self.restricted:
+            query += " AND id IN (SELECT id FROM seed)"
+        for k, v, t, refs, src, stamp in self.db.execute(query + " ORDER BY id"):
             yield k, json.loads(t), [
                 v,
                 src,

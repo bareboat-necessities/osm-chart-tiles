@@ -16,6 +16,15 @@
           "sha256": "95b4b2498eb5174ed9ce15d709d4e8903e5d0f1158fad893c4f3160e5f4e203c",
           "date": "2026-12-11T20:06:43+00:00",
           "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=24.956,60.140,25.013,60.165"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/13947602/full",
+          "referencesOnly": true
+        },
+        {
+          "url": "https://download.bbbike.org/osm/bbbike/Helsinki/Helsinki.osm.pbf",
+          "referencesOnly": true,
+          "filter": "relation-members-v1"
         }
       ]
     },
@@ -35,6 +44,10 @@
         },
         {
           "url": "https://api.openstreetmap.org/api/0.6/relation/14712712/full"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/2746216/full",
+          "referencesOnly": true
         }
       ]
     },
@@ -51,6 +64,11 @@
           "sha256": "d8b165d5c3a5c9b11bbcb2368cff5303e16b5a56462c5e69fea3edb144c322ea",
           "date": "2026-12-11T19:35:57+00:00",
           "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=12.073,54.178,12.106,54.192"
+        },
+        {
+          "url": "https://download.bbbike.org/osm/bbbike/Rostock/Rostock.osm.pbf",
+          "referencesOnly": true,
+          "filter": "relation-members-v1"
         }
       ]
     },
@@ -83,6 +101,10 @@
           "sha256": "8a0337ef0be3f65e5837377a7a64994cd743565b42f5e1650a085b93fecc1e80",
           "date": "2026-12-11T19:35:57+00:00",
           "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=12.804,53.271,12.821,53.28"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/10747839/full",
+          "referencesOnly": true
         }
       ]
     },
@@ -98,6 +120,10 @@
           "url": "https://download.geofabrik.de/europe/monaco/monaco-260101.osm.pbf",
           "date": "2026-01-01T21:21:30Z",
           "sha256": "2c0debd7676c0d0d80ec534251cb004a6797441d14512cb83d01fe1ad81363bf"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/10706777/full",
+          "referencesOnly": true
         }
       ]
     },
@@ -114,6 +140,14 @@
         },
         {
           "url": "https://api.openstreetmap.org/api/0.6/relation/3049430/full"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/2289364/full",
+          "referencesOnly": true
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/17911049/full",
+          "referencesOnly": true
         }
       ]
     },
@@ -127,6 +161,11 @@
       "inputs": [
         {
           "url": "https://api.openstreetmap.org/api/0.6/map?bbox=18.088,59.31,18.105,59.325"
+        },
+        {
+          "url": "https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf",
+          "referencesOnly": true,
+          "filter": "relation-members-v1"
         }
       ]
     },
@@ -140,6 +179,14 @@
       "inputs": [
         {
           "url": "https://api.openstreetmap.org/api/0.6/map?bbox=5.301,60.397,5.329,60.409"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/13612630/full",
+          "referencesOnly": true
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/5899028/full",
+          "referencesOnly": true
         }
       ]
     },

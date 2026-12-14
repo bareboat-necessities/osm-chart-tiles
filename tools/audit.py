@@ -35,9 +35,45 @@ def require(value, error):
         raise ValueError(error)
 
 
+def preservation(regions):
+    counts = Counter()
+    for region, data in regions.items():
+        rejected = sum(
+            n for reason, n in data["rejections"].items() if reason != "unrelated"
+        )
+        require(
+            data["candidates"] == data["retained"] + rejected,
+            "unaccounted candidates in " + region,
+        )
+        if "mappedSource" in data:
+            kept = Counter(data["mappedSource"]) + Counter(data["unmappedPreserved"])
+            require(
+                kept == Counter(data["preserved"]),
+                "unaccounted source keys in " + region,
+            )
+        counts.update(
+            candidates=data["candidates"],
+            retained=data["retained"],
+            missingReferences=data["rejections"].get("missing-reference", 0),
+        )
+    return dict(counts)
+
+
 def audit(root):
     catalog = json.loads((root / "catalog.json").read_bytes())
     validate(root, catalog)
+    reports = [
+        name for name in catalog["assets"] if name.endswith(".preservation.json")
+    ]
+    if "sources" in catalog:
+        require(len(reports) == 1, "expected one preservation report")
+        data = json.loads((root / reports[0]).read_bytes())
+        require(
+            data.keys() == catalog["sources"].keys(), "preservation coverage mismatch"
+        )
+        summary = preservation(data)
+    else:
+        summary = {}
     seam = {}
     symbols = set()
     identities = {}
@@ -143,6 +179,7 @@ def audit(root):
     )
     return {
         "counts": dict(counts),
+        "preservation": summary,
         "anchorsByScale": dict(sorted(visible.items())),
         "generation": catalog["generation"],
     }

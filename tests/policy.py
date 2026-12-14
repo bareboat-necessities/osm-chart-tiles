@@ -8,6 +8,7 @@ import numpy as np
 from shapely.geometry import box, Point
 from model import attributes, classify, components, lights, scales
 from objects import Store
+from references import collect
 from spatial import offshore, partition, project
 
 
@@ -57,6 +58,32 @@ class Policy(unittest.TestCase):
                 )
                 db.load([f])
             self.assertEqual(db.find("n37")[0], {"ref": "3"})
+            db.db.close()
+
+    def test_regional_references_only(self):
+        relation = '<relation id="55" version="2"><member type="way" ref="5" role="outer"/><tag k="type" v="multipolygon"/><tag k="boundary" v="marine_protected_area"/></relation>'
+        with tempfile.TemporaryDirectory() as d:
+            primary = Path(d) / "source.osm"
+            region = Path(d) / "larger.osm"
+            selected = Path(d) / "members.osm.pbf"
+            primary.write_text('<osm version="0.6">' + relation + "</osm>")
+            region.write_text(
+                '<osm version="0.6"><node id="1" version="1" lon="1" lat="1"><tag k="leisure" v="marina"/></node>'
+                '<node id="2" version="1" lon="2" lat="1"/><node id="3" version="1" lon="2" lat="2"/>'
+                '<node id="4" version="1" lon="2" lat="9"><tag k="waterway" v="fuel"/></node>'
+                '<way id="5" version="2"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="1"/></way>'
+                + relation
+                + "</osm>"
+            )
+            stats = collect([primary], region, selected)
+            self.assertEqual(stats["matchedRelations"], 1)
+            db = Store(":memory:")
+            db.load([primary, selected], references_from=1)
+            self.assertAlmostEqual(db.geometry("r55").area, 0.5)
+            self.assertEqual(db.find("n1")[0]["leisure"], "marina")
+            self.assertEqual([k for k, _, _ in db.candidates()], ["r55"])
+            with self.assertRaisesRegex(ValueError, "missing-reference"):
+                db.find("n4")
             db.db.close()
 
     def test_restrictions(self):

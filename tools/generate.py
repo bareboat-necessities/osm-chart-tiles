@@ -264,7 +264,12 @@ def build(cache, output, region, geo, model, step, level):
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         db = Store(Path(tmp) / "objects.sqlite")
-        db.load(files)
+        supplements = [i.get("referencesOnly", False) for i in spec["inputs"]]
+        if supplements != sorted(supplements) or supplements[0]:
+            raise ValueError("reference sources must follow primary inputs")
+        if any("filter" in a and "sourceSha256" not in a for a in spec["inputs"]):
+            raise ValueError("freeze reference inputs before generation")
+        db.load(files, supplements.index(True) if any(supplements) else None)
         grid, levels, records, report = prepare(
             db, geo, spec["view"], plan["shoreMetres"], step
         )
