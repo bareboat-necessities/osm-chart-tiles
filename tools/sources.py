@@ -23,12 +23,16 @@ def fetch(item, dest, refresh=False):
         subprocess.run(
             [
                 "curl",
+                "--user-agent",
+                "osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)",
                 "--fail",
                 "--location",
                 "--retry",
                 "3",
                 "--max-time",
                 "900",
+                "--max-filesize",
+                str(item.get("bytes", 900 << 20)),
                 "--proto",
                 "=https",
                 "--silent",
@@ -91,7 +95,12 @@ def freeze(cache, regions, refresh=False):
                 if url.endswith((".pbf", ".osm.gz"))
                 else name + str(i) + ".osm"
             )
-            if not refresh and name in prior and prior[name]["inputs"][i]["url"] == url:
+            if (
+                not refresh
+                and name in prior
+                and i < len(prior[name]["inputs"])
+                and prior[name]["inputs"][i]["url"] == url
+            ):
                 item.update(prior[name]["inputs"][i])
             item["file"] = path
             item["sha256"] = fetch(item, cache / path, refresh and "sha256" not in item)

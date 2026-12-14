@@ -1,8 +1,6 @@
 name: Verify IHO sources
 on:
   workflow_dispatch:
-  push:
-    paths: ['.github/workflows/standards.yml']
 permissions:
   contents: read
 jobs:
@@ -18,8 +16,13 @@ jobs:
           unzip -l fc.zip
           sha256sum fc.zip
           unzip -p fc.zip '*.xml' | sha256sum
-      - uses: actions/upload-artifact@v4
+      - uses: actions/checkout@v6
         with:
-          name: registry-snapshot
-          path: fc.zip
-          retention-days: 1
+          path: source
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install -r source/requirements.txt
+          python source/tools/catalogue.py fc.zip > actual.json
+          diff source/config/bindings.json actual.json

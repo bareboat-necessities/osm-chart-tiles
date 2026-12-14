@@ -48,6 +48,12 @@ def assemble(src, out, names, target=64 << 20):
         compression={"codec": "zstd", "maxWindow": 8 << 20},
         profile="Community regional preview. Not for navigation. Final S-101 2.1.0 FC verification pending.",
         outside="unavailable",
+        thematicCoverage="sources[region].view is the OSM sample window. Surface-only elsewhere within each tile. Crossing objects may extend beyond samples.",
+        targetFC="2.1.0",
+        fcVerified=False,
+        bindingIndex=digest(
+            Path(__file__).resolve().parents[1] / "config/bindings.json"
+        ),
         regions=plan["regions"],
     )
     asset = catalog["assets"]
@@ -127,7 +133,13 @@ def validate(root, catalog, exe=None):
         raise ValueError("generation mismatch")
     for name, a in c["assets"].items():
         if (
-            name not in (a["sha256"] + ".pack", a["sha256"] + ".preservation.json")
+            name
+            not in (
+                a["sha256"] + ".pack",
+                a["sha256"] + ".preservation.json",
+                a["sha256"] + ".measurements.json",
+                a["sha256"] + ".preview.png",
+            )
             or a["url"] != BASE + name
         ):
             raise ValueError("asset name")

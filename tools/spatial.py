@@ -79,6 +79,7 @@ def index(path):
 
 def base_land(path, window):
     import fiona
+
     x, y, u, v = window.bounds
     a, b, c, d = index(path).T
     ids = np.flatnonzero((a < u) & (b < v) & (c > x) & (d > y))
