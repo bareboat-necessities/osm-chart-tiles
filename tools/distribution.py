@@ -1,0 +1,209 @@
+"""Local assembler, release validator and bounded whole-pack client."""
+
+import argparse, hashlib, json, subprocess, tempfile, time, shutil
+from pathlib import Path
+from sources import digest, config, fetch
+from spatial import tile_id, tiles
+
+BASE = "https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/"
+MAX = 128 << 20
+
+
+def serial(x):
+    return (
+        json.dumps(x, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+    ).encode()
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def put(out, name, data):
+    path = out / name
+    tmp = path.with_suffix(".part")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    return path
+
+
+def assemble(src, out, names, target=64 << 20):
+    if not 0 < target <= MAX:
+        raise ValueError("invalid pack capacity")
+    out.mkdir(parents=True, exist_ok=True)
+    plan = config("europe-v1")
+    catalog = dict(
+        format=1,
+        schema=1,
+        extensions=1,
+        scamin=1,
+        mapping=1,
+        grid=plan["step"],
+        basemap=config("basemap"),
+        attribution="© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OpenCPN OSMSHP",
+        availability={},
+        tiles=[],
+        assets={},
+        sources={},
+        compression={"codec": "zstd", "maxWindow": 8 << 20},
+        profile="Community regional preview. Not for navigation. Final S-101 2.1.0 FC verification pending.",
+        outside="unavailable",
+        regions=plan["regions"],
+    )
+    asset = catalog["assets"]
+
+    def add(name, data):
+        put(out, name, data)
+        asset[name] = dict(sha256=sha(data), bytes=len(data), url=BASE + name)
+
+    reports = {}
+    for name in sorted(plan["regions"]):
+        if name not in names:
+            catalog["availability"][name] = "unbuilt"
+            continue
+        reg = json.loads((src / f"{name}.region.json").read_text())
+        if reg["step"] != catalog["grid"] or reg["region"] != name:
+            raise ValueError("region identity")
+        if reg["bathymetry"]:
+            catalog["bathymetry"] = config("etopo")
+        expected = {tile_id(b) + ".osea" for b in tiles(plan["regions"][name]["view"])}
+        if {t["id"] for t in reg["tiles"]} != expected:
+            raise ValueError("incomplete region")
+        catalog["availability"][name] = (
+            "available"
+            if any(t["features"] for t in reg["tiles"])
+            else "empty-nautical"
+        )
+        catalog["sources"][name] = reg["sources"]
+        catalog["tiles"].extend(reg["tiles"])
+        reports[name] = json.loads((src / f"{name}.report.json").read_text())
+    if not reports:
+        raise ValueError("no built regions")
+    buf = bytearray()
+    pending = []
+
+    def flush():
+        if not buf:
+            return
+        filename = sha(buf) + ".pack"
+        add(filename, buf)
+        for t in pending:
+            t.update(pack=filename, url=BASE + filename)
+        buf.clear()
+        pending.clear()
+
+    for tile in catalog["tiles"]:
+        data = (src / tile["id"]).read_bytes()
+        if (
+            sha(data) != tile["sha256"]
+            or len(data) != tile["length"]
+            or len(data) > target
+        ):
+            raise ValueError("tile digest or length")
+        if len(buf) + len(data) > target:
+            flush()
+        tile["offset"] = len(buf)
+        pending.append(tile)
+        buf.extend(data)
+    flush()
+    # Measurements vary on every machine. They are detached from reproducible content.
+    stable = {
+        name: {k: v for k, v in record.items() if k not in ("seconds", "peakKiB")}
+        for name, record in reports.items()
+    }
+    data = serial(stable)
+    add(sha(data) + ".preservation.json", data)
+    catalog["generation"] = sha(serial(catalog))
+    data = serial(catalog)
+    put(out, sha(data) + ".catalog.json", data)
+    put(out, "catalog.json", data)
+    return catalog
+
+
+def validate(root, catalog, exe=None):
+    c = dict(catalog)
+    generation = c.pop("generation")
+    if sha(serial(c)) != generation:
+        raise ValueError("generation mismatch")
+    for name, a in c["assets"].items():
+        if (
+            name not in (a["sha256"] + ".pack", a["sha256"] + ".preservation.json")
+            or a["url"] != BASE + name
+        ):
+            raise ValueError("asset name")
+        if (
+            a["bytes"] > MAX
+            or (root / name).stat().st_size != a["bytes"]
+            or digest(root / name) != a["sha256"]
+        ):
+            raise ValueError("bad asset")
+    seen = set()
+    ends = {}
+    for t in c["tiles"]:
+        b = t["bounds"]
+        p = t["pack"]
+        if (
+            t["id"] != tile_id(b) + ".osea"
+            or t["id"] in seen
+            or [b] != [list(x) for x in tiles(b, c["grid"])]
+        ):
+            raise ValueError("overlapping grid")
+        if (
+            p not in c["assets"]
+            or t["offset"] != ends.get(p, 0)
+            or not 0 < t["length"] <= MAX
+        ):
+            raise ValueError("invalid extent")
+        with (root / p).open("rb") as f:
+            f.seek(t["offset"])
+            if sha(f.read(t["length"])) != t["sha256"]:
+                raise ValueError("tile digest")
+        ends[p] = t["offset"] + t["length"]
+        seen.add(t["id"])
+    if exe:
+        subprocess.run([str(exe), str(root / "catalog.json"), "--verify"], check=True)
+
+
+def install(root, downloader=fetch):
+    root.mkdir(parents=True, exist_ok=True)
+    errors = []
+    for entry in ("catalog.json", "previous.json"):
+        try:
+            with tempfile.TemporaryDirectory(dir=root) as tmp:
+                p = Path(tmp)
+                downloader({"url": BASE + entry}, p / "catalog.json")
+                c = json.loads((p / "catalog.json").read_bytes())
+                for name, a in c["assets"].items():
+                    if (
+                        Path(name).name != name
+                        or a["url"] != BASE + name
+                        or a["bytes"] > MAX
+                    ):
+                        raise ValueError("asset bounds")
+                    if (root / name).exists() and digest(root / name) == a["sha256"]:
+                        (p / name).hardlink_to(root / name)
+                    else:
+                        downloader(a, p / name)
+                validate(p, c)
+                for name in c["assets"]:
+                    (p / name).replace(root / name)
+                (p / "catalog.json").replace(root / "catalog.json")
+                return c
+        except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as e:
+            errors.append(str(e))
+    raise ValueError("no verified update: " + str(errors))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("root", type=Path)
+    p.add_argument("--from-dir", type=Path)
+    p.add_argument("--regions", nargs="+")
+    p.add_argument("--reader", type=Path, default=Path("build/osea-inspect"))
+    a = p.parse_args()
+    if a.from_dir:
+        c = assemble(a.from_dir, a.root, a.regions or config("europe-v1")["regions"])
+        validate(a.root, c, a.reader)
+    else:
+        c = install(a.root)
+    print(c["generation"], len(c["tiles"]), "tiles", len(c["assets"]), "assets")
