@@ -311,6 +311,38 @@ class Policy(unittest.TestCase):
         self.assertGreater(values["0"], values["12"])
         self.assertLess(values["12"], 89999)
 
+    def test_approach_aids_and_names(self):
+        def row(key, kind, geometry, **tags):
+            return dict(
+                osm=key,
+                tags=tags,
+                g=geometry,
+                anchor=geometry.representative_point(),
+                attrs={},
+                **{"class": kind},
+            )
+
+        p = Point(25, 60.1)
+        light = row("n1", "LightAllAround", p)
+        buoy = row("n1", "LateralBuoy", p)
+        other = row("n2", "CardinalBuoy", Point(24.999, 60.1))
+        town = row("n3", "LandRegion", p, name="Helsinki", place="city")
+        island = row(
+            "w1", "LandArea", box(24.98, 60.09, 25.02, 60.11), name="Vallisaari"
+        )
+        shore = [row(f"w{i}", "ShorelineConstruction", p) for i in range(2, 50)]
+        items = [light, buoy, other, island, town, *shore]
+        scales(items, project((24.75, 60, 25.25, 60.25)))
+        self.assertEqual(classify(town["tags"]), ["LandRegion"])
+        self.assertEqual(classify(dict(town["tags"], boundary="administrative")), [])
+        self.assertGreaterEqual(light["scale"], 90000)
+        self.assertEqual(light["scale"], buoy["scale"])
+        self.assertGreaterEqual(other["scale"], 45000)
+        self.assertLess(other["scale"], light["scale"])
+        self.assertGreaterEqual(town["scale"], 90000)
+        self.assertGreaterEqual(island["scale"], 90000)
+        self.assertTrue(all(r["scale"] < 22000 for r in shore))
+
     def test_no_nautical_inference(self):
         self.assertEqual(classify({"amenity": "fuel", "fuel:diesel": "yes"}), [])
         self.assertEqual(

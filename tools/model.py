@@ -237,6 +237,14 @@ def classify(t):
     if t.get("place") in ("island", "islet"):
         kinds.append("LandArea")
     if (
+        t.get("place") in ("city", "town")
+        and t.get("name")
+        and not t.get("boundary")
+        and not t.get("type")
+    ):
+        # Retain orientation names, not administrative boundary relations.
+        kinds.append("LandRegion")
+    if (
         t.get("boundary")
         in ("protected_area", "marine_protected_area", "national_park")
         or t.get("leisure") == "nature_reserve"
@@ -320,6 +328,17 @@ def classify(t):
     ):
         kinds.append("Building")
     return list(dict.fromkeys(kinds))
+
+
+def light_range(tags):
+    return max(
+        (
+            number(v) or 0
+            for k, v in tags.items()
+            if k.startswith("seamark:light:") and k.endswith(":range")
+        ),
+        default=0,
+    )
 
 
 def colors(v):
@@ -614,10 +633,34 @@ def scales(records, metric, cell=None):
     keys = sorted(objects)
     points = [metric(objects[k]["anchor"]) for k in keys]
     tree = s.STRtree(points)
+    # Compete with other navigation aids, not every rock, quay and cable
+    # in the harbour. Rank the whole assembly once, including attached lights.
+    aids = {}
+    for r in records:
+        kind, key = r["class"], r["osm"]
+        if kind == "MooringBuoy" or not (
+            kind.endswith(("Buoy", "Beacon")) or kind.startswith("Light")
+        ):
+            continue
+        if s.get_dimensions(r["g"]) != 0:
+            continue
+        priority = (
+            r["tags"].get("seamark:type") == "light_major",
+            light_range(r["tags"]),
+            kind.startswith("Light"),
+            kind.startswith(("Cardinal", "IsolatedDanger", "SafeWater")),
+            key,
+        )
+        aids[key] = max(priority, aids.get(key, ()))
+    approach = {}
     context = {}
     for i, k in enumerate(keys):
         near = tree.query(points[i], predicate="dwithin", distance=600)
         context[k] = (len(near) - 1, sum(j < i for j in near))
+        if k in aids:
+            higher = sum(aids.get(keys[j], ()) > aids[k] for j in near)
+            if higher < 3:
+                approach[k] = (12, 10, 9)[higher]
     for r in records:
         k = r["class"]
         t = r["tags"]
@@ -639,14 +682,7 @@ def scales(records, metric, cell=None):
             ("TrafficSeparation", "Separation", "DeepWater", "Recommended")
         ):
             base = 15
-        nm = max(
-            [
-                number(v) or 0
-                for key, v in t.items()
-                if key.startswith("seamark:light:") and key.endswith(":range")
-            ]
-            + [0]
-        )
+        nm = light_range(t)
         width = max(np.ptp(np.array(metric(r["g"]).bounds).reshape(2, 2), axis=0))
         if cell is not None:
             x, y, e, north = r["g"].bounds
@@ -674,7 +710,10 @@ def scales(records, metric, cell=None):
             ]
             policy = ", waterfront footprint extent"
         if t.get("name") or t.get("name:en"):
-            if k in ("LandArea", "LandRegion", "SeaAreaNamedWaterArea"):
+            if k == "LandRegion" and t.get("place") in ("city", "town"):
+                index = max(index, 14 if t["place"] == "city" else 12)
+                policy = ", settlement name"
+            elif k in ("LandArea", "LandRegion", "SeaAreaNamedWaterArea"):
                 index = max(index, 9 + bisect_right((100, 350, 800, 1800, 5000), width))
                 policy = ", geographic name"
             elif k in ("Canal", "River", "Tideway"):
@@ -685,10 +724,13 @@ def scales(records, metric, cell=None):
             index = min(index, 9 if rank < 2 else 6)
         if k == "osea:Water":
             index = min(index, 7)
+        index = max(index, approach.get(r["osm"], 0))
         r["scale"] = LADDER[max(0, min(index, len(LADDER) - 1))]
         r["reason"] = (
             f"base {LADDER[base]}, neighbours {n}, rank {rank}, extent {round(width)}m, range {nm}NM{policy}"
         )
+        if r["osm"] in approach:
+            r["reason"] += ", approach aid"
     best = Counter()
     for r in records:
         best[r["osm"]] = max(best[r["osm"]], r["scale"])
