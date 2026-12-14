@@ -44,6 +44,21 @@ Mapping policy 2 distinguishes unspecified moorings from positively identified b
 
 The extension namespace version is 1. `osea:incomplete` lists missing mandatory fields. `osea:coLocated` joins different components on the same object without claiming a standard relationship. `osea:information` contains locally addressable contact records. Separate OSM entities linked only by proximity are never assumed to have a business relationship. A feature name is mapped when its language is explicitly known. The generic name is always readable on retained nautical objects.
 
+## Approach marks and names
+
+Point lights, beacons and navigation buoys compete for visibility with other
+aids within 600 m. A light and its structure count as one OSM object. Major
+lights rank first, followed by nominal range, light presence and mark type.
+The OSM key breaks ties. The first three local ranks have minimum scale
+denominators of 119,999, 59,999 and 44,999. A larger existing denominator
+still wins. Rocks, cables, piers and unlit moorings cannot displace those
+marks. A dense cluster still reveals its remaining members at closer scales.
+
+Named cities and towns provide orientation without importing administrative
+boundaries. Named islands and water areas at least 350 m across receive a
+scale based on their extent, even in a busy port. The placement decision
+stays with the renderer. Publication requires regenerating the affected tiles.
+
 ## Visibility
 
 The denominator is inclusive. A larger scale denominator than scaleMinimum hides the row. Zero query scale bypasses filtering. Foundation surfaces stay loaded independently. The starting ladder positions are 29,999 for local detail, 59,999 for hazards, 89,999 for most aids, 119,999 for facilities and principal waterways, and 349,999 for selected routeing features. Context comes from a spatial tree of pre-clip anchors. The 600 m neighborhood excludes buildings. Isolation adds one rung. Every eight neighbors and stable ID rank above four reduce the position by up to four rungs. An extent above 600 m and 5 km each adds one. Long-range lights receive a floor of 349,999 or 499,999 from 20 NM. Buildings use 7,999. Local ferry variants are capped at 17,999 or 44,999. Apply the assembly maximum to every component before tiling. This coordinates all fragments and preserves the unfiltered catalog for inspection. Cross-window context is only as complete as the locked source extracts.
