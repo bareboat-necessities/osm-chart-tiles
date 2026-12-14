@@ -1,0 +1,10 @@
+/build*/
+/out*/
+/cache/
+/.venv/
+*.osea
+*.pack
+*.osm.pbf
+*.sqlite*
+__pycache__/
+*.pyc
