@@ -52,13 +52,13 @@ deep_water_route_centreline=DeepWaterRouteCentreline inshore_traffic_zone=Inshor
 separation_zone=SeparationZoneOrLine separation_line=SeparationZoneOrLine separation_lane=TrafficSeparationSchemeLanePart
 separation_boundary=TrafficSeparationSchemeBoundary separation_roundabout=TrafficSeparationSchemeRoundabout
 separation_crossing=TrafficSeparationSchemeCrossing ferry_route=FerryRoute anchorage=AnchorageArea
-mooring=MooringBuoy anchor_berth=AnchorBerth berth=Berth harbour=HarbourFacility harbour_facility=HarbourFacility
+mooring_buoy=MooringBuoy mooring_area=MooringArea mooring=osea:Mooring anchor_berth=AnchorBerth berth=Berth harbour=HarbourFacility harbour_facility=HarbourFacility
 harbour_basin=DockArea small_craft_facility=SmallCraftFacility restricted_area=RestrictedArea
 lock_basin=LockBasin gate=Gate bridge=Bridge cable_overhead=CableOverhead pipeline_overhead=PipelineOverhead
 cable_submarine=CableSubmarine pipeline_submarine=PipelineSubmarineOnLand shoreline_construction=ShorelineConstruction
 pontoon=Pontoon dolphin=Dolphin bollard=Bollard dry_dock=DryDock floating_dock=FloatingDock crane=Crane
 rescue_station=RescueStation coastguard_station=CoastGuardStation radio_station=RadioStation
-landmark=Landmark sea_area=SeaAreaNamedWaterArea sounding=Sounding depth_contour=DepthContour
+landmark=Landmark hulk=Hulk weed=WeedKelp seabed_area=SeabedArea building=Building sea_area=SeaAreaNamedWaterArea sounding=Sounding depth_contour=DepthContour
 distance_mark=DistanceMark pilot_boarding=PilotBoardingPlace offshore_platform=OffshorePlatform
 signal_station_traffic=SignalStationTraffic signal_station_warning=SignalStationWarning
 """)
@@ -150,8 +150,27 @@ def classify(t):
         or t.get("motorboat") == "yes"
     )
     kinds = []
-    if m in MARKS:
+    if m == "mooring":
+        category = t.get("seamark:mooring:category")
+        kinds.append(
+            {
+                "pile": "Pile",
+                "bollard": "Bollard",
+                "mooring_buoy": "MooringBuoy",
+                "buoy": "MooringBuoy",
+                "dolphin": "Dolphin",
+                "deviation_dolphin": "Dolphin",
+                "mooring_dolphin": "Dolphin",
+            }.get(category, "osea:Mooring")
+        )
+    elif m in MARKS:
         kinds.append(MARKS[m])
+    if man == "crane" and t.get("crane:type") in (
+        "ship_lift",
+        "boat_lift",
+        "travel_lift",
+    ):
+        kinds.extend(["Crane", "SmallCraftFacility"])
     if man in SHORE or w in SHORE or t.get("leisure") == "slipway":
         kinds.append("ShorelineConstruction")
     if t.get("floating") == "yes" and man == "pier":
@@ -205,11 +224,11 @@ def classify(t):
         )
     ):
         kinds.append("SmallCraftFacility")
-    if t.get("mooring") not in (None, "no"):
+    if m != "mooring" and t.get("mooring") not in (None, "no"):
         kinds.append("osea:Mooring")
     if "berth" in t or w == "berth":
         kinds.append("Berth")
-    if t.get("route") == "ferry" or "ferry" in t:
+    if t.get("route") == "ferry" or t.get("ferry") in ("cable", "chain", "free_moving"):
         kinds.append("FerryRoute")
     if t.get("lock") == "yes":
         kinds.append("LockBasin")
@@ -224,6 +243,7 @@ def classify(t):
             k in t
             for k in [
                 "anchoring",
+                "maxspeed:boat",
                 "fishing:conditional",
                 "boat:conditional",
                 "motorboat:conditional",
@@ -244,6 +264,10 @@ def classify(t):
         )
     ):
         kinds.append("Bridge")
+    if any(
+        t.get(k) == "no" for k in ("boat", "motorboat", "fishing", "entry")
+    ) and not t.get("highway"):
+        kinds.append("RestrictedArea")
     if t.get("power") in ("line", "minor_line"):
         kinds.append("CableOverhead")
     if man == "pipeline" and t.get("location") == "overhead":
@@ -343,6 +367,35 @@ def lights(t):
 def attributes(kind, t):
     a = {}
     m = "seamark:" + t.get("seamark:type", "") + ":"
+    if kind in ("Wreck", "Obstruction", "UnderwaterAwashRock"):
+        level = {"submerged": 3, "covers": 4, "awash": 5, "dry": 2}.get(
+            t.get(m + "water_level")
+        )
+        if level is not None:
+            a["waterLevelEffect"] = level
+        value = number(t.get(m + "depth"))
+        if value is not None:
+            a["valueOfSounding"] = value
+    if kind == "Dolphin":
+        cat = t.get("seamark:dolphin:category", t.get("seamark:mooring:category"))
+        category = {
+            "mooring_dolphin": 1,
+            "deviation_dolphin": 2,
+            "berthing_dolphin": 3,
+            "fender_dolphin": 4,
+        }.get(cat)
+        if category:
+            a["categoryOfDolphin"] = [category]
+    if kind == "FerryRoute":
+        category = {
+            "free_moving": 1,
+            "cable": 2,
+            "chain": 2,
+            "ice": 3,
+            "high_speed": 5,
+        }.get(t.get("seamark:ferry_route:category", t.get("ferry")))
+        if category:
+            a["categoryOfFerry"] = [category]
     if kind == "SmallCraftFacility":
         v = t.get(
             "seamark:small_craft_facility:category",
@@ -360,6 +413,8 @@ def attributes(kind, t):
             "charging_station": 14,
         }
         codes = {CRAFT[k] for k in v if k in CRAFT}
+        if t.get("crane:type") in ("ship_lift", "boat_lift", "travel_lift"):
+            codes.add(3)
         for k in ["waterway", "amenity", "shop"]:
             if t.get(k) in service:
                 codes.add(service[t[k]])
@@ -559,7 +614,7 @@ def scales(records, metric):
         )
         if nm >= 10 or t.get("seamark:type") == "light_major":
             index = max(index, 15 + int(nm >= 20))
-        if k == "Building":
+        if k == "Building" and not t.get("seamark:type"):
             index = 4
         if k == "FerryRoute":
             # Local ferry variants must recede before the primary tracks.

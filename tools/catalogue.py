@@ -48,7 +48,7 @@ if __name__ == "__main__":
     kinds = extract(data)
     from model import MARKS
 
-    names = set(MARKS.values()) | set(
+    names = {name for name in MARKS.values() if not name.startswith("osea:")} | set(
         "UnsurveyedArea LandArea SeaAreaNamedWaterArea LandRegion LightAllAround LightSectored SpanOpening SpanFixed River Canal Tideway Dam Building HarbourFacility sectorCharacteristics lightSector sectorLimit sectorLimitOne sectorLimitTwo rhythmOfLight featureName topmark verticalClearanceFixed verticalClearanceClosed verticalClearanceOpen".split()
     )
     output = {}
@@ -59,6 +59,6 @@ if __name__ == "__main__":
             for a, v in group.items()
             if v[0]
             or a
-            in "restriction communicationChannel categoryOfHarbourFacility categoryOfSmallCraftFacility categoryOfRestrictedArea categoryOfShorelineConstruction signalPeriod signalGroup majorLight colour valueOfNominalRange topmark sectorLimit openingBridge featureName scaleMinimum".split()
+            in "waterLevelEffect valueOfSounding restriction communicationChannel categoryOfHarbourFacility categoryOfSmallCraftFacility categoryOfRestrictedArea categoryOfShorelineConstruction signalPeriod signalGroup majorLight colour valueOfNominalRange topmark sectorLimit openingBridge featureName scaleMinimum".split()
         }
     print(json.dumps(output, sort_keys=True, separators=(",", ":")))

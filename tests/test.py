@@ -129,6 +129,23 @@ class World:
 
 
 def test(root, reader, cli):
+    for cat, expected in [
+        (None, "osea:Mooring"),
+        ("buoy", "MooringBuoy"),
+        ("deviation_dolphin", "Dolphin"),
+        ("pile", "Pile"),
+        ("bollard", "Bollard"),
+    ]:
+        assert classify(
+            {"seamark:type": "mooring", "seamark:mooring:category": cat}
+        ) == [expected]
+    assert classify({"amenity": "ferry_terminal", "ferry": "yes"}) == [
+        "HarbourFacility"
+    ]
+    assert attributes(
+        "UnderwaterAwashRock",
+        {"seamark:type": "rock", "seamark:rock:water_level": "submerged"},
+    ) == {"waterLevelEffect": 3}
     p = root / "fixture.osm"
     fixture(p)
     db = Store(root / "objects.sqlite")

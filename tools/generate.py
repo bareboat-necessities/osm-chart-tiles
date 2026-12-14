@@ -24,6 +24,8 @@ def prepare(store, geo, view, band, step):
             "unknown",
             "excluded",
             "missingMandatory",
+            "mappedSource",
+            "unmappedPreserved",
         ]
     }
     report.update(candidates=0, retained=0, waterCorrections=[], rejectedNautical=[])
@@ -84,7 +86,7 @@ def prepare(store, geo, view, band, step):
             or t.get("boundary") == "marine_protected_area"
             or any(k in t for k in ["maxheight:marine", "maxheight:boat"])
         )
-        if kinds == ["Building"]:
+        if kinds == ["Building"] and not marine:
             if s.get_dimensions(g) != 2 or not s.dwithin(shore, metric(g), band):
                 reject(key, "outside-building-band", kinds)
                 continue
@@ -101,6 +103,22 @@ def prepare(store, geo, view, band, step):
             and not len(channel_index.query(g, predicate="intersects"))
         ):
             reject(key, "no-water-intersection", kinds)
+            continue
+        if not g.intersects(rect):
+            # Retain a pre-clip anchor for context, without counting a published object.
+            reject(key, "context-only", kinds)
+            anchor = g.representative_point()
+            records.append(
+                dict(
+                    osm=key,
+                    id=key + "/context",
+                    g=g,
+                    anchor=anchor,
+                    attrs={},
+                    tags=t,
+                    **{"class": kinds[0]},
+                )
+            )
             continue
         report["retained"] += 1
         report["preserved"].update(t.keys())
@@ -206,6 +224,26 @@ def prepare(store, geo, view, band, step):
                     record["links"].append(["AdditionalInformation", cid])
                     report["mapped"]["ContactDetails"] += 1
             assembly.append(record)
+        # Attribute-level coverage uses a conservative leave-one-out comparison.
+        # Redundant evidence stays in the preserved-only bucket.
+        primary = list(components(t, kinds))
+        for k in t:
+            without = dict(t)
+            del without[k]
+            translated = list(components(without, classify(without))) != primary
+            if k == "name:en" and any("featureName" in r["attrs"] for r in assembly):
+                translated = True
+            if k in (
+                "phone",
+                "contact:phone",
+                "email",
+                "contact:email",
+                "website",
+                "contact:website",
+                "vhf",
+            ) and any("osea:information" in r["attrs"] for r in assembly):
+                translated = True
+            report["mappedSource" if translated else "unmappedPreserved"][k] += 1
         records.extend(assembly)
     scales(records, metric)
     records = [r for r in records if r["g"].intersects(rect)]
