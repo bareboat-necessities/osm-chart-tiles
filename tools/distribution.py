@@ -1,6 +1,6 @@
 """Local assembler, release validator and bounded whole-pack client."""
 
-import argparse, hashlib, json, subprocess, tempfile, time, shutil
+import os, argparse, hashlib, json, subprocess, tempfile, time, shutil
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from sources import digest, config, fetch
@@ -35,6 +35,7 @@ def assemble(src, out, names, target=64 << 20):
     plan = config("europe-v1")
     catalog = dict(
         format=1,
+        generatorRevision=os.environ.get("GITHUB_SHA"),
         schema=1,
         extensions=1,
         scamin=1,

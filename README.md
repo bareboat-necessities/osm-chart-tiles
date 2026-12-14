@@ -62,6 +62,18 @@ For a smaller install, run `python tools/distribution.py out-release --packs-onl
 
 The downloader verifies complete bounded packs and their tiles before switching the local manifest. It tries the previous catalog on failure. The evaluation package also contains replay snapshots, a PNG comparison, measurements and a preservation report. The catalog lists their exact names. No HTTP range behavior is assumed.
 
+### Extract individual .osea files
+
+The inspection tool can copy the original tiles to a new directory. It checks each slice against its catalog digest and verifies all five surface levels. The bounds select complete tiles, including those with display reach into the requested area. Scale and section options filter query results without changing the saved tile.
+
+```sh
+build/osea-inspect out-release/catalog.json --bounds 12.33 45.42 12.35 45.44 --extract out-venice
+build/osea-inspect out-venice/122500000_452500000.osea --features-only --id r2289364/Bridge --dump
+build/osea-inspect out-venice/122500000_452500000.osea --surfaces-only --level 4
+```
+
+Keep the catalog for attribution and region-specific source records. Level 0 selects Crude and level 4 selects Full.
+
 ## Tests and generation
 
 ```sh

@@ -281,6 +281,21 @@ def test(root, reader, cli):
     cache = root / "install"
     install(cache, local)
     subprocess.run([cli, cache / "catalog.json", "--verify"], check=True)
+    extracted = root / "loose"
+    subprocess.run([cli, cache / "catalog.json", "--extract", extracted], check=True)
+    for tile in tiles_out:
+        path = extracted / tile["id"]
+        assert path.read_bytes() == (root / tile["id"]).read_bytes()
+        assert len(read(path, ["--surfaces-only", "--level", "0"])) >= 1
+        assert all(r["origin"] for r in read(path, ["--features-only"]))
+    for args in [
+        ["--extract", extracted],
+        ["--repeat", "0"],
+        ["--scale", "-1"],
+        ["--level", "5"],
+        ["--features-only", "--surfaces-only"],
+    ]:
+        assert subprocess.run([cli, cache / "catalog.json", *args]).returncode != 0
     result = audit(cache)
     assert result["counts"]["partitions"] == 10
     assert result["counts"]["sharedEdges"] == 5

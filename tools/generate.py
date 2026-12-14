@@ -8,7 +8,25 @@ from codec import *
 from sources import config, digest
 
 
-def prepare(store, geo, view, band, step):
+def hazard_coverage(spec):
+    """Accept only a fully covered rectangle of locked map responses."""
+    from urllib.parse import urlparse, parse_qs
+
+    if "hazardContext" not in spec:
+        return None
+    areas = []
+    for source in spec["inputs"]:
+        url = urlparse(source["url"])
+        if url.hostname != "api.openstreetmap.org" or url.path != "/api/0.6/map":
+            continue
+        coords = parse_qs(url.query).get("bbox", [""])[0].split(",")
+        if len(coords) == 4:
+            areas.append(box(*map(float, coords)))
+    target = box(*spec["hazardContext"])
+    return target if union(areas).covers(target) else None
+
+
+def prepare(store, geo, view, band, step, hazards=None):
     grid = list(tiles(view, step))
     rect = union(box(*b) for b in grid).envelope
     window = rect.buffer(0.26).envelope
@@ -54,8 +72,15 @@ def prepare(store, geo, view, band, step):
         if g.is_empty or not window.intersects(g):
             reject(key, "outside-context", kinds)
             continue
+        if hazards is not None and HAZARDS.intersection(kinds):
+            hazards.append(g)
         if s.get_dimensions(g) == 2:
             if is_water(t):
+                # This outer water ring sits inside an inner island, west of the
+                # released Venice cell. Validate the complete object before clipping.
+                if key == "r3049430" and ["w897157094", "outer"] in origin[3]:
+                    if not g.covers(Point(12.1429278, 45.3405371)):
+                        raise ValueError("nested lagoon water lost")
                 waters.append(g)
                 report["waterCorrections"].append([key, origin[:3]])
             elif t.get("place") in ("island", "islet"):
@@ -257,6 +282,8 @@ def build(cache, output, region, geo, model, step, level):
     spec = json.loads((cache / "lock.json").read_text())[region]
     if spec["view"] != plan["regions"][region]["view"]:
         raise ValueError("stale coverage lock")
+    context = hazard_coverage(spec)
+    hazards = []
     files = [cache / i["file"] for i in spec["inputs"]]
     for f, item in zip(files, spec["inputs"]):
         if digest(f) != item["sha256"]:
@@ -271,7 +298,7 @@ def build(cache, output, region, geo, model, step, level):
             raise ValueError("freeze reference inputs before generation")
         db.load(files, supplements.index(True) if any(supplements) else None)
         grid, levels, records, report = prepare(
-            db, geo, spec["view"], plan["shoreMetres"], step
+            db, geo, spec["view"], plan["shoreMetres"], step, hazards
         )
         db.db.close()
     if region == "venice":
@@ -288,11 +315,12 @@ def build(cache, output, region, geo, model, step, level):
     uncompressed = 0
     for b in grid:
         name = tile_id(b) + ".osea"
-        deep = offshore(
-            box(*b),
-            levels[-1][0],
-            [r["g"] for r in records if r["class"] in HAZARDS],
-            model,
+        cell = box(*b)
+        deep = bool(
+            context is not None
+            and context.covers(cell.buffer(0.25).envelope)
+            and not report["rejections"].get("missing-reference", 0)
+            and offshore(cell, levels[-1][0], hazards, model)
         )
         sections = list(blocks(b, levels, records, deep))
         data = pack_tile(b, sections, level)

@@ -107,7 +107,8 @@ def freeze(cache, regions, refresh=False):
                 else:
                     item.update(last)
             item["file"] = path
-            item["sha256"] = fetch(item, cache / path, refresh and "sha256" not in item)
+            # A positional filename can have belonged to another URL in an older plan.
+            item["sha256"] = fetch(item, cache / path, "sha256" not in item)
             item.setdefault(
                 "date",
                 datetime.datetime.fromtimestamp(

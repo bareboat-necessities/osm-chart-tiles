@@ -17,6 +17,32 @@ def is_water(t):
     ) and t.get("area") != "no"
 
 
+def nested_area(rings):
+    """An outer shell inside a hole must survive subtraction of that hole."""
+    shells = [p for p, inner in rings]
+    tree = s.STRtree(shells)
+    holes = [[] for _ in rings]
+    for i, (poly, inner) in enumerate(rings):
+        containers = [j for j in tree.query(poly, predicate="covered_by") if j != i]
+        if not containers:
+            if inner:
+                raise ValueError("uncontained-ring")
+            continue
+        parent = min(containers, key=lambda j: shells[j].area)
+        if rings[parent][1] == inner or shells[parent].equals(poly):
+            raise ValueError("inconsistent-ring-roles")
+        if inner:
+            holes[parent].append(poly)
+    polygons = [
+        s.difference(p, union(holes[i]), grid_size=GRID) if holes[i] else p
+        for i, (p, inner) in enumerate(rings)
+        if not inner
+    ]
+    if any(not p.is_valid for p in polygons):
+        raise ValueError("invalid-relation")
+    return union(polygons)
+
+
 class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
@@ -90,6 +116,8 @@ class Store:
         stack = (*stack, k)
         if t.get("type") in ("multipolygon", "boundary"):
             zones = []
+            rings = []
+            multiple_levels = False
             for inner in (False, True):
                 lines = []
                 nested = []
@@ -103,15 +131,32 @@ class Store:
                         lines.append(g)
                     else:
                         raise ValueError("invalid-ring-member")
-                area, cuts, dangles, bad = polygonize_full(lines)
+                if not np.isfinite(s.get_coordinates(lines)).all():
+                    raise ValueError("invalid-ring-coordinate")
+                # GEOS can set the floating point invalid flag during ring sorting.
+                # Independently check the coordinates, output polygons and unused edges.
+                with np.errstate(invalid="ignore"):
+                    area, cuts, dangles, bad = polygonize_full(lines)
                 if not (cuts.is_empty and dangles.is_empty and bad.is_empty):
                     raise ValueError("incomplete-ring")
+                if not np.isfinite(s.get_coordinates(area)).all() or any(
+                    not p.is_valid for p in area.geoms
+                ):
+                    raise ValueError("invalid-ring")
+                for p in area.geoms:
+                    rings.append((Polygon(p.exterior), inner))
+                    multiple_levels |= bool(len(p.interiors))
+                for member in nested:
+                    for p in parts(member, 2):
+                        rings.append((Polygon(p.exterior), inner))
+                        rings.extend((Polygon(hole), not inner) for hole in p.interiors)
+                        multiple_levels = True
                 zones.append(union([*nested, *area.geoms]))
             if zones[0].is_empty or (
                 not zones[1].is_empty and not zones[0].covers(zones[1])
             ):
                 raise ValueError("uncontained-ring")
-            g = zones[0].difference(zones[1])
+            g = nested_area(rings) if multiple_levels else zones[0].difference(zones[1])
             if g.is_empty or not g.is_valid:
                 raise ValueError("invalid-relation")
             return g

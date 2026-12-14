@@ -9,10 +9,19 @@ from shapely.geometry import box, Point
 from model import attributes, classify, components, lights, scales
 from objects import Store
 from references import collect
+from generate import hazard_coverage
+from sources import config
 from spatial import offshore, partition, project
 
 
 class Policy(unittest.TestCase):
+    def test_missing_hazard_context(self):
+        spec = config("europe-v1")["regions"]["offshore"]
+        self.assertTrue(hazard_coverage(spec).covers(box(*spec["view"])))
+        spec["inputs"].pop()
+        self.assertIsNone(hazard_coverage(spec))
+        self.assertIsNone(hazard_coverage({}))
+
     def test_water_context(self):
         class Model:
             bounds = (-180, -90, 180, 90)
@@ -47,6 +56,40 @@ class Policy(unittest.TestCase):
         self.assertTrue(land.covers(Point(12.105, 45.105)))
         self.assertTrue(sea.covers(Point(12.24, 45.10302)))
         self.assertAlmostEqual(land.union(sea).area, rect.area)
+
+    def test_water_within_an_island(self):
+        # Four alternating levels, all encoded as direct members of one relation.
+        import json
+
+        db = Store(":memory:")
+        db.load([])
+
+        def add(key, tags, refs):
+            db.db.execute(
+                "INSERT INTO obj VALUES (?,1,?,?,0,'')",
+                (key, json.dumps(tags), json.dumps(refs)),
+            )
+
+        refs = []
+        for i in range(4):
+            nodes = []
+            for j, xy in enumerate(
+                list(box(i, i, 10 - i, 10 - i).exterior.coords)[:-1]
+            ):
+                key = f"n{i*10+j}"
+                add(key, {}, xy)
+                nodes.append(key)
+            add(f"w{i}", {}, nodes + [nodes[0]])
+            refs.append([f"w{i}", "inner" if i % 2 else "outer"])
+        add("r1", {"type": "multipolygon", "natural": "water"}, refs)
+        water = db.geometry("r1")
+        self.assertTrue(water.is_valid)
+        self.assertEqual(
+            [water.covers(Point(i + 0.5, 5)) for i in range(4)],
+            [True, False, True, False],
+        )
+        self.assertAlmostEqual(water.area, 100 - 64 + 36 - 16)
+        db.db.close()
 
     def test_revision_merge(self):
         with tempfile.TemporaryDirectory() as d:

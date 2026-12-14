@@ -1,6 +1,13 @@
+#include <algorithm>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <fstream>
+#include <iostream>
+#include <osea/reader.hpp>
+#include <set>
 #include <sstream>
+#include <string_view>
 // Linux reports this process's high-water mark since exec, excluding the
 // launcher.
 static long peakKiB() {
@@ -16,16 +23,54 @@ static long peakKiB() {
   }
   return 0;
 }
-#include <iostream>
-#include <osea/reader.hpp>
-#include <set>
 using namespace osea;
+template <class T> T numeric(std::string_view arg) {
+  T value{};
+  auto end = arg.data() + arg.size();
+  auto r = std::from_chars(arg.data(), end, value);
+  if (r.ec != std::errc{} || r.ptr != end || !std::isfinite(value))
+    throw std::runtime_error("invalid number");
+  return value;
+}
+
+// Copy only the selected byte ranges. Verify the actual copies before exposing
+// them.
+static void extract(const std::vector<Tile> &tiles,
+                    const std::filesystem::path &dir) {
+  if (!std::filesystem::create_directory(dir))
+    throw std::runtime_error("extraction requires a new directory");
+  std::array<char, 65536> buffer{};
+  for (auto t : tiles) {
+    std::ifstream in(t.file, std::ios::binary);
+    in.exceptions(std::ios::badbit | std::ios::failbit);
+    in.seekg(t.offset);
+    auto target = dir / t.id;
+    t.file = dir / (t.id + ".part");
+    t.offset = 0;
+    {
+      std::ofstream out(t.file, std::ios::binary);
+      out.exceptions(std::ios::badbit | std::ios::failbit);
+      for (auto left = t.length; left;) {
+        auto n = std::min<uint64_t>(left, buffer.size());
+        in.read(buffer.data(), n);
+        out.write(buffer.data(), n);
+        left -= n;
+      }
+      out.close();
+    }
+    verify(t);
+    std::filesystem::rename(t.file, target);
+  }
+}
+
 int main(int argc, char **argv) try {
   if (argc < 2)
     throw std::runtime_error(
         "osea-inspect TILE|CATALOG [--verify] [--dump] [--scale N] [--id ID] "
-        "[--bounds W S E N] [--repeat N]");
+        "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
+        "[--level 0..4] [--features-only|--surfaces-only]");
   Query q;
+  std::optional<std::filesystem::path> output;
   bool validate = false, dump = false;
   unsigned repeat = 1;
   for (int i = 2; i < argc; i++) {
@@ -42,21 +87,36 @@ int main(int argc, char **argv) try {
     else if (a == "--id")
       q.id = next();
     else if (a == "--scale")
-      q.scale = std::stoul(next());
+      q.scale = numeric<unsigned>(next());
+    else if (a == "--extract")
+      output = next();
+    else if (a == "--level")
+      q.level = numeric<unsigned>(next());
+    else if (a == "--features-only")
+      q.surfaces = false;
+    else if (a == "--surfaces-only")
+      q.features = false;
     else if (a == "--repeat")
-      repeat = std::stoul(next());
+      repeat = numeric<unsigned>(next());
     else if (a == "--bounds") {
       for (double &v : q.bounds)
-        v = std::stod(next());
+        v = numeric<double>(next());
     } else
       throw std::runtime_error("unknown option");
   }
+  if (!repeat || q.level.value_or(0) > 4 || (!q.features && !q.surfaces))
+    throw std::runtime_error("invalid repeat, level or section selection");
   std::filesystem::path file = argv[1];
   std::vector<Tile> tiles;
   if (file.extension() == ".osea")
     tiles.push_back(Tile{file});
   else
     tiles = Catalog::open(file).query(q.bounds);
+  if (output) {
+    if (file.extension() == ".osea")
+      throw std::runtime_error("extraction requires a catalog");
+    extract(tiles, *output);
+  }
   for (unsigned r = 0; r < repeat; r++) {
     auto start = std::chrono::steady_clock::now();
     uint64_t bytes = 0, count = 0, compressed = 0;
