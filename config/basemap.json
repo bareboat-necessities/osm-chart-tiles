@@ -1,0 +1,63 @@
+{
+  "url": "https://raw.githubusercontent.com/chartcatalogs/catalogs/master/OSMSHP_Catalog.xml",
+  "sha256": "0119302102ff115f239371dd155f2dd7103e2d62c01cede74ca3d024a9311266",
+  "date": "2024-04-20",
+  "release": "2024.4",
+  "levels": {
+    "crude": {
+      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_crude.tar.xz",
+      "sha256": "fa959fc6cfd8cb5e6f8c32dcf37ed4bcf2c3ed8dc7f43f28515fb1bcbfa8ff53",
+      "components": {
+        "basemap_crude_10x10.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
+        "basemap_crude_10x10.dbf": "72d50b820768d1a08227fc2ddc1dffadfb7e6db8a979a458c14e92ee7fcd9a88",
+        "basemap_crude_10x10.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
+        "basemap_crude_10x10.shp": "89edf5f3410c9116a29ad74505768a49c9216135018740f5a5ecb267170782a6",
+        "basemap_crude_10x10.shx": "fcffc9fa622bfda7782b52d0e0bec6be8a39f1358ea8d072034dd16349d2b6c1"
+      }
+    },
+    "low": {
+      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_low.tar.xz",
+      "sha256": "b38562ff8034f4d1faf78eb672d4b3e18a59a2e93fe15121c0eddaa3a2b2e530",
+      "components": {
+        "basemap_low.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
+        "basemap_low.dbf": "0e3c931aef2202f5bbf9993bf1a042c661a02c7e6525c3a07b3bf1d59c16c0e4",
+        "basemap_low.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
+        "basemap_low.shp": "7f85050782d814579119e6680db94515bc4aa9bfac4c21fb4e4c07be826cd8aa",
+        "basemap_low.shx": "89c082787b9dddfbe7a36ddce40745f48ba9fc3efd0563ca943e35eb8d4dcece"
+      }
+    },
+    "medium": {
+      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_medium.tar.xz",
+      "sha256": "d7afcffd688082c62c5b782c2869e570c08fbd091f45ba496941dfa5c4197120",
+      "components": {
+        "basemap_medium.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
+        "basemap_medium.dbf": "7a32c4da97ba4c96ef462584614dc1276d1166421ad130daa766925c39f9a3e6",
+        "basemap_medium.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
+        "basemap_medium.shp": "7093c60eb292aa4fed68c020a842e2aa3bfec55415c2ba5e68c63900da47f953",
+        "basemap_medium.shx": "bc8c52350a8374f203cf9f9bac6618321e2ec2220d1344ee8e08a082f61b6ee2"
+      }
+    },
+    "high": {
+      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_high.tar.xz",
+      "sha256": "6c7e0296feabb90cf95cad7a4735938902fea15fd7135b44ce938a7e502f6359",
+      "components": {
+        "basemap_high.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
+        "basemap_high.dbf": "d116a1238230e9ba9417f83f6a1bfd5694d914dd16f008a8568b854d1386ae92",
+        "basemap_high.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
+        "basemap_high.shp": "984d4e73c68487c81e7877cb4fbad4fd388e9a058636c3ac1928cef0c494f9f9",
+        "basemap_high.shx": "72ab2a379b557d81eede5da97c7d06aaba97b5dc07190e7e52118993aa2f9f6e"
+      }
+    },
+    "full": {
+      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_full.tar.xz",
+      "sha256": "64520a03f83169f3a71ff1e3f3457bb7aff565a0538597f0323f2acc13911a31",
+      "components": {
+        "basemap_full.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
+        "basemap_full.dbf": "182545b9c5358cdd871aee87a860c792e531cd655ccb4ba67856d4128a125526",
+        "basemap_full.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
+        "basemap_full.shp": "07dd2e93eaa53286854a6159a72925d0a547e267eb488604784ca6c3135dc6d1",
+        "basemap_full.shx": "a901b0ad7a55e4563e5c6d91323451df5e79dabfdcde7db8368acf6a20325ca3"
+      }
+    }
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "step": 0.25,
+  "shoreMetres": 50,
+  "regions": {
+    "helsinki": {
+      "view": [
+        24.956,
+        60.14,
+        25.013,
+        60.165
+      ],
+      "inputs": [
+        {
+          "url": "https://raw.githubusercontent.com/bareboat-necessities/bbn-chartplotter/650edf8676c60d9cc7ed4dd6e29df18057edab27/tools/fixtures/openseamap/helsinki.osm.gz",
+          "sha256": "95b4b2498eb5174ed9ce15d709d4e8903e5d0f1158fad893c4f3160e5f4e203c",
+          "date": "2026-12-11T20:06:43+00:00",
+          "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=24.956,60.140,25.013,60.165"
+        }
+      ]
+    },
+    "amsterdam": {
+      "view": [
+        4.485,
+        52.447,
+        4.564,
+        52.482
+      ],
+      "inputs": [
+        {
+          "url": "https://raw.githubusercontent.com/bareboat-necessities/bbn-chartplotter/650edf8676c60d9cc7ed4dd6e29df18057edab27/tools/fixtures/openseamap/amsterdam.osm.gz",
+          "sha256": "2e9cbf0d3dab7799b59df3ff2cc21feb1ae6da4897142de14a2053204f9a7b19",
+          "date": "2026-12-11T20:44:39+00:00",
+          "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=4.485,52.447,4.564,52.482"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/14712712/full"
+        }
+      ]
+    },
+    "warnemuende": {
+      "view": [
+        12.073,
+        54.178,
+        12.106,
+        54.192
+      ],
+      "inputs": [
+        {
+          "url": "https://raw.githubusercontent.com/bareboat-necessities/bbn-chartplotter/650edf8676c60d9cc7ed4dd6e29df18057edab27/tools/fixtures/openseamap/warnemuende.osm.gz",
+          "sha256": "d8b165d5c3a5c9b11bbcb2368cff5303e16b5a56462c5e69fea3edb144c322ea",
+          "date": "2026-12-11T19:35:57+00:00",
+          "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=12.073,54.178,12.106,54.192"
+        }
+      ]
+    },
+    "malchow": {
+      "view": [
+        12.42,
+        53.469,
+        12.442,
+        53.483
+      ],
+      "inputs": [
+        {
+          "url": "https://raw.githubusercontent.com/bareboat-necessities/bbn-chartplotter/650edf8676c60d9cc7ed4dd6e29df18057edab27/tools/fixtures/openseamap/malchow.osm.gz",
+          "sha256": "1f81d9d95bf1b1a96aa17f9a1c84c9e852f996eceb300a91d38d52cef4a4e805",
+          "date": "2026-12-11T19:35:58+00:00",
+          "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=12.42,53.469,12.442,53.483"
+        }
+      ]
+    },
+    "mirow": {
+      "view": [
+        12.804,
+        53.271,
+        12.821,
+        53.28
+      ],
+      "inputs": [
+        {
+          "url": "https://raw.githubusercontent.com/bareboat-necessities/bbn-chartplotter/650edf8676c60d9cc7ed4dd6e29df18057edab27/tools/fixtures/openseamap/mirow.osm.gz",
+          "sha256": "8a0337ef0be3f65e5837377a7a64994cd743565b42f5e1650a085b93fecc1e80",
+          "date": "2026-12-11T19:35:57+00:00",
+          "origin": "https://api.openstreetmap.org/api/0.6/map?bbox=12.804,53.271,12.821,53.28"
+        }
+      ]
+    },
+    "monaco": {
+      "view": [
+        7.416,
+        43.727,
+        7.442,
+        43.743
+      ],
+      "inputs": [
+        {
+          "url": "https://download.geofabrik.de/europe/monaco/monaco-260101.osm.pbf",
+          "date": "2026-01-01T21:21:30Z",
+          "sha256": "2c0debd7676c0d0d80ec534251cb004a6797441d14512cb83d01fe1ad81363bf"
+        }
+      ]
+    },
+    "venice": {
+      "view": [
+        12.33,
+        45.425,
+        12.35,
+        45.438
+      ],
+      "inputs": [
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/map?bbox=12.33,45.425,12.35,45.438"
+        },
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/relation/3049430/full"
+        }
+      ]
+    },
+    "stockholm": {
+      "view": [
+        18.088,
+        59.31,
+        18.105,
+        59.325
+      ],
+      "inputs": [
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/map?bbox=18.088,59.31,18.105,59.325"
+        }
+      ]
+    },
+    "bergen": {
+      "view": [
+        5.301,
+        60.397,
+        5.329,
+        60.409
+      ],
+      "inputs": [
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/map?bbox=5.301,60.397,5.329,60.409"
+        }
+      ]
+    },
+    "offshore": {
+      "view": [
+        3,
+        65,
+        3.25,
+        65.25
+      ],
+      "inputs": [
+        {
+          "url": "https://api.openstreetmap.org/api/0.6/map?bbox=3.0,65.0,3.25,65.25"
+        }
+      ]
+    }
+  }
+}
