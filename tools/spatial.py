@@ -7,7 +7,6 @@ import shapely as s
 from shapely.geometry import shape, box, Polygon, LineString, Point
 from shapely.ops import transform
 from pyproj import Transformer
-import fiona
 from sources import config, digest
 
 GRID = 1e-7
@@ -79,6 +78,7 @@ def index(path):
 
 
 def base_land(path, window):
+    import fiona
     x, y, u, v = window.bounds
     a, b, c, d = index(path).T
     ids = np.flatnonzero((a < u) & (b < v) & (c > x) & (d > y))
