@@ -48,6 +48,38 @@ build original
     unset state
     export SOURCE=42 MEMBERS='["west","east"]' RECOVERED
     RECOVERED=$(jq -cn --arg h "$(hash_file c.zip)" '[{id:19,digest:("sha256:"+$h)}]')
+    # Retry only failed downloads in this batch, even if outputs from
+    # earlier attempts or unrelated sources are present on other pages.
+    export GITHUB_RUN_ID=42 ATTEMPT=3 SOURCES='["slovenia","south-fed-district","a","b"]'
+    cp pages originals
+    jq '.[0].artifacts += (["retry-3-a","retry-2-b","retry-3-unrelated","retry-3-slovenia"] |
+            map({name:.,expired:false})) |
+        .[1].artifacts += [{name:"retry-3-south-fed-district",expired:false},
+                           {name:"pbf-slovenia",expired:true}]' originals > pages
+    [[ $(bash tools/actions.sh retry-list) == '["slovenia","south-fed-district"]' ]]
+    jq '.[1].artifacts += [{name:"pbf-slovenia",expired:false}]' pages > next
+    mv next pages
+    ATTEMPT=4
+    jq '.[1].artifacts += [{name:"retry-4-south-fed-district",expired:false}]' pages > next
+    mv next pages
+    [[ $(bash tools/actions.sh retry-list) == '["south-fed-district"]' ]]
+    SOURCES='["slovenia","a","b"]'
+    [[ $(bash tools/actions.sh retry-list) == '[]' ]]
+    sleep() { :; }
+    export -f sleep
+    SOURCES='["unknown"]'
+    reject bash tools/actions.sh retry-list
+    source tools/actions.sh
+    echo '{}' > absent
+    [[ $(missing_inputs "$plan" absent) == *'for a (3 dependent regions)' ]]
+    # A final poll may find a producer upload or a recovered extract
+    # after the last round of scheduling.
+    echo '{"pbf-a":{"id":17}}' > present
+    available_inputs absent present > available
+    [[ -z $(missing_inputs "$plan" available) ]]
+    available_inputs present absent > available
+    [[ -z $(missing_inputs "$plan" available) ]]
+    mv originals pages
     bash tools/actions.sh inputs
     for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst b.json b.versions c.json c.versions; do
         cmp "$file" "routed/${file##*/}"

@@ -29,17 +29,24 @@ update_json() {
     jq "$@" "$file" > "$file.tmp"
     mv "$file.tmp" "$file"
 }
-recover() {
-    # Retry early without waiting for the slowest PBF on a different runner.
-    local f k run requested attempt available keys busy
+collect_retries() {
+    local f run
     for f in "$state"/retry/*; do
         run=${f##*/}
-        if ! complete "$run"; then continue; fi
+        # A retry group may spend several minutes downloading its largest
+        # input. Use verified smaller outputs as soon as they are available.
+        local finished=no
+        if complete "$run"; then finished=yes; fi
         artifacts "$run" > "$state/retry-artifacts"
         update_json "$state/recovered" --slurpfile files "$state/retry-artifacts" \
             '.+($files[0]|with_entries(select(.key|startswith("pbf-"))|.value.recovered=true))'
-        rm "$f"
+        if [[ $finished == yes ]]; then rm "$f"; fi
     done
+}
+recover() {
+    # Retry early without waiting for the slowest PBF on a different runner.
+    local run requested attempt available busy
+    collect_retries
     busy=$(jq -sc 'add//[]' "$state"/retry/* /dev/null)
     available=$((8-$(jq length <<< "$busy")))
     if (( available <= 0 )); then return; fi
@@ -85,7 +92,7 @@ collect() {
 launch() {
     local used matrix run
     used=$(jq -s 'map(length)|add//0' "$state"/active/* /dev/null)
-    jq -s '.[0]+.[1]' "$state/recovered" "$listing" > "$state/available"
+    available_inputs "$state/recovered" "$listing" > "$state/available"
     matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$((32-used))")
     if [[ $matrix != '[]' ]]; then
         run=$(dispatch regional "$(jq -cn --arg src "$SOURCE" --arg rev "$GITHUB_SHA" --arg work "$matrix" '{source:$src,revision:$rev,workers:$work}')")
@@ -111,7 +118,7 @@ preview() {
     "$exe" seal "$dir" preview.png
 }
 drain() {
-    local dir first second key removed
+    local dir first second key
     local -a jobs keep
     mapfile -t jobs < "$state/waiting"
     while (( ${#jobs[@]} )); do
@@ -167,6 +174,11 @@ while (( SECONDS < end )); do
     sleep 25
     artifacts "$SOURCE" > "$listing"
 done
+# The deadline can expire after the last sleep and producer refresh.
+# Include late uploads from both the producer and any outstanding retries.
+collect_retries
+available_inputs "$state/recovered" "$listing" > "$state/available"
+missing_inputs "$plan" "$state/available"
 jq -n --slurpfile jobs "$plan" --slurpfile current "$state/prior/catalog.json" --arg h "$identity" '
     ([$jobs[0].jobs|keys[]|"coast-"+.]+["offshore"])-[$current[0].sources|to_entries[]|select(.value.planSha256==$h)|.key]' |
     tee -a "$GITHUB_STEP_SUMMARY"

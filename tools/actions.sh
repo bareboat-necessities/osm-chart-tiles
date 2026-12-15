@@ -2,10 +2,13 @@
 # Common transport for the producer, fallback routing and chart workers.
 set -euo pipefail
 source tools/release.sh
+list_artifacts() {
+    api "actions/runs/$1/artifacts?per_page=100" --paginate --slurp
+}
 artifacts() {
     local run=$1
     [[ $run =~ ^[0-9]+$ ]]
-    retry api "actions/runs/$run/artifacts?per_page=100" --paginate --slurp |
+    retry list_artifacts "$run" |
         jq '[.[].artifacts[]|select(.expired==false)|{key:.name,value:{id,digest}}]|from_entries'
 }
 unpack() {
@@ -47,10 +50,38 @@ dispatch() {
     jq -er '.html_url' <<< "$result" >&2
     jq -er '.workflow_run_id|numbers' <<< "$result"
 }
+available_inputs() {
+    jq -s '.[0]+.[1]' "$1" "$2"
+}
+missing_inputs() {
+    jq -r --slurpfile available "$2" '
+        .jobs as $jobs | .sources | keys[] as $k |
+        select($available[0]["pbf-"+$k] == null) |
+        ([$jobs[] | select(.inputs | index($k))] | length) as $count |
+        "::error::No routed extract for \($k) (\($count) dependent regions)"
+    ' "$1"
+}
+retry_list() {
+    # A failure marker and a successful output can coexist after a rerun.
+    # Always prefer the routed output. A missing result is never a success.
+    list_artifacts "$GITHUB_RUN_ID" |
+        jq -ce --argjson inputs "$SOURCES" --arg n "$ATTEMPT" '
+            [.[].artifacts[] | select(.expired == false) | .name] as $files |
+            [$inputs[] as $k |
+            if $files | index("pbf-"+$k) then empty
+            elif $files | index("retry-"+$n+"-"+$k) then $k
+            else error("Missing route result for "+$k+" on attempt "+$n) end] | unique'
+}
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-    [[ $1 == inputs ]]
     state=$(mktemp -d)
     trap 'rm -r "$state"' EXIT
+    if [[ $1 == retry-list ]]; then
+        [[ $GITHUB_RUN_ID =~ ^[0-9]+$ ]]
+        # Allow for a lag between artifact upload and API visibility.
+        retry retry_list
+        exit 0
+    fi
+    [[ $1 == inputs ]]
     # A European producer exceeds one page of artifacts. Resolve the exact
     # input set for the group, including extracts routed by retry runs.
     jq -er --argjson members "$MEMBERS" '

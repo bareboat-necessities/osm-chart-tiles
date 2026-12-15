@@ -1,0 +1,104 @@
+name: Route one batch of coastal extracts
+on:
+  workflow_call:
+    inputs:
+      parent:
+        type: string
+        default: ''
+      sources:
+        type: string
+        required: true
+      attempt:
+        type: number
+        required: true
+    outputs:
+      retry:
+        description: Regional files that could not be downloaded
+        value: ${{ jobs.collect.outputs.retry || '[]' }}
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  source:
+    if: inputs.sources != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        source: ${{ fromJSON(inputs.sources) }}
+    runs-on: ${{ (inputs.attempt == 2 || inputs.attempt >= 4) && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 330
+    env:
+      SOURCE: ${{ matrix.source }}
+      OPENBLAS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+          run-id: ${{ inputs.parent || github.run_id }}
+          github-token: ${{ inputs.parent && github.token || '' }}
+      - uses: actions/download-artifact@v4
+        if: runner.arch == 'ARM64'
+        with:
+          name: arm-tools
+          path: arm
+          run-id: ${{ inputs.parent || github.run_id }}
+          github-token: ${{ inputs.parent && github.token || '' }}
+      - name: Restore executable mode for this architecture
+        run: |
+          if [[ $(uname -m) == aarch64 ]]; then
+            install -m 755 arm/osea-translate arm/osea-inspect .
+          fi
+          bash tools/native-runtime.sh
+      - name: Download the assigned PBF
+        id: download
+        continue-on-error: ${{ inputs.attempt < 5 }}
+        run: bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
+      - name: Schedule only failed downloads on fresh runners
+        if: always() && steps.download.outcome == 'failure'
+        run: |
+          mkdir -p failed
+          echo "$SOURCE" > "failed/$SOURCE.retry"
+      - if: always() && steps.download.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: retry-${{ inputs.attempt }}-${{ matrix.source }}
+          path: failed/
+          overwrite: true
+          retention-days: 7
+      - name: Locate complete objects and route them to padded cells
+        if: steps.download.outcome == 'success'
+        run: |
+          mkdir -p routed
+          trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
+          ./osea-translate route plan.json "$SOURCE" region.osm.pbf routed
+      - if: success() && steps.download.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pbf-${{ matrix.source }}
+          path: routed/
+          if-no-files-found: error
+          compression-level: 1
+          overwrite: true
+          retention-days: 7
+
+  collect:
+    needs: source
+    if: inputs.attempt < 5
+    runs-on: ubuntu-24.04
+    outputs:
+      retry: ${{ steps.collect.outputs.retry }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCES: ${{ inputs.sources }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: |
+          files=$(bash tools/actions.sh retry-list)
+          echo "retry=$files" >> "$GITHUB_OUTPUT"
