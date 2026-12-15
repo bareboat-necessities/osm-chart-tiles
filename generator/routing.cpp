@@ -65,6 +65,7 @@ bool candidateKey(const osmium::TagList &tags) {
       "wetland",
       "place",
       "power",
+      "telecom",
       "aerialway",
       "man_made",
       "emergency",

@@ -208,6 +208,39 @@ class Policy(unittest.TestCase):
             )
         )
 
+    def test_water_crossings(self):
+        rows, _ = self.generate(
+            [
+                (
+                    area((0.02, 0.02, 0.48, 0.2)),
+                    {"natural": "water", "water": "lake"},
+                ),
+                (
+                    [(0.01, 0.1), (0.49, 0.1)],
+                    {"power": "cable", "layer": "-1", "name": "Валаам - Ляскеля"},
+                ),
+                ([(0.03, 0.01), (0.12, 0.01)], {"power": "cable"}),
+                ([(0.05, 0.1), (0.08, 0.1)], {"telecom": "cable"}),
+                ([(0.09, 0.08)], {"highway": "ford"}),
+            ],
+            land=(-1, -1, 1, 1),
+        )
+        crossings = [r for r in rows if r["type"] == "osea:CableCrossing"]
+        self.assertEqual(len(crossings), 3)
+        power = [r for r in crossings if r["source"].get("power")]
+        self.assertEqual(len(power), 2)
+        self.assertEqual(len({r["id"] for r in power}), 1)
+        self.assertTrue(all(r["source"]["layer"] == "-1" for r in power))
+        self.assertTrue(all(r["source"]["name"] == "Валаам - Ляскеля" for r in power))
+        self.assertFalse(
+            any(r["type"] in ("CableSubmarine", "CableOverhead") for r in rows)
+        )
+        self.assertTrue(any(r["type"] == "osea:Ford" for r in rows))
+        self.assertEqual(
+            classify({"power": "cable", "seamark:type": "cable_submarine"}),
+            ["CableSubmarine"],
+        )
+
     def test_non_seamark_families(self):
         for tags, expected in [
             ({"historic": "wreck"}, "Wreck"),

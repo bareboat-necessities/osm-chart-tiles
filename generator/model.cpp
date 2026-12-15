@@ -344,8 +344,16 @@ Roles classify(const J &t) {
       t.contains("maxheight:marine") || t.contains("maxheight:boat") ||
       prefix(t, "seamark:bridge:"))
     role("Bridge", marine ? 0 : -1);
-  if (submerged && power == "cable")
+  bool cable = power == "cable" || str(t, "telecom") == "cable";
+  if (submerged && cable)
     role("CableSubmarine");
+  // A crossing, or a relative layer of -1, does not establish depth or
+  // installation method. Preserve the mapped line without guessing either.
+  if (cable && !submerged && loc != "underground" && !enabled(t, "tunnel") &&
+      std::none_of(out.begin(), out.end(), [](auto &r) {
+        return one(r.kind, {"CableSubmarine", "CableOverhead", "CableArea"});
+      }))
+    role(loc == "overhead" ? "CableOverhead" : "osea:CableCrossing", -1);
   if (submerged && man == "pipeline")
     role("PipelineSubmarineOnLand");
   if (!submerged && loc != "underground" && !enabled(t, "tunnel")) {

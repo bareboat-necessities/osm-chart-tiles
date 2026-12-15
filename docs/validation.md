@@ -105,5 +105,14 @@ The identity comparison used unfiltered reader dumps, collapsing components and 
 
 A separate 135-cell Ladoga and Neva exercise used only the 661,437,979-byte Geofabrik northwestern district PBF dated 261212. Production adds Finland where the padded plan requires it. The single-source run is a diagnostic, unsuitable for publishing. The source comparison used tagged nodes strictly inside decoded lake relation 21149039 and river relation 2599821. It examined seamarks, waterway, landform, structure, leisure, historic, access, hazard, emergency, service and place tags. Of 414 matching nodes inside Ladoga, the initial C++ pass kept 333 and the revised pass kept 405. Of 30 inside the Neva it kept 19 and then 22. The remaining sampled omissions include benches, a restaurant, a café, surveillance cameras and land-oriented points. This is a point sample, not a completeness estimate for ways, relations or all Europe.
 
+A separate way check joined source OSM IDs to the unfiltered reader dump. It tested selected tagged ways whose paths intersected the decoded water polygons, including their boundaries. The sample window for the first vertex was 29–34° E and 59–63° N. It excluded 230 Ladoga and 33 Neva administrative boundaries. Before adding cable crossings, the only other missing IDs in this sample were ways 508689420, 824088644 and 824088645 on the Валаам - Ляскеля route. Each has `power=cable` and `layer=-1` with a source note questioning its course. The translator keeps those notes and leaves vertical placement unspecified.
+
+| Selected ways | Matched source IDs | Piers | Ferry routes | Ways tagged bridge |
+|---|---:|---:|---:|---:|
+| Ladoga | 3,083 / 3,083 | 671 | 23 | 37 |
+| Neva | 282 / 282 | 101 | 6 | 64 |
+
+These counts compare identities. They cannot establish the accuracy of every coordinate, the completeness of the underlying map or the number of objects visible at any particular scale.
+
 The 10–20 minute continental target is unverified. It depends on upstream throughput, Actions scheduling, worker resources, shared-edge checks and release staging. None of these local measurements represents a Raspberry Pi.
 
