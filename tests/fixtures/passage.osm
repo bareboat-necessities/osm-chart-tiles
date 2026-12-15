@@ -9,6 +9,7 @@
     <tag k="seamark:light:character" v="Fl"/>
     <tag k="seamark:light:range" v="19"/>
     <tag k="name" v="West Light"/>
+    <tag k="seamark:fog_signal:category" v="horn"/>
   </node>
   <node id="8102" version="1" lon="4.28" lat="52.19">
     <tag k="seamark:type" v="light_minor"/>

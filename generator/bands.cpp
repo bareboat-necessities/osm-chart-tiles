@@ -120,6 +120,7 @@ void publishBands(const File &src, const File &cache, const File &out) {
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
+  cat["detailSurface"] = {{"source", "OSMSHP Full"}, {"regionalCorrections", true}};
   cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance}};
   for (unsigned band = 1; band <= 6; ++band) {
     const auto &spec = osea::bands[band - 1];

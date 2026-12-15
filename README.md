@@ -15,7 +15,7 @@ The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/rel
 | 1 Overview | > 2,000,000 | 15° | Full, generalized | Countries and borders, capitals, major water bodies, islands and high summits |
 | 2 General | > 700,000 to 2,000,000 | 5° | Full, generalized | Regional names, rivers and major lighthouses in addition to Overview references |
 | 3 Coastal | > 200,000 to 700,000 | 1.25° | Full, generalized | Named bays and channels, fairways, routes, waterways and major aids |
-| 4 Approach | > 65,000 to 200,000 | 0.25° | High | Harbor entrances and waterways |
+| 4 Approach | > 65,000 to 200,000 | 0.25° | Full | Harbor entrances and waterways |
 | 5 Harbor | > 15,000 to 65,000 | 0.25° | Full | Port features, marks and facilities |
 | 6 Berthing | ≤ 15,000 | 0.25° | Full | Pier and slip detail, all retained records available for inspection |
 

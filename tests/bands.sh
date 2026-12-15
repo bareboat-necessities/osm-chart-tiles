@@ -43,7 +43,8 @@ for scale in 30000000 2000000 700001 700000 200001 200000 65000 15000; do
         expect 'all(.[];.source.name!="Local light" and .type!="LateralBuoy")' "$root/visible"
     fi
     if (( scale <= 2000000 )); then
-        expect '([.[]|select(.type=="LightAllAround" and .source.name=="West Light")]|length)==1' "$root/visible"
+        expect '([.[]|select(.type=="LightAllAround" and .source.name=="West Light")]|length)==1 and
+          any(.[];.type=="FogSignal" and .source.name=="West Light")' "$root/visible"
     else
         expect 'all(.[];.type!="LightAllAround")' "$root/visible"
     fi
@@ -53,6 +54,13 @@ for scale in 30000000 2000000 700001 700000 200001 200000 65000 15000; do
           ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel")]|length)==2 and
           ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel" and .owner)]|length)==1' "$root/visible"
     fi
+done
+# Detail bands must use identical corrected water, land and coastline paths.
+for scale in 90000 22000 5000; do
+    "$charts" "$index" --scale "$scale" --dump |
+        jq -s '[.[]|select(.attributes.scaleMinimum==null)|.paths]|sort' > "$root/shore-$scale"
+    expect 'length>0' "$root/shore-$scale"
+    cmp "$root/shore-90000" "$root/shore-$scale"
 done
 expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only

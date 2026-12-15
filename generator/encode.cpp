@@ -558,8 +558,9 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       unsigned prev = f.attributes.at("scaleMinimum");
       unsigned scale = passageScale(f.type, f.source, prev);
       if (scale <= floor) return;
-      bool light = band == 2 && (f.type.starts_with("Light") || f.type == "Landmark") &&
-                   keyLight(f.source);
+      // Equipment and structure share source tags and an anchor. Retain
+      // both ends of the links, including radar and fog-signal components.
+      bool light = band == 2 && keyLight(f.source);
       bool river = one(f.type, {"River", "Canal", "Tideway"});
       if (!river && !light &&
           !one(f.type, {"LandArea", "IslandGroup", "SeaAreaNamedWaterArea",
@@ -572,7 +573,8 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
           if (p.kind == osea::Path::line) paths.push_back(deltas({p}).front());
       }
       if (paths.empty()) {
-        if ((!owner && !light) || !owns(b, xy) || !ids.insert(f.id).second) return;
+        if ((!owner && !(light && owns(cell->bounds, xy))) ||
+            !owns(b, xy) || !ids.insert(f.id).second) return;
         paths = {{0, f.anchor->lonE7, f.anchor->latE7}};
       }
       if (owner) remember(f.source, xy);
