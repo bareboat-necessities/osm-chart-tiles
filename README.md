@@ -4,11 +4,22 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 **Evaluation data only. Unsafe for navigation.** This is a custom, S-101-modelled format. Coverage is partial, model bindings are provisional, and the data have no hydrographic authority. The signed final 2.1.0 Feature Catalogue still needs independent verification.
 
-[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v1) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
+[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v2) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v2/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json) lists actual published coverage. The [coastal workflow](.github/workflows/coast.yml) publishes verified regions throughout each build. A failed or pending region keeps its previously published tiles. On the first build, cells without a verified version remain unavailable.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v2/catalog.json) lists actual published coverage. Each chart carries one surface and the features that can become visible in its band. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
+
+| Band | Display denominator | Grid | Surface | Detail |
+| --- | ---: | ---: | --- | --- |
+| 1 Overview | > 2,000,000 | 15° | Crude | Europe, ocean crossings and major geographic names |
+| 2 General | > 700,000 to 2,000,000 | 5° | Low | Offshore coastlines, islands and regional names |
+| 3 Coastal | > 200,000 to 700,000 | 1.25° | Medium | Coastal features, large bays and major aids |
+| 4 Approach | > 65,000 to 200,000 | 0.25° | High | Harbor entrances and waterways |
+| 5 Harbor | > 15,000 to 65,000 | 0.25° | Full | Port features, marks and facilities |
+| 6 Berthing | ≤ 15,000 | 0.25° | Full | Pier and slip detail, all retained records available for inspection |
+
+Overview and General cover the entire European envelope. The Coastal grid covers the parents of verified regional cells. The three closest bands cover exactly those cells. Background shoreline coverage does not imply complete thematic coverage.
 
 The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. The [inland plan](config/inland-v1.json) adds 3,913 non-overlapping cells, including Lake Ladoga, the Neva, the Narva, Lake Onega, and river and lake corridors across Europe to the Urals. The combined target is 10,478 cells from 133 extracts plus the offshore Norwegian Sea control. The eastern envelope approximates the Ural divide. This is a selection of major waterways, with gaps on some tributaries and small lakes. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
@@ -25,7 +36,7 @@ cmake --build build -j4
 cmake --install build --prefix "$HOME/.local"
 ```
 
-In a consumer use `find_package(osea 1 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
+In a consumer use `find_package(osea 2 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
 
 ```cpp
 #include <osea/reader.hpp>
@@ -35,7 +46,7 @@ int main() {
     osea::Query query;
     query.bounds = {24.956, 60.140, 25.013, 60.165};
     query.scale = 25000;
-    for (const auto& tile : catalog.query(query.bounds)) {
+    for (const auto& tile : catalog.query(query.bounds, query.scale)) {
         osea::read(tile, query, [](osea::Feature&& f) {
             if (f.ownsSymbol) std::cout << f.id << " " << f.type << '\n';
         });
@@ -47,46 +58,30 @@ Catalog queries include display reach by default. Draw all applicable fragments,
 
 ## Geographic releases
 
-Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
+Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v2/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
 
 | Release tag | Contents |
 | --- | --- |
-| `tiles-europe-catalog-v1` | Stable catalog and immutable catalog snapshots |
-| `tiles-europe-v1-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
-| `tiles-europe-v1-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
+| `tiles-europe-catalog-v2` | Stable catalog and immutable catalog snapshots |
+| `tiles-europe-v2-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
+| `tiles-europe-v2-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
 | `tiles-europe-evidence-v1` | Preservation reports, source snapshots and other evidence |
 
-Each geographic release covers a [15° square](docs/format.md#geographic-releases). An area is created when its first pack is ready. For a local dataset, `osea-translate repack INPUT OUTPUT` regroups verified active slices in a new directory. It checks every resulting slice against its original digest.
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. It builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
 
 ## Download and inspect
 
-The C++20 generator provides planning, translation, packing, validation, measurement and Cairo previews. Bash drives downloads and GitHub operations. Build the generator as described below and set the two executable paths before using these commands.
+Build the generator as described below, then run these commands.
 
 ```sh
 export OSEA_TRANSLATE="$PWD/build/generator/osea-translate"
 export OSEA_INSPECT="$PWD/build/osea-inspect"
 bash tools/release.sh install out-release
-build/osea-inspect out-release/catalog.json --verify
-build/osea-inspect out-release/catalog.json --bounds 4.485 52.447 4.564 52.482 --scale 25000 --dump
-"$OSEA_TRANSLATE" audit out-release
-"$OSEA_TRANSLATE" preview out-release/catalog.json out-preview.png controls
+build/osea-inspect out-release/catalog.json --scale 25000 --bounds 4.485 52.447 4.564 52.482 --dump
+build/osea-inspect out-release/catalog.json --scale 5000 --bounds 12.33 45.42 12.35 45.44 --extract out-venice
 ```
 
-For a smaller install, run `bash tools/release.sh install out-release packs`. The C++ reader only needs the catalog and the pack files. The full installation includes the published evidence. The coastal generation records the hashes of regional inputs without redistributing entire upstream extracts.
-
-The downloader verifies complete bounded packs and their tiles before switching the local manifest. A missing catalog, a wrong geographic URL or a corrupt pack stops the install. The evaluation packages include a PNG comparison and preservation report. The small validation builds also include their replay snapshots and measurements. The catalog lists their exact names. No HTTP range behavior is assumed.
-
-### Extract individual .osea files
-
-The inspection tool can copy the original tiles to a new directory. It checks each slice against its catalog digest and verifies all five surface levels. The bounds select complete tiles, including those with display reach into the requested area. Scale and section options filter query results without changing the saved tile.
-
-```sh
-build/osea-inspect out-release/catalog.json --bounds 12.33 45.42 12.35 45.44 --extract out-venice
-build/osea-inspect out-venice/122500000_452500000.osea --features-only --id r2289364/Bridge --dump
-build/osea-inspect out-venice/122500000_452500000.osea --surfaces-only --level 4
-```
-
-Keep the catalog for attribution and region-specific source records. Level 0 selects Crude and level 4 selects Full.
+Use `--verify` without a scale to verify all six bands. A scale of zero selects Berthing and bypasses SCAMIN. Keep the catalog for attribution and source dates.
 
 ## Tests and small validation builds
 
@@ -96,12 +91,14 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DBUILD_TESTI
 cmake --build build -j4
 export OSEA_TRANSLATE="$PWD/build/generator/osea-translate"
 ctest --test-dir build --output-on-failure
-export OSEA_INSPECT="$PWD/build/osea-inspect"
+export OSEA_INSPECT="$PWD/build/osea-source-inspect"
 bash tools/sources.sh freeze cache out --bathymetry
 "$OSEA_TRANSLATE" windows cache out --bathymetry
 "$OSEA_TRANSLATE" pack out out-release
 "$OSEA_TRANSLATE" audit out-release
 bash tools/measure.sh out out-release
+"$OSEA_TRANSLATE" bands out-release cache out-charts
+build/osea-inspect out-charts/catalog.json --verify
 ```
 
 For a single region add `venice` after `out` in acquisition and generation. Append `venice` to the pack command. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The C++ translator reads XML and PBF with libosmium and keeps a sparse location index. Coastal workers use a sorted, memory-mapped revision journal to suppress obsolete copies. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
@@ -115,7 +112,7 @@ To replay a validation-window release after acquiring the pinned basemap and opt
 1. Select shoreline cells using the pinned OpenCPN Full data. A 32-pixel-per-degree Low mask flood-filled from the configured seas suppresses inland lakes, allowing one cell of tolerance for the coarser geometry. The [versioned grid](config/coast-grid-v1.json) pins the intersection with the Geofabrik extract boundaries. Each run freezes the Geofabrik split from two UTC dates earlier, allowing time for regional files to be published. All regional replication timestamps must agree. It checks that all original control windows remain accounted for.
 2. Process up to twenty [regional PBFs](https://download.geofabrik.de/) in parallel. For publication, the planner checks the regional catalog first. It skips downloads needed only by regions already complete under the identical plan and puts extracts for uncovered cells first. Each worker resolves member ways before routing complete objects into 0.06° padded windows. Only failed downloads move to fresh runners, with up to five attempts per extract. The last two use native arm64 workers and the same dated URL. A missing input still fails publication. The inventory records URLs, PBF replication times, SHA-256 hashes and source-level geometry rejections. Incomplete relations are excluded and reported. The workflow does not splice a broken polygon together from partial extracts.
 3. The [release coordinator](.github/workflows/coordinator.yml) checks for new artifacts every 25 seconds between publication batches. It dispatches [read-only workers](.github/workflows/regional.yml) as soon as all inputs for a region are present. The current plan has 518 regions of at most 72 cells, plus the offshore control. The coordinator can dispatch up to 32 jobs at a time. Workers receive exact artifact IDs and SHA-256 digests from the coordinator. They extract only the assigned cell files, source manifests and complete revision journals. A job shares its basemap, revision inputs and four worker threads across up to eight related regions and 72 cells. Each region keeps its identity and validation report. Actual concurrency depends on available Actions runners. Select the newest revision for each typed OSM identity. A sorted version index in each extract artifact suppresses obsolete copies even if a newer version moved outside the overlapping cell or lost its nautical tags. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
-4. The coordinator checks the frozen plan, source revisions, tile ownership, preservation counts, pack contents and the five surface levels. It compares shared boundaries with the live catalog. If a boundary changes, neighboring replacements can be published together. Other ready regions proceed. The stable catalog shows usable coverage after each batch. The final batch includes the European preview.
+4. The coordinator checks the frozen plan, source revisions, tile ownership, preservation counts, pack contents and the five surface levels. It compares shared boundaries with the live catalog. If a boundary changes, neighboring replacements can be published together. Other ready regions proceed. The regional source index records verified coverage after each batch. The final batch includes the European preview.
 
 Production and [manual resumes](.github/workflows/rolling.yml) share one lock from the initial catalog read through the last publication. A resume cannot invalidate a running producer’s skipped extracts or offshore region. The Actions run logs show dispatched worker links and tile counts. A failed generation leaves every successful update live. Worker artifacts and per-cell evidence are retained for seven days. To resume after correcting a failure, rerun failed input jobs if needed, then dispatch **Publish ready coastal regions** on main with the original **Coastal Europe** run ID. The coordinator checks the producing workflow and pinned plan, skips committed regions for that plan and retries missing work. The coordinator retries failed downloads on up to eight runners while the first pass is still in progress using the same dated source URLs. It verifies the recovery artifact digests before combining inputs. If recovery is exhausted, the log names the missing extracts and counts the regions that require each one. A PR or pilot cannot publish.
 
@@ -138,7 +135,7 @@ bash tools/sources.sh extract out-coast/plan.json malta out-coast/malta.osm.pbf
 "$OSEA_TRANSLATE" route out-coast/plan.json malta out-coast/malta.osm.pbf out-coast/routed
 "$OSEA_TRANSLATE" build out-coast/plan.json 0 cache out-coast/routed out-coast/cells 3
 "$OSEA_TRANSLATE" assemble out-coast/plan.json out-coast/cells out-coast/product
-build/osea-inspect out-coast/product/catalog.json --verify
+build/osea-source-inspect out-coast/product/catalog.json --verify
 ```
 
 To revise geographic coverage, run `bash tools/sources.sh grid coast cache config/coast-grid-v1.json`. Review changes to the input URLs and grid spans before committing. Each span stores the latitude row, first longitude column and exclusive last column in quarter degrees. The source index hash is independent of the monthly OSM revisions.
@@ -147,7 +144,7 @@ Rebuild the inland selection separately with `bash tools/sources.sh grid inland 
 
 For a repeat build, save the plan and each original PBF. Pass each saved PBF to `osea-translate route PLAN SOURCE PBF OUTPUT` and compare its hash to the published source inventory. Dated upstream URLs can expire.
 
-## Publishing
+## Regional working set
 
 A new dated plan rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. Repeating the identical plan preserves verified progress. The [publisher](tools/release.sh) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 

@@ -11,7 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <osea/reader.hpp>
+#include "source.hpp"
 #include <set>
 #include <span>
 #include <sstream>

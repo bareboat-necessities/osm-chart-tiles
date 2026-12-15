@@ -96,7 +96,7 @@ J catalogue(File file) {
   return result;
 }
 J measure(const File &src, const File &catalog) {
-  auto cat = osea::Catalog::open(catalog);
+  auto cat = osea::source::Catalog::open(catalog);
   J result = {{"tiles", cat.tiles.size()},
               {"peakBuildKiB", 0},
               {"regionalSeconds", 0.0}};
@@ -128,7 +128,7 @@ J measure(const File &src, const File &catalog) {
   check(!ZSTD_isError(ZSTD_DCtx_setParameter(d.get(), ZSTD_d_windowLogMax, 23)),
         "decoder limit");
   for (auto &t : cat.tiles) {
-    osea::verify(t);
+    osea::source::verify(t);
     auto data = bytes(src / t.id);
     check(hash(data) == t.sha256, "wrong measurement data");
     auto u32 = [&](size_t i) {
@@ -173,7 +173,7 @@ J measure(const File &src, const File &catalog) {
   return result;
 }
 void preview(File path, File image, Names regions) {
-  auto catalog = osea::Catalog::open(path);
+  auto catalog = osea::source::Catalog::open(path);
   auto &meta = catalog.metadata;
   vector<pair<string, Box>> views;
   if (regions == Names{"controls"}) {
@@ -241,12 +241,12 @@ void preview(File path, File image, Names regions) {
       auto tiles = catalog.query(b, false);
       for (int pass = 0; pass < 2; ++pass)
         for (auto &t : tiles) {
-          osea::Query q;
+          osea::source::Query q;
           q.scale = scale;
           q.bounds = b;
           q.surfaces = !pass;
           q.features = pass;
-          osea::read(t, q, [&](osea::Feature &&f) {
+          osea::source::read(t, q, [&](osea::Feature &&f) {
             auto draw = [&](auto &paths) {
               cairo_new_path(cr);
               for (auto &p : paths) {

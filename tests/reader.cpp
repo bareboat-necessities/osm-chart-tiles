@@ -1,9 +1,10 @@
 #include <fstream>
 #include <future>
 #include <iostream>
-#include <osea/reader.hpp>
+#include "source.hpp"
 #include <zstd.h>
 using namespace osea;
+namespace worker = osea::source;
 void check(bool b) {
   if (!b)
     throw std::runtime_error("test assertion failed");
@@ -70,44 +71,44 @@ void denseSurface(const Tile &source) {
     line.push_back(0);
   }
   write();
-  check(read(tile, {}, [](Feature &&f) {
+  check(worker::read(tile, {}, [](Feature &&f) {
           check(f.realEdges.at(0).points.size() == 500001);
         }).features == 1);
   row[2]["metadata"] = std::move(row[9]);
   row[9] = empty;
   write();
-  rejects([&] { read(tile, {}, [](Feature &&) {}); });
+  rejects([&] { worker::read(tile, {}, [](Feature &&) {}); });
   std::filesystem::remove(tile.file);
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
   Tile t{argv[1]};
   auto visit = [](Feature &&) {};
-  auto one = [&]() { return read(t, Query{}, visit).features; };
+  auto one = [&]() { return worker::read(t, worker::Query{}, visit).features; };
   auto other = std::async(std::launch::async, one);
   check(one() == other.get());
-  verify(t);
+  worker::verify(t);
   denseSurface(t);
   std::stop_source cancel;
   cancel.request_stop();
-  rejects([&]() { read(t, Query{}, visit, {}, cancel.get_token()); });
+  rejects([&]() { worker::read(t, worker::Query{}, visit, {}, cancel.get_token()); });
   Limits limits;
   limits.blockBytes = 10;
-  rejects([&]() { read(t, Query{}, visit, limits); });
+  rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
   limits = {};
   limits.totalBytes = 1;
-  rejects([&]() { read(t, Query{}, visit, limits); });
+  rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
   limits = {};
   limits.maxBlocks = 1;
-  rejects([&]() { read(t, Query{}, visit, limits); });
+  rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
   limits = {};
   limits.windowLog = 1;
-  rejects([&]() { read(t, Query{}, visit, limits); });
-  Query q;
+  rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
+  worker::Query q;
   q.features = false;
-  check(read(t, q, visit).blocks == 1);
+  check(worker::read(t, q, visit).blocks == 1);
   q.level = 5;
-  rejects([&]() { read(t, q, visit); });
+  rejects([&]() { worker::read(t, q, visit); });
   return 0;
 } catch (std::exception &e) {
   std::cerr << e.what() << '\n';

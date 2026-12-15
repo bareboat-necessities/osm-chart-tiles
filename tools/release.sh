@@ -3,6 +3,12 @@
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
 catalog_tag=tiles-europe-catalog-v1
+validate_index=validate
+chart_product() {
+    catalog_tag=tiles-europe-catalog-v2
+    validate_index=validate-bands
+    OSEA_INSPECT=${OSEA_INSPECT:-./build/osea-inspect}
+}
 evidence_tag=tiles-europe-evidence-v1
 exe=${OSEA_TRANSLATE:-./osea-translate}
 source tools/sources.sh
@@ -33,6 +39,7 @@ open_release() {
         case $tag in
             "$catalog_tag") title='European chart catalog' ;;
             "$evidence_tag") title='European chart sources and preservation reports' ;;
+            tiles-europe-v2-*) title="European scale bands · ${tag#tiles-europe-v2-} · 15° square from southwest corner" ;;
             tiles-europe-v1-*) title="European chart packs · ${tag#tiles-europe-v1-} · 15° square from southwest corner" ;;
             *) return 1 ;;
         esac
@@ -58,7 +65,7 @@ download_asset() {
 # square before any tag or filename is used in a path or API call.
 references() {
     local file=$1 sha
-    "$exe" validate "$file"
+    "$exe" "$validate_index" "$file"
     sha=$(hash_file "$file")
     jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
         reduce (.assets | to_entries[]) as $a
@@ -190,7 +197,7 @@ install_tiles() {
     local root=$1 mode=${2:-all} url key h
     mkdir -p "$root"
     fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
-    "$exe" validate "$root/incoming.json" || return 1
+    "$exe" "$validate_index" "$root/incoming.json" || return 1
     jq -r --arg mode "$mode" '.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack"))) |
         [.key,.value.url,.value.sha256]|@tsv' "$root/incoming.json" > "$root/incoming.tsv" || return 1
     while IFS=$'\t' read -r key url h; do
@@ -203,5 +210,6 @@ install_tiles() {
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     [[ $1 == install ]]
+    chart_product
     install_tiles "${@:2}"
 fi

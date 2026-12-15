@@ -1,4 +1,5 @@
 #include "pipeline.hpp"
+#include "bands.hpp"
 namespace chart {
 File config;
 }
@@ -11,7 +12,11 @@ int main(int argc, char **argv) try {
   policy = readJson(config / "translation.json");
   bindings = readJson(config / "bindings.json");
   string cmd = argc > 1 ? argv[1] : "";
-  if (cmd == "route" && argc == 6)
+  if (cmd == "bands" && argc == 5)
+    publishBands(argv[2], argv[3], argv[4]);
+  else if (cmd == "validate-bands" && argc == 3)
+    osea::Catalog::open(argv[2]);
+  else if (cmd == "route" && argc == 6)
     route(readJson(argv[2]), argv[3], argv[4], argv[5]);
   else if (cmd == "build" && argc >= 7) {
     unsigned count = argc > 7 ? std::stoul(argv[7]) : 1;

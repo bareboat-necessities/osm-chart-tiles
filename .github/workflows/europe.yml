@@ -86,7 +86,7 @@ jobs:
           bash tools/measure.sh out product > product/measurements.json
           ./osea-translate seal product preview.png measurements.json
           ./osea-translate audit product
-          cp build/osea-inspect product/osea-inspect
+          cp build/osea-source-inspect product/osea-source-inspect
       - uses: actions/upload-artifact@v4
         with:
           name: osea-europe

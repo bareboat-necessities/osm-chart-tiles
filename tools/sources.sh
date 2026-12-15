@@ -39,7 +39,7 @@ surface() {
         done
         rm -r "$tmp"
         (cd "$cache/shp" && sha256sum -c --status <<< "$sums")
-    done < <(jq -c '.levels[]' "$c")
+    done < <(jq -c --arg mode "${2:-all}" '.levels | if $mode=="broad" then [.crude,.low,.medium] else . end | .[]' "$c")
 }
 freeze() {
     local cache=$1 out=$2 name=$3 refresh=$4

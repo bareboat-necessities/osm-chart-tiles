@@ -1,0 +1,39 @@
+name: Publish European scale bands
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/bands.yml
+      - tools/bands.sh
+      - generator/bands.*
+      - include/osea/reader.hpp
+      - src/reader.cpp
+  workflow_run:
+    workflows: [Coastal Europe, Publish ready coastal regions]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: european-scale-bands
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: >-
+      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: bash tools/native-build.sh
+      - run: ctest --test-dir build -R '^bands$' --output-on-failure
+      - name: Rebuild all six bands, verify each chart and publish the catalog last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/bands.sh

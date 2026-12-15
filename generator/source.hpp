@@ -1,0 +1,24 @@
+#pragma once
+#include <osea/reader.hpp>
+// Multi-resolution working cells belong to the regional generator only.
+namespace osea::source {
+struct Block {
+  unsigned kind, lod, count, scale;
+  Bounds bounds;
+  size_t size;
+  std::vector<uint8_t> compressed;
+};
+void select(const Tile &, unsigned band, std::vector<Block> &);
+struct Query : osea::Query {
+  std::optional<unsigned> level;
+};
+struct Catalog {
+  Json metadata;
+  std::vector<Tile> tiles;
+  static Catalog open(const std::filesystem::path &, Limits = {});
+  std::vector<Tile> query(Bounds, bool includeDisplay = true) const;
+};
+Stats read(const Tile &, const Query &, Visitor, Limits = {},
+           std::stop_token = {});
+void verify(const Tile &, Limits = {}, std::stop_token = {});
+} // namespace osea::source

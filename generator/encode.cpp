@@ -1,4 +1,4 @@
-#include "native.hpp"
+#include "bands.hpp"
 namespace chart {
 namespace {
 using Paths = vector<vector<int32_t>>;
@@ -180,12 +180,6 @@ bool balanced(const Paths &land, const Paths &water, Box b) {
   std::sort(reverse.begin(), reverse.end());
   return forward == reverse;
 }
-struct Block {
-  unsigned kind, lod, count, scale;
-  Box bounds;
-  size_t size;
-  Bytes compressed;
-};
 struct Pool {
   std::unordered_map<string, unsigned> index;
   J strings = J::array(), rows = J::array();
@@ -231,6 +225,57 @@ void put(Bytes &bytes, int64_t n, unsigned count = 4) {
     bytes.push_back(uint8_t(uint64_t(n) >> (8 * i)));
 }
 } // namespace
+Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
+                   bool deep, J *seams) {
+  auto frame = rect(b);
+  auto dry = polygonal(clip(src, frame.get()).get());
+  auto wet = minus(frame.get(), dry.get());
+  Paths land, water, edges;
+  append(land, dry.get(), 2);
+  append(water, wet.get(), 2);
+  check(valid(dry.get()) && valid(wet.get()) &&
+            std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
+                1e-11 * std::max(1., area(frame.get())) &&
+            (balanced(land, water, b) ||
+             area(clip(dry.get(), wet.get()).get()) < 1e-11),
+        "surface partition");
+  if (!empty(src))
+    append(edges, clip(boundary(src).get(), frame.get()).get(), 1);
+  if (seams) signatures(*seams, i, b, land, edges);
+  Pool data;
+  if (!land.empty())
+    data.push(id + "/LandArea", {"LandArea", ""}, land, edges);
+  if (!water.empty())
+    data.push(id + "/UnsurveyedArea",
+              {"UnsurveyedArea", "", {{"osea:reducePattern", deep}}}, water,
+              land.empty() ? edges : Paths{});
+  return data.finish(0, i, 0, b, level);
+}
+Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
+                     size_t &raw) {
+  Bytes bytes{'O', 'S', 'E', 'A', uint8_t(band ? 2 : 1), 0, uint8_t(band ? band : 1), 0};
+  for (double x : b)
+    put(bytes, e7(x));
+  put(bytes, sections.size());
+  size_t offset = 28 + 36 * sections.size();
+  for (auto &block : sections) {
+    put(bytes, block.kind, 1);
+    put(bytes, block.lod, 1);
+    put(bytes, block.count, 2);
+    put(bytes, block.scale);
+    for (double x : block.bounds)
+      put(bytes, e7(x));
+    put(bytes, offset);
+    put(bytes, block.compressed.size());
+    put(bytes, block.size);
+    raw += block.size;
+    offset += block.compressed.size();
+  }
+  bytes.reserve(offset);
+  for (auto &block : sections)
+    bytes.insert(bytes.end(), block.compressed.begin(), block.compressed.end());
+  return bytes;
+}
 Result encode(Box b, const Levels &levels, const vector<Feature> &features,
               bool deep, const File &out, int level) {
   Result result;
@@ -260,28 +305,7 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
       }
       continue;
     }
-    auto dry = polygonal(clip(src.get(), frame.get()).get());
-    auto wet = minus(frame.get(), dry.get());
-    Paths land, water, edges;
-    append(land, dry.get(), 2);
-    append(water, wet.get(), 2);
-    check(valid(dry.get()) && valid(wet.get()) &&
-              std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
-                  1e-11 &&
-              (balanced(land, water, b) ||
-               area(clip(dry.get(), wet.get()).get()) < 1e-11),
-          "surface partition");
-    if (!empty(src.get()))
-      append(edges, clip(boundary(src.get()).get(), frame.get()).get(), 1);
-    signatures(result.edges, i, b, land, edges);
-    Pool data;
-    if (!land.empty())
-      data.push(id + "/LandArea", {"LandArea", ""}, land, edges);
-    if (!water.empty())
-      data.push(id + "/UnsurveyedArea",
-                {"UnsurveyedArea", "", {{"osea:reducePattern", deep}}}, water,
-                land.empty() ? edges : Paths{});
-    sections.push_back(data.finish(0, i, 0, b, level));
+    sections.push_back(surfaceBlock(src.get(), b, id, i, level, deep, &result.edges));
   }
   vector<const Feature *> order;
   for (auto &f : features)
@@ -336,32 +360,12 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
     ++count;
   }
   flush();
-  Bytes bytes{'O', 'S', 'E', 'A', 1, 0, 1, 0};
-  for (double x : b)
-    put(bytes, e7(x));
-  put(bytes, sections.size());
-  size_t offset = 28 + 36 * sections.size();
-  for (auto &block : sections) {
-    put(bytes, block.kind, 1);
-    put(bytes, block.lod, 1);
-    put(bytes, block.count, 2);
-    put(bytes, block.scale);
-    for (double x : block.bounds)
-      put(bytes, e7(x));
-    put(bytes, offset);
-    put(bytes, block.compressed.size());
-    put(bytes, block.size);
-    result.raw += block.size;
-    offset += block.compressed.size();
-  }
-  bytes.reserve(offset);
-  for (auto &block : sections)
-    bytes.insert(bytes.end(), block.compressed.begin(), block.compressed.end());
+  auto bytes = encodeSections(b, sections, 0, result.raw);
   auto name = id + ".osea";
   auto file = out / name;
   save(file, bytes);
   auto sha = hash(bytes);
-  osea::verify({file, 0, bytes.size(), sha, name, b, display});
+  osea::source::verify({file, 0, bytes.size(), sha, name, b, display});
   result.tile = {{"id", name},
                  {"bounds", b},
                  {"display", display},
@@ -378,10 +382,10 @@ void attest(const osea::Tile &tile, J &edges) {
     Paths land, coast;
     vector<Geo> areas;
     double total = 0;
-    osea::Query q;
+    osea::source::Query q;
     q.level = i;
     q.features = false;
-    osea::read(tile, q, [&](osea::Feature &&f) {
+    osea::source::read(tile, q, [&](osea::Feature &&f) {
       check(one(f.type, {"LandArea", "UnsurveyedArea"}), "bad surface");
       Geo shell;
       vector<Geo> holes;
@@ -435,5 +439,49 @@ void attest(const osea::Tile &tile, J &edges) {
           "surface partition");
     signatures(edges, i, tile.bounds, land, coast);
   }
+}
+} // namespace chart
+
+namespace chart {
+// At passage scales retain a single label anchor instead of shipping a
+// detailed lake or island outline alongside the generalized base geometry.
+void regionalNames(const vector<const osea::Tile *> &cells, Box b,
+                   unsigned band, vector<Block> &blocks) {
+  osea::source::Query query;
+  query.surfaces = false;
+  query.scale = osea::bands.at(band - 1).floor + 1;
+  map<unsigned, Pool> pools;
+  for (auto cell : cells)
+    osea::source::read(*cell, query, [&](osea::Feature &&f) {
+      if (!f.anchor || !f.ownsSymbol ||
+          !one(f.type, {"LandArea", "IslandGroup", "SeaAreaNamedWaterArea",
+                        "LandRegion", "Lake", "BuiltUpArea"}))
+        return;
+      unsigned scale = f.attributes.at("scaleMinimum");
+      // Keep a few references when the whole continent fits on screen.
+      // Only the highest-ranked islands and capitals get an Overview
+      // label. General and closer charts retain the regional ladder.
+      if (band == 1 && scale == 4999999 &&
+          (str(f.source, "capital") == "yes" || str(f.source, "place") == "island")) {
+        scale = 50000000;
+        f.attributes["scaleMinimum"] = scale;
+        f.visibilityReason += " continental reference";
+      }
+      auto &pool = pools[scale];
+      Object o;
+      o.tags = std::move(f.source);
+      o.origin = std::move(f.provenance);
+      o.xy = {f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
+      Component c{f.type, "", std::move(f.attributes)};
+      c.reason = std::move(f.visibilityReason);
+      pool.push(f.id, c, {{0, f.anchor->lonE7, f.anchor->latE7}}, {}, &o, true);
+      if (pool.rows.size() == 64) {
+        blocks.push_back(pool.finish(1, 0, scale, b, 5));
+        pool = Pool{};
+      }
+    });
+  for (auto &[scale, pool] : pools)
+    if (!pool.rows.empty())
+      blocks.push_back(pool.finish(1, 0, scale, b, 5));
 }
 } // namespace chart
