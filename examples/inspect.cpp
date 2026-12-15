@@ -24,6 +24,12 @@ static long peakKiB() {
   return 0;
 }
 using namespace osea;
+#ifdef OSEA_SOURCE_INSPECT
+#include "source.hpp"
+namespace dataset = osea::source;
+#else
+namespace dataset = osea;
+#endif
 template <class T> T numeric(std::string_view arg) {
   T value{};
   auto end = arg.data() + arg.size();
@@ -58,7 +64,7 @@ static void extract(const std::vector<Tile> &tiles,
       }
       out.close();
     }
-    verify(t);
+    dataset::verify(t);
     std::filesystem::rename(t.file, target);
   }
 }
@@ -69,8 +75,8 @@ int main(int argc, char **argv) try {
         "osea-inspect TILE|CATALOG [--catalog-only] [--verify] [--dump] "
         "[--scale N] [--id ID] "
         "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
-        "[--level 0..4] [--features-only|--surfaces-only]");
-  Query q;
+        "[--features-only|--surfaces-only]");
+  dataset::Query q;
   std::optional<std::filesystem::path> output;
   bool validate = false, dump = false, catalogOnly = false;
   unsigned repeat = 1;
@@ -93,8 +99,10 @@ int main(int argc, char **argv) try {
       q.scale = numeric<unsigned>(next());
     else if (a == "--extract")
       output = next();
+#ifdef OSEA_SOURCE_INSPECT
     else if (a == "--level")
       q.level = numeric<unsigned>(next());
+#endif
     else if (a == "--features-only")
       q.surfaces = false;
     else if (a == "--surfaces-only")
@@ -107,14 +115,26 @@ int main(int argc, char **argv) try {
     } else
       throw std::runtime_error("unknown option");
   }
-  if (!repeat || q.level.value_or(0) > 4 || (!q.features && !q.surfaces))
+  if (!repeat || (!q.features && !q.surfaces))
     throw std::runtime_error("invalid repeat, level or section selection");
   std::filesystem::path file = argv[1];
   std::vector<Tile> tiles;
+#ifdef OSEA_SOURCE_INSPECT
   if (file.extension() == ".osea")
     tiles.push_back(Tile{file});
   else
-    tiles = Catalog::open(file).query(q.bounds);
+    tiles = dataset::Catalog::open(file).query(q.bounds);
+#else
+  if (file.extension() == ".osea") {
+    auto tile = tileIdentity(file.filename().string());
+    tile.file = file;
+    tiles.push_back(tile);
+  } else {
+    auto catalog = Catalog::open(file);
+    tiles = catalogOnly || (validate && !q.scale && !output)
+                ? std::move(catalog.tiles) : catalog.query(q.bounds, q.scale);
+  }
+#endif
   if (catalogOnly) {
     if (file.extension() == ".osea" || output || dump || validate)
       throw std::runtime_error("catalog-only requires a catalog alone");
@@ -132,9 +152,9 @@ int main(int argc, char **argv) try {
     std::set<std::string> symbols;
     for (auto &t : tiles) {
       if (validate)
-        verify(t);
-      auto result = read(t, q, [&](Feature &&f) {
-        if (f.ownsSymbol && !symbols.insert(f.id).second)
+        dataset::verify(t);
+      auto result = dataset::read(t, q, [&](Feature &&f) {
+        if (f.ownsSymbol && !symbols.insert(std::to_string(t.band) + "/" + f.id).second)
           throw std::runtime_error("duplicate symbol " + f.id);
         if (dump) {
           Json j = {{"id", f.id},

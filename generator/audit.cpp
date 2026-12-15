@@ -70,7 +70,7 @@ namespace {
 J audit(File root) {
   auto file = root / "catalog.json";
   validateCatalog(file);
-  auto cat = osea::Catalog::open(file);
+  auto cat = osea::source::Catalog::open(file);
   auto rows = readJson(file).at("tiles");
   J result;
   for (auto &[k, a] : cat.metadata.at("assets").items()) {
@@ -92,14 +92,14 @@ J audit(File root) {
   auto &ladder = policy.at("ladder");
   for (size_t i = 0; i < cat.tiles.size(); ++i) {
     auto &t = cat.tiles[i];
-    osea::verify(t);
+    osea::source::verify(t);
     J edges = J::array();
     attest(t, edges);
     check(rows.at(i).at("seams") == seams(t.bounds, edges),
           "surface evidence mismatch");
-    osea::Query q;
+    osea::source::Query q;
     q.surfaces = false;
-    auto s = osea::read(t, q, [&](osea::Feature &&f) {
+    auto s = osea::source::read(t, q, [&](osea::Feature &&f) {
       int scale = f.attributes.at("scaleMinimum");
       check(std::ranges::find(ladder, J(scale)) != ladder.end(),
             "nonstandard SCAMIN");

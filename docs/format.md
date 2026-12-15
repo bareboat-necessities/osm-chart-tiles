@@ -1,8 +1,16 @@
-# OSEA 1 • binary contract
+# OSEA 2 scale charts
+
+The public entry point is `tiles-europe-catalog-v2/catalog.json`. The catalog contains format 2, schema 2 and the exact ordered [band definitions](../README.md#what-is-available). The exclusive lower bound is `above`. A zero scale selects band 6 for inspection. The landmark and nautical data are community contributions for evaluation only. All water is unsurveyed.
+
+Each tile ID is `b<band>_<westE7>_<southE7>.osea`. Coordinates must be aligned to the band grid. The tile record supplies display reach, count, digest, pack, offset and length. The asset supplies the band, SHA-256, byte count and URL under `tiles-europe-v2-<latitude>-<longitude>`. A pack contains exactly one band from one 15° square. Active slices in catalog order partition the complete pack. The body contains a single surface frame followed by independently compressed thematic frames with SCAMIN greater than the band's lower bound. The header contains OSEA, little-endian uint16 version 2 and uint16 band number, then the same E7 bounds, block count, directory and row encoding used in source production. The surface's directory level is zero. The display scale selects the tile before frame decoding.
+
+The regional pipeline uses multi-resolution working cells to check seams and preserve original records. Its index hash is recorded as `sourceCatalogSHA256`. Only the generator and its internal test utilities consume working cells.
+
+## Regional working format
 
 The OCT project uses **.osea** for a geographic tile and **.pack** for a transport file. All binary header integers are little endian. Coordinates are signed WGS84 longitude and latitude in units of 10⁻⁷ degrees, also called E7. The schema version is 1. No serialized C++ layout, platform pointer, dictionary or renderer state is required.
 
-## Coverage and addressing
+### Coverage and addressing
 
 Grid edges are multiples of 2,500,000 E7. West and south are inclusive. North and east are exclusive for point ownership. When rounding a computed anchor would move it across the east or north edge, the encoder clamps it to the final E7 coordinate of its original cell for all fragments. Both fragments of a cut path retain the shared endpoint. A line on an edge belongs to the northern or eastern tile. The logical name is `<westE7>_<southE7>.osea`. Regional samples are inside Europe. Wrapping and polar caps are outside the profile. Query bounds use closed intersection to find potential display hits.
 

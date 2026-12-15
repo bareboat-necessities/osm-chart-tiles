@@ -1,0 +1,147 @@
+#include "bands.hpp"
+#include "pipeline.hpp"
+#include <atomic>
+#include <mutex>
+#include <thread>
+
+namespace chart {
+namespace {
+using Group = vector<const osea::Tile *>;
+using Grid = map<Box, Group>;
+Box parent(Box box, double step) {
+  for (int i : {0, 1}) {
+    box[i] = step * std::floor(box[i] / step);
+    box[i + 2] = box[i] + step;
+  }
+  return box;
+}
+struct Pack {
+  J &manifest;
+  File out;
+  unsigned band;
+  Box region;
+  Bytes data;
+  J rows = J::array();
+
+  void flush() {
+    if (data.empty()) return;
+    auto digest = hash(data), name = digest + ".pack";
+    save(out / name, data);
+    manifest["assets"][name] = {{"band", band}, {"sha256", digest},
+                                {"bytes", data.size()},
+                                {"url", osea::packUrl(region, name)}};
+    for (auto &row : rows) {
+      row["pack"] = name;
+      manifest["tiles"].push_back(std::move(row));
+    }
+    data.clear();
+    rows.clear();
+  }
+  void append(Box b, const Group &cells, const SheetReader &sheet) {
+    const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
+    vector<Block> blocks;
+    if (sheet) {
+      auto land = sheet(b);
+      blocks.push_back(surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
+    }
+    if (band <= 2)
+      regionalNames(cells, b, band, blocks);
+    else
+      for (auto t : cells)
+        osea::source::select(*t, band, blocks);
+    Box display = b;
+    size_t count = 0, raw = 0;
+    for (const auto &block : blocks) {
+      if (block.kind) count += block.count;
+      expand(display, block.bounds);
+    }
+    auto bytes = encodeSections(b, blocks, band, raw);
+    check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
+              blocks.size() <= osea::Limits{}.maxBlocks, "oversize " + id);
+    if (data.size() + bytes.size() > (32u << 20)) flush();
+    rows.push_back({{"id", id}, {"display", display}, {"features", count},
+                    {"sha256", hash(bytes)}, {"offset", data.size()},
+                    {"length", bytes.size()}});
+    data.insert(data.end(), bytes.begin(), bytes.end());
+  }
+};
+void verifyPacks(const File &file) {
+  auto c = osea::Catalog::open(file);
+  for (auto &[key, a] : c.metadata.at("assets").items())
+    check(digest(file.parent_path() / key) == str(a, "sha256"), "bad pack " + key);
+  std::atomic<size_t> next{0};
+  std::mutex lock;
+  std::exception_ptr error;
+  auto worker = [&] {
+    for (;;) {
+      size_t i = next++;
+      if (i >= c.tiles.size()) return;
+      try {
+        osea::verify(c.tiles[i]);
+      } catch (...) {
+        std::lock_guard guard(lock);
+        error = std::current_exception();
+        next = c.tiles.size();
+        return;
+      }
+    }
+  };
+  {
+    std::jthread a(worker), b(worker), d(worker);
+    worker();
+  }
+  if (error) std::rethrow_exception(error);
+}
+} // namespace
+void publishBands(const File &src, const File &cache, const File &out) {
+  auto index = src / "catalog.json";
+  validateCatalog(index);
+  auto input = osea::source::Catalog::open(index);
+  check(!input.tiles.empty(), "empty source grid");
+  for (auto &[key, a] : input.metadata.at("assets").items())
+    if (key.ends_with(".pack"))
+      check(fs::file_size(src / key) == a.at("bytes") &&
+                digest(src / key) == str(a, "sha256"), "bad source pack " + key);
+  fs::create_directories(out);
+  J cat = {{"format", 2}, {"schema", 2}, {"bands", osea::bandTable()},
+           {"sourceCatalogSHA256", digest(index)}, {"sources", input.tiles.size()},
+           {"assets", J::object()}, {"tiles", J::array()}};
+  for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
+                 "targetFC", "fcVerified", "progress", "sourceInventory"})
+    if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
+  cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
+  for (unsigned band = 1; band <= 6; ++band) {
+    const auto &spec = osea::bands[band - 1];
+    map<Box, Grid> areas;
+    auto group = [&](Box b) -> Group & {
+      return areas[parent(b, 15)][parent(b, spec.step)];
+    };
+    // Uninterrupted broad coverage, including open sea, the Atlantic
+    // islands and the Arctic. Detail never claims missing source cells.
+    if (band <= 2)
+      for (int x = -32; x < 75; ++x)
+        for (int y = 27; y < 83; ++y)
+          group(bounds(4 * x, 4 * y));
+    for (auto &tile : input.tiles)
+      group(tile.bounds).push_back(&tile);
+    SheetReader sheet;
+    if (band <= 3) sheet = sheetReader(cache, spec.surface);
+    size_t start = cat.at("tiles").size();
+    for (auto &[region, grid] : areas) {
+      Pack pack{cat, out, band, region};
+      for (auto &[box, cells] : grid)
+        pack.append(box, cells, sheet);
+      pack.flush();
+    }
+    std::cout << spec.name << " " << cat.at("tiles").size() - start
+              << " charts" << std::endl;
+  }
+  cat["generation"] = hash(serial(cat));
+  auto data = serial(cat);
+  check(data.size() <= osea::Limits{}.catalogBytes, "oversize scale catalog");
+  auto immutable = out / (hash(data) + ".catalog.json");
+  save(immutable, data);
+  verifyPacks(immutable);
+  save(out / "catalog.json", data);
+}
+} // namespace chart

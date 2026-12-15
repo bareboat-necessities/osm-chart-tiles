@@ -356,7 +356,7 @@ struct Product {
     packTiles(out, cat, changed, [&](const J &t, size_t length) {
       auto id = str(t, "id");
       auto path = src / id;
-      osea::verify({path, 0, length, t.at("sha256"), id, t.at("bounds"),
+      osea::source::verify({path, 0, length, t.at("sha256"), id, t.at("bounds"),
                     t.at("display")});
       return bytes(path, maxPack);
     });
@@ -388,7 +388,7 @@ struct Product {
 };
 J localIndex(const File &path) {
   auto raw = bytes(path, 32u << 20);
-  osea::Catalog::open(path);
+  osea::source::Catalog::open(path);
   auto m = J::parse(raw);
   check(m.at("mapping") == policy.at("policy").at("mapping") &&
             m.at("scamin") == policy.at("policy").at("scamin") &&
@@ -443,7 +443,7 @@ void repack(const File &src, const File &out) {
   finish(out, cat);
   // Read back the new offsets through the independent index. Each input
   // slice already passed the decoder at generation time.
-  for (auto &tile : osea::Catalog::open(out / "catalog.json").tiles) {
+  for (auto &tile : osea::source::Catalog::open(out / "catalog.json").tiles) {
     std::ifstream input(tile.file, std::ios::binary);
     string data(tile.length, '\0');
     input.seekg(tile.offset);

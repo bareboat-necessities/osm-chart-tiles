@@ -1,4 +1,5 @@
 #include "pipeline.hpp"
+#include "bands.hpp"
 #include <atomic>
 #include <cstring>
 #include <fcntl.h>
@@ -302,6 +303,21 @@ long peak() {
   return u.ru_maxrss;
 }
 } // namespace
+SheetReader sheetReader(const File &cache, unsigned index) {
+  GDALAllRegister();
+  const auto names = std::array{"crude", "low", "medium"};
+  auto spec = cfg("basemap").at("levels").at(names.at(index));
+  File shape;
+  for (auto &[key, value] : spec.at("components").items()) {
+    auto file = cache / "shp" / key;
+    check(digest(file) == value.get<string>(), "unverified basemap " + key);
+    if (file.extension() == ".shp") shape = file;
+  }
+  return [sheet = Sheet(shape)](Box b) {
+    auto frame = boundary(rect(b).get());
+    return base(sheet, pad(b, .01, .01), frame.get());
+  };
+}
 struct Basemap {
   vector<Sheet> levels;
   double band, roadBand;
