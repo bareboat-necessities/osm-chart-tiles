@@ -68,6 +68,21 @@ dispatch() {
 available_inputs() {
     jq -s '.[0]+.[1]' "$1" "$2"
 }
+# Retry in the planner's coverage order. Each active run lists the entire
+# original batch, even after some workers have uploaded their routed data.
+retry_batch() {
+    local attempt=$1 work=$2 listing=$3 recovered=$4 tries=$5
+    shift 5
+    jq -sc --argjson attempt "$attempt" --slurpfile work "$work" --slurpfile files "$listing" \
+        --slurpfile recovered "$recovered" --slurpfile tries "$tries" '
+        ($recovered[0]+$files[0]) as $known |
+        [(add//[])[] | select($known["pbf-"+.] == null)] as $busy |
+        ([0, 8-($busy|length)] | max) as $limit |
+        [$work[0].inputs[] as $k |
+         select($known["retry-1-"+$k] and ($known["pbf-"+$k] | not) and
+                (($tries[0][$k]//1)==($attempt-1)) and ($busy|index($k)|not)) | $k][:$limit]
+    ' "$@" /dev/null
+}
 trusted_producers() {
     jq -c --arg repo "$repo" '
         select(.head_branch=="main" and .head_repository.full_name==$repo and

@@ -137,14 +137,19 @@ J regional(J plan) {
   }
   return plan;
 }
-void orderInputs(Names &inputs, const set<string> &priority) {
+void orderInputs(Names &inputs, const map<string, size_t> &missing) {
   const Names heavy = {
       "northwestern-fed-district", "england", "sweden", "netherlands",
       "finland", "volga-fed-district", "central-fed-district", "turkey",
       "ukraine", "nord-est", "niedersachsen", "scotland"};
+  auto count = [&](const string &name) {
+    auto it = missing.find(name);
+    return it == missing.end() ? size_t{0} : it->second;
+  };
   std::stable_sort(inputs.begin(), inputs.end(), [&](auto &a, auto &b) {
-    if (priority.contains(a) != priority.contains(b))
-      return priority.contains(a);
+    auto left = count(a), right = count(b);
+    if (left != right)
+      return left > right;
     return std::ranges::find(heavy, a) < std::ranges::find(heavy, b);
   });
 }
@@ -162,7 +167,8 @@ J remaining(const J &plan, const File &catalog) {
   for (auto &tile : live.at("tiles"))
     owners.emplace(str(tile, "id"), str(tile, "region"));
   J done = J::object(), gaps = J::object();
-  set<string> required, priority;
+  set<string> required;
+  map<string, size_t> priority;
   size_t missing = 0;
   for (auto &[key, job] : plan.at("jobs").items()) {
     auto region = "coast-" + key;
@@ -187,8 +193,10 @@ J remaining(const J &plan, const File &catalog) {
     }
     for (string input : job.at("inputs")) {
       required.insert(input);
+      // Every input of a shared region is needed to close its gaps.
+      // Count the missing cells only once in the catalog total above.
       if (absent)
-        priority.insert(input);
+        priority[input] += absent;
     }
   }
   if (current("offshore"))

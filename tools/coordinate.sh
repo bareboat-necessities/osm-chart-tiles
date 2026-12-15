@@ -43,17 +43,11 @@ collect_retries() {
 }
 recover() {
     # Retry early without waiting for the slowest PBF on a different runner.
-    local run requested attempt available busy
+    local run requested attempt
     collect_retries
-    busy=$(jq -sc 'add//[]' "$state"/retry/* /dev/null)
-    available=$((8-$(jq length <<< "$busy")))
-    if (( available <= 0 )); then return; fi
     for attempt in 2 3; do
-        requested=$(jq -c --argjson busy "$busy" --argjson limit "$available" --argjson attempt "$attempt" \
-            --slurpfile recovered "$state/recovered" --slurpfile tries "$state/attempts" --slurpfile files "$listing" '
-            [.sources|keys[] as $k |select($files[0]["retry-1-"+$k] and
-            ($files[0]["pbf-"+$k] // $recovered[0]["pbf-"+$k] | not) and
-            (($tries[0][$k]//1)==($attempt-1)) and ($busy|index($k)|not))|$k][:$limit]' "$plan")
+        requested=$(retry_batch "$attempt" "$state/scheduled" "$listing" "$state/recovered" \
+            "$state/attempts" "$state"/retry/*)
         if [[ $requested == '[]' ]]; then continue; fi
         run=$(dispatch route "$(jq -cn --arg id "$SOURCE" --arg list "$requested" --arg n "$attempt" '{parent:$id,sources:$list,attempt:$n}')")
         echo "$requested" > "$state/retry/$run"
