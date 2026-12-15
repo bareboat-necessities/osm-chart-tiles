@@ -7,6 +7,7 @@ validate_index=validate
 chart_product() {
     catalog_tag=tiles-europe-catalog-v2
     validate_index=validate-bands
+    OSEA_INSPECT=${OSEA_INSPECT:-./build/osea-inspect}
 }
 evidence_tag=tiles-europe-evidence-v1
 exe=${OSEA_TRANSLATE:-./osea-translate}

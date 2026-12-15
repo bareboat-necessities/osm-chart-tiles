@@ -104,11 +104,19 @@ void publishBands(const File &src, const File &cache, const File &out) {
                 digest(src / key) == str(a, "sha256"), "bad source pack " + key);
   fs::create_directories(out);
   J cat = {{"format", 2}, {"schema", 2}, {"bands", osea::bandTable()},
-           {"sourceCatalogSHA256", digest(index)}, {"sources", input.tiles.size()},
+           {"sourceCatalogSHA256", digest(index)}, {"sourceCellCount", input.tiles.size()},
            {"assets", J::object()}, {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
-                 "targetFC", "fcVerified", "progress", "sourceInventory"})
+                 "targetFC", "fcVerified", "progress", "sourceInventory",
+                 "sourceOrder", "sources", "bindingIndex"})
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
+  // A grouped chart may draw records from multiple regional generations.
+  // Resolve the original quarter-degree cell before interpreting its indices.
+  {
+    auto source = readJson(index);
+    for (auto &tile : source.at("tiles"))
+      cat["sourceRegions"][str(tile, "id")] = tile.at("region");
+  }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
   for (unsigned band = 1; band <= 6; ++band) {
     const auto &spec = osea::bands[band - 1];

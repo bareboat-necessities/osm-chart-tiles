@@ -8,6 +8,8 @@ window harbour harbour
 index=$root/result/catalog.json
 "$charts" "$index" --verify
 reject "$charts" "$root/work/catalog.json" --catalog-only
+expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
+  all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"
 expect '.format==2 and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4,5,6] and
   ([.tiles[]|select(.id|startswith("b1_"))]|length)==40 and
