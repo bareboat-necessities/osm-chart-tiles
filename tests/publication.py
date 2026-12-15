@@ -9,9 +9,9 @@ import tempfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from codec import blocks, pack_tile, fragment
+import native
 from distribution import BASE, put, serial, sha, validate, install
-from spatial import box, Point, Polygon, LineString, tile_id
+from spatial import tile_id
 import publish
 
 
@@ -56,10 +56,23 @@ def build(root, variant, run):
     root.mkdir(exist_ok=True)
     data = bytearray()
     tiles = []
+    with tempfile.TemporaryDirectory() as tmp:
+        cache = Path(tmp)
+        src = native.objects(
+            cache,
+            [
+                (
+                    [(4 + i / 4 + 0.125, 52.125)],
+                    {"waterway": "fuel"} if i in variant else {},
+                )
+                for i in range(3)
+            ],
+        )
+        native.window(cache, [src], (4, 52, 4.75, 52.25))
+        raw_tiles = [p.read_bytes() for p in sorted(cache.glob("*.osea"))]
     for i in range(3):
         b = [4 + i / 4, 52, 4 + (i + 1) / 4, 52.25]
-        levels = [(Polygon(), box(*b))] * 5
-        raw = pack_tile(b, blocks(b, levels, [], i in variant), 19)
+        raw = raw_tiles[i]
         tiles.append(
             dict(
                 id=tile_id(b) + ".osea",
@@ -192,20 +205,6 @@ def test(root, cli):
             )
 
 
-def anchor():
-    g = LineString([(0.2, 0.1), (0.25, 0.1), (0.22, 0.1399999)])
-    p = g.interpolate(0.5, normalized=True)
-    f = fragment(dict(g=g, anchor=p, display=g.bounds, symbol=True), (0, 0, 0.25, 0.25))
-    assert f["owner"] and f["anchorE7"][0] == 2499999
-    h = LineString([(-0.01, 0.1), (0.01, 0.1)])
-    for x, want in [(-0.00000004, -1), (0.0, 0)]:
-        r = dict(g=h, anchor=Point(x, 0.1), display=h.bounds, symbol=True)
-        a, b = [fragment(r, b) for b in [(-0.25, 0, 0, 0.25), (0, 0, 0.25, 0.25)]]
-        assert a["anchorE7"] == b["anchorE7"] == [want, 1000000]
-        assert a["owner"] == (x < 0) and a["owner"] != b["owner"]
-
-
 if __name__ == "__main__":
-    anchor()
     with tempfile.TemporaryDirectory() as tmp:
         test(Path(tmp), sys.argv[1])

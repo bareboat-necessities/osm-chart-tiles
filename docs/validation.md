@@ -53,7 +53,7 @@ The PNG compares 1:6,000, 1:25,000 and 1:150,000 at fixed cameras to isolate thr
 
 ## Grid and service limits
 
-Run `python tools/grid.py cache monaco amsterdam helsinki` to repeat the fixed-area comparison. The test composes each region once on the envelope of the half-degree cells, then clips and encodes that same surface and feature set at all three steps. Each trial reads the original sample viewport at 1:25,000 using the standalone reader. View bytes sum the lengths of directly intersecting tiles. Decoded bytes reflect just the selected frames. Owners count anchors inside the camera rectangle. These measurements exclude network transfers, adjacent symbol buffers and pack caching.
+The original fixed-area comparison used the retired generator at commit `7336b4d`. The test composes each region once on the envelope of the half-degree cells, then clips and encodes that same surface and feature set at all three steps. Each trial reads the original sample viewport at 1:25,000 using the standalone reader. View bytes sum the lengths of directly intersecting tiles. Decoded bytes reflect just the selected frames. Owners count anchors inside the camera rectangle. These measurements exclude network transfers, adjacent symbol buffers and pack caching.
 
 | Region | Step | Tiles | All bytes | Encode s | View bytes | Decoded bytes | Owners |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -91,3 +91,28 @@ The [fixed release](https://github.com/bareboat-necessities/osm-chart-tiles/rele
 A local replay of the 12 December 2026 Geofabrik split from Actions run 49407018441 used the original 12-tile release as its baseline. Adding Asturias, Cantabria and their shared cells produced 23, 28 and 31 active tiles respectively. The independent reader verified each combined catalog. Replaying Asturias alone changed zero tiles.
 
 The Venice cell at 12.25–12.50° E, 45.25–45.50° N used the routed nord-est extract with regional policy 3. The Venezia island relation r4817103 has no holes. Applying that polygon over all water erased the Grand Canal w173196996 and other mapped canals. The overlay now keeps complete smaller water polygons in an island and smaller islands in those waters, comparing source areas before clipping. The five-level audit and reader verification passed. At 1:25,000 this cell returns 6,268 building footprints and 607 features with structured names. These are query counts, not simultaneous text labels. The independent preview selects labels at owned anchors with collision checks.
+
+## Native translator comparison
+
+Local amd64, cached inputs, three build workers, Zstandard 19 for both versions. The reference is commit `7336b4d`. Times are single wall-clock observations in seconds, excluding downloads. Each sample used the same PBF and cell list before and after. The Helsinki sample is a BBBike extract and the Malta sample a Geofabrik split from December 12, 2026.
+
+| Sample | Previous route + build | C++ route + build | Previous / current distinct OSM IDs | Geographic names at 1:100,000 |
+|---|---:|---:|---:|---:|
+| Malta, 4 cells | 9.47 + 12.42 | 1.06 + 6.98 | 5,473 / 7,631 | 38 / 168 |
+| Helsinki, 2 cells | 55.10 + 21.40 | 4.69 + 14.88 | 15,029 / 23,521 | 39 / 574 |
+
+The identity comparison used unfiltered reader dumps, collapsing components and fragments by typed OSM ID. All previously retained non-building IDs survived in both samples. Nine ordinary building IDs dropped around the recalculated shoreline threshold. Counts at scale measure distinct owner anchors with geographic names before renderer collision suppression.
+
+A separate 135-cell Ladoga and Neva exercise used only the 661,437,979-byte Geofabrik northwestern district PBF dated 261212. Production adds Finland where the padded plan requires it. The single-source run is a diagnostic, unsuitable for publishing. The source comparison used tagged nodes strictly inside decoded lake relation 21149039 and river relation 2599821. It examined seamarks, waterway, landform, structure, leisure, historic, access, hazard, emergency, service and place tags. Of 414 matching nodes inside Ladoga, the initial C++ pass kept 333 and the revised pass kept 405. Of 30 inside the Neva it kept 19 and then 22. The remaining sampled omissions include benches, a restaurant, a café, surveillance cameras and land-oriented points. This is a point sample, not a completeness estimate for ways, relations or all Europe.
+
+A separate way check joined source OSM IDs to the unfiltered reader dump. It tested selected tagged ways whose paths intersected the decoded water polygons, including their boundaries. The sample window for the first vertex was 29–34° E and 59–63° N. It excluded 230 Ladoga and 33 Neva administrative boundaries. Before adding cable crossings, the only other missing IDs in this sample were ways 508689420, 824088644 and 824088645 on the Валаам - Ляскеля route. Each has `power=cable` and `layer=-1` with a source note questioning its course. The translator keeps those notes and leaves vertical placement unspecified.
+
+| Selected ways | Matched source IDs | Piers | Ferry routes | Ways tagged bridge |
+|---|---:|---:|---:|---:|
+| Ladoga | 3,083 / 3,083 | 671 | 23 | 37 |
+| Neva | 282 / 282 | 101 | 6 | 64 |
+
+These counts compare identities. They cannot establish the accuracy of every coordinate, the completeness of the underlying map or the number of objects visible at any particular scale.
+
+The 10–20 minute continental target is unverified. It depends on upstream throughput, Actions scheduling, worker resources, shared-edge checks and release staging. None of these local measurements represents a Raspberry Pi.
+

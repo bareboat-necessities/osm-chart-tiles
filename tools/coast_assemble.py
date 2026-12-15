@@ -64,16 +64,19 @@ def assemble(plan, src, out, consume=False, *, jobs=None, offshore=None):
     out.mkdir(parents=True, exist_ok=True)
     c = template()
     c.update(
-        profile="Coastal Europe community preview. Not for navigation. Final S-101 FC verification pending.",
+        profile="European coasts and inland waterways community preview. Not for navigation. Final S-101 FC verification pending.",
         thematicCoverage="Full cells with OSM input limited to listed Geofabrik extracts. Consult tile.inputs, sourceOrder and sourceInventory. Empty areas do not imply safe water.",
         coastalPolicy=plan["policy"],
         extractIndexSha256=plan["indexSha256"],
         pilot=plan["pilot"],
-        sourceOrder=sorted(plan["sources"]),
+        sourceOrder=plan.get("sourceOrder", sorted(plan["sources"])),
         sourceInventory={},
         regions={},
-        scamin=4,
+        scamin=5,
     )
+    for key in ("inlandIndexSha256", "inlandPolicySha256"):
+        if key in plan:
+            c[key] = plan[key]
     reports = {}
     edges = {}
     expected = sha(serial(plan))

@@ -7,3 +7,4 @@ zstandard==0.25.0
 cbor2==6.3.0
 Pillow==13.0.0
 rasterio==1.5.2
+pyshp==2.3.1

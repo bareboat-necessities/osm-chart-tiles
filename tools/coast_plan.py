@@ -100,7 +100,7 @@ def sources(policy, idx):
     return result
 
 
-def plan(cells, policy, idx, pilot=None):
+def plan(cells, policy, idx, pilot=None, subset=False):
     src = sources(policy, idx)
     if pilot and pilot not in src:
         raise ValueError("unknown coastal source")
@@ -121,7 +121,9 @@ def plan(cells, policy, idx, pilot=None):
             )
         )
         work.append([cell, active])
-    return split(policy, {k: v[0] for k, v in src.items()}, work, pilot)
+    if subset:
+        keys = {k for _, names in work for k in names}
+    return split(policy, {k: src[k][0] for k in keys}, work, pilot)
 
 
 def split(policy, urls, work, pilot):
@@ -152,14 +154,20 @@ def regional(plan, size=72):
     from collections import defaultdict
 
     groups = defaultdict(list)
+    previous = coastal_cells() if "inlandIndexSha256" in plan else None
     for job in plan["jobs"].values():
         for cell, names in job["cells"]:
-            groups[tuple(names)].append(cell)
+            prefix = (
+                "inland-"
+                if previous is not None and tuple(cell) not in previous
+                else ""
+            )
+            groups[prefix, tuple(names)].append(cell)
     jobs = {}
-    for inputs, cells in sorted(groups.items()):
+    for (prefix, inputs), cells in sorted(groups.items()):
         cells.sort(key=lambda p: (p[0] // 6, p[1] // 6, p[0], p[1]))
         for i in range(0, len(cells), size):
-            key = "+".join(inputs) + f"-{i // size:03}"
+            key = prefix + "+".join(inputs) + f"-{i // size:03}"
             jobs[key] = dict(
                 inputs=list(inputs),
                 cells=[[cell, list(inputs)] for cell in cells[i : i + size]],
@@ -207,8 +215,7 @@ def write_coverage(result, target):
     )
 
 
-def pinned(policy, pilot):
-    doc = config("coast-grid-v1")
+def load_grid(policy, doc, pilot):
     if signature(policy) != doc["policySha256"]:
         raise ValueError("regenerate coastal configuration")
     urls = doc["urls"]
@@ -233,6 +240,106 @@ def pinned(policy, pilot):
     result = split(policy, urls, work, pilot)
     result["indexSha256"] = doc["indexSha256"]
     return result
+
+
+def inland_cells(policy):
+    for view in policy["windows"].values():
+        for x, y, _, _ in tiles(view):
+            yield int(x * 4), int(y * 4)
+
+
+def grid_rows(doc):
+    for names, runs in doc["coverage"]:
+        for y, start, end in runs:
+            for x in range(start, end):
+                yield ((x, y), names)
+
+
+def coastal_cells():
+    return {cell for cell, names in grid_rows(config("coast-grid-v1"))}
+
+
+def pinned(policy, pilot):
+    # Keep existing pack identities and source ordinals stable as coverage grows.
+    coast = config("coast-grid-v1")
+    inland = config("inland-grid-v1")
+    extension = config("inland-v1")
+    if signature(extension) != inland["policySha256"]:
+        raise ValueError("regenerate inland configuration")
+    all_urls = dict(coast["urls"], **inland["urls"])
+    if set(all_urls) - set(coast["urls"]) != set(extension["additionalSources"]):
+        raise ValueError("inland input mismatch")
+    merged = dict(coast, urls=all_urls, coverage=coast["coverage"] + inland["coverage"])
+    if signature(policy) != coast["policySha256"]:
+        raise ValueError("regenerate coastal configuration")
+    extended = dict(
+        policy,
+        sourceGroups=dict(
+            policy["sourceGroups"], inland=extension["additionalSources"]
+        ),
+    )
+    merged["policySha256"] = signature(extended)
+    result = load_grid(extended, merged, pilot)
+    result["inlandIndexSha256"] = inland["indexSha256"]
+    result["inlandPolicySha256"] = inland["policySha256"]
+    result["sourceOrder"] = [
+        k
+        for k in sorted(coast["urls"]) + sorted(extension["additionalSources"])
+        if k in result["sources"]
+    ]
+    if not pilot and set(inland_cells(extension)) - {
+        cell for cell, _ in grid_rows(merged)
+    }:
+        raise ValueError("missing inland window")
+    return result
+
+
+def inland_grid(cache, target):
+    # Public-domain selection masks only. Never passed to a chart worker.
+    import fiona
+
+    policy, coast = config("inland-v1"), config("coast-v1")
+    rule = policy["selection"]
+    envelope = s.Polygon(rule["envelope"])
+    cells = set(inland_cells(policy))
+    for dataset in ("rivers_lake_centerlines", "lakes"):
+        path = cache / (dataset + ".zip")
+        fetch(dict(url=rule["base"] + dataset + ".zip", sha256=rule[dataset]), path)
+        with fiona.open("zip://" + str(path.resolve())) as src:
+            for obj in src.filter(bbox=envelope.bounds):
+                prop = obj.properties
+                if prop["scalerank"] > rule["maxRank"] and not {
+                    prop["name"],
+                    prop["name_en"],
+                }.intersection(rule["also"]):
+                    continue
+                shape = s.geometry.shape(obj.geometry)
+                if not shape.is_valid:
+                    shape = s.make_valid(shape)
+                shape = shape.intersection(envelope)
+                if shape.is_empty:
+                    continue
+                shape = shape.buffer(rule["marginDegrees"])
+                rects = np.array(list(tiles(shape.bounds)))
+                if not len(rects):
+                    continue
+                s.prepare(shape)
+                for x, y, _, _ in rects[s.intersects(shape, s.box(*rects.T))]:
+                    cells.add((round(x * 4), round(y * 4)))
+    idx = cache / "geofabrik.json"
+    digest = fetch(dict(url=coast["index"], bytes=24 << 20), idx)
+    groups = dict(coast["sourceGroups"], inland=policy["additionalSources"])
+    result = plan(
+        cells - coastal_cells(),
+        dict(coast, sourceGroups=groups),
+        json.loads(idx.read_bytes()),
+        subset=True,
+    )
+    result.update(indexSha256=digest, policy=policy)
+    result["sources"] = {
+        k: v for k, v in result["sources"].items() if k in policy["additionalSources"]
+    }
+    write_coverage(result, target)
 
 
 def refresh(cache, policy):
@@ -288,11 +395,13 @@ def main(cache, out, pilot, new_grid=None):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             # Start the larger extracts first to limit the idle tail of the matrix.
             heavy = [
+                "northwestern-fed-district",
                 "england",
                 "sweden",
                 "netherlands",
                 "finland",
-                "northwestern-fed-district",
+                "volga-fed-district",
+                "central-fed-district",
                 "turkey",
                 "ukraine",
                 "nord-est",
@@ -317,5 +426,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--pilot")
     parser.add_argument("--write-grid", type=Path)
+    parser.add_argument("--inland", action="store_true")
     args = parser.parse_args()
-    main(args.cache, args.output, args.pilot, args.write_grid)
+    if args.inland:
+        inland_grid(args.cache, args.output)
+    else:
+        main(args.cache, args.output, args.pilot, args.write_grid)

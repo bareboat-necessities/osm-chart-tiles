@@ -4,49 +4,53 @@ import sys, unittest, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import numpy as np
-from shapely.geometry import box, Point
-from model import (
-    attributes,
-    classify,
-    components,
-    lights,
-    scales,
-    chart_names,
-    BINDINGS,
-)
-from objects import Store
 from compare import changes
 from references import collect
-from generate import hazard_coverage
-from sources import config
-from spatial import offshore, partition, project
+from native import classify, objects, dump, window
+from shapely.geometry import box, Point, Polygon
+from shapely.ops import unary_union
+from xml.etree import ElementTree as ET
+import json
+
+READER = Path(sys.argv.pop(1))
+
+
+def area(bounds):
+    return list(box(*bounds).exterior.coords)
+
+
+def geometry(row):
+    parts = []
+    for path in row["paths"]:
+        if path[0] == 2:
+            parts.append([])
+        coords = [(x / 1e7, y / 1e7) for x, y in zip(path[1::2], path[2::2])]
+        parts[-1].append(coords)
+    return unary_union([Polygon(part[0], part[1:]) for part in parts])
 
 
 class Policy(unittest.TestCase):
-    def test_mixed_harbour_site(self):
-        # Porto di Ravenna r4820206 combines polygon and linear members.
-        from shapely.geometry import GeometryCollection, LineString
-        from codec import fragment
+    def generate(self, items, view=(0, 0, 0.5, 0.25), land=(-1, -1, 1, 0.125)):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            report = window(root, [objects(root, items)], view, land)
+            return dump(READER, root), report
 
-        site = GeometryCollection(
-            [box(0.2, 0.2, 1.2, 0.6), LineString([(0.5, 0.8), (1.4, 0.8)])]
-        )
-        row = dict(
-            id="r4820206/HarbourFacility",
-            g=site,
-            display=site.bounds,
-            symbol=True,
-            anchor=site.representative_point(),
-        )
-        tiles = [fragment(row, (i, 0, i + 1, 1)) for i in range(2)]
-        self.assertEqual(sum(f["owner"] for f in tiles), 1)
-        for f in tiles:
-            self.assertEqual(f["id"], row["id"])
-            self.assertEqual([path[0] for path in f["paths"]], [2, 1])
-            self.assertTrue(f["edges"])
-            for line in f["edges"]:
-                self.assertFalse(line[1] == 10000000 and all(x == 0 for x in line[3::2]))
+    def test_elect_revisions_before_admission(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            old, new = root / "old.osm", root / "new.osm"
+            old.write_text(
+                '<osm version="0.6"><node id="1" version="1" lon="0.1" lat="0.15"><tag k="waterway" v="fuel"/></node><node id="2" version="1" lon="0.15" lat="0.15"/><way id="5" version="1"><nd ref="1"/><nd ref="2"/><tag k="waterway" v="fairway"/></way><way id="6" version="1"><nd ref="1"/><nd ref="2"/><tag k="route" v="ferry"/></way></osm>'
+            )
+            new.write_text(
+                '<osm version="0.6"><node id="1" version="2" lon="0.11" lat="0.16"/><way id="6" version="2"><nd ref="1"/><nd ref="2"/></way></osm>'
+            )
+            for sources in ([old, new], [new, old]):
+                window(root, sources)
+                (feature,) = dump(READER, root, "--features-only")
+                self.assertEqual(feature["id"], "w5/Fairway")
+                self.assertEqual(feature["paths"][0][1:3], [1100000, 1600000])
 
     def test_preservation_regressions(self):
         a = dict(
@@ -74,107 +78,6 @@ class Policy(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unaccounted source keys"):
             changes({"port": a}, {"port": dict(a, mappedSource={})})
 
-    def test_missing_hazard_context(self):
-        spec = config("europe-v1")["regions"]["offshore"]
-        self.assertTrue(hazard_coverage(spec).covers(box(*spec["view"])))
-        spec["inputs"].pop()
-        self.assertIsNone(hazard_coverage(spec))
-        self.assertIsNone(hazard_coverage({}))
-
-    def test_water_context(self):
-        class Model:
-            bounds = (-180, -90, 180, 90)
-
-            def window(self, *bounds):
-                return bounds
-
-            def read(self, *a, **kw):
-                return self.values
-
-        model = Model()
-        area = box(3, 65, 3.25, 65.25)
-        island = box(3.28, 65, 3.29, 65.01)
-        distant = box(5, 65, 5.01, 65.01)
-        model.values = np.ma.array([[-310.0, -420.0]])
-        self.assertTrue(offshore(area, distant, [], model))
-        self.assertFalse(offshore(area, island, [], model))
-        self.assertFalse(offshore(area, distant, [Point(3.26, 65.1)], model))
-        self.assertFalse(offshore(area, distant, [], None))
-        model.values[0, 0] = -50
-        self.assertFalse(offshore(area, distant, [], model))
-        model.values[0, 0] = np.ma.masked
-        self.assertFalse(offshore(area, distant, [], model))
-
-    def test_island_channel(self):
-        rect = box(12, 45, 12.25, 45.25)
-        water = box(12.02, 45.02, 12.22, 45.22).difference(
-            box(12.1, 45.1, 12.11, 45.11)
-        )
-        water = water.union(box(12.219, 45.103, 12.25, 45.10305))
-        land, sea = partition(rect.difference(water), rect)
-        self.assertTrue(land.covers(Point(12.105, 45.105)))
-        self.assertTrue(sea.covers(Point(12.24, 45.10302)))
-        self.assertAlmostEqual(land.union(sea).area, rect.area)
-
-    def test_venice_island_overlays(self):
-        from spatial import island_land
-
-        lagoon = box(0, 0, 5, 5)
-        island = box(1, 1, 4, 4)
-        canal = box(0, 2, 5, 2.3)
-        islet = box(2.1, 2.1, 2.2, 2.2)
-        for window in (lagoon, box(2, 1.9, 3, 2.4)):
-            dry = island_land(window, [island, islet], [lagoon, canal], window.boundary)
-            self.assertTrue(dry.covers(Point(2.15, 2.15)))
-            self.assertTrue(dry.covers(Point(2.15, 1.95)))
-            self.assertFalse(dry.covers(Point(2.5, 2.15)))
-
-    def test_water_within_an_island(self):
-        # Four alternating levels, all encoded as direct members of one relation.
-        import json
-
-        db = Store(":memory:")
-        db.load([])
-
-        def add(key, tags, refs):
-            db.db.execute(
-                "INSERT INTO obj VALUES (?,1,?,?,0,'')",
-                (key, json.dumps(tags), json.dumps(refs)),
-            )
-
-        refs = []
-        for i in range(4):
-            nodes = []
-            for j, xy in enumerate(
-                list(box(i, i, 10 - i, 10 - i).exterior.coords)[:-1]
-            ):
-                key = f"n{i*10+j}"
-                add(key, {}, xy)
-                nodes.append(key)
-            add(f"w{i}", {}, nodes + [nodes[0]])
-            refs.append([f"w{i}", "inner" if i % 2 else "outer"])
-        add("r1", {"type": "multipolygon", "natural": "water"}, refs)
-        water = db.geometry("r1")
-        self.assertTrue(water.is_valid)
-        self.assertEqual(
-            [water.covers(Point(i + 0.5, 5)) for i in range(4)],
-            [True, False, True, False],
-        )
-        self.assertAlmostEqual(water.area, 100 - 64 + 36 - 16)
-        db.db.close()
-
-    def test_revision_merge(self):
-        with tempfile.TemporaryDirectory() as d:
-            db = Store(Path(d) / "objects.sqlite")
-            for version in [2, 1, 3, 1]:
-                f = Path(d) / "source.osm"
-                f.write_text(
-                    f'<osm version="0.6"><node id="37" version="{version}" lon="1" lat="45"><tag k="ref" v="{version}"/></node></osm>'
-                )
-                db.load([f])
-            self.assertEqual(db.find("n37")[0], {"ref": "3"})
-            db.db.close()
-
     def test_regional_references_only(self):
         relation = '<relation id="55" version="2"><member type="way" ref="5" role="outer"/><tag k="type" v="multipolygon"/><tag k="boundary" v="marine_protected_area"/></relation>'
         with tempfile.TemporaryDirectory() as d:
@@ -192,159 +95,15 @@ class Policy(unittest.TestCase):
             )
             stats = collect([primary], region, selected)
             self.assertEqual(stats["matchedRelations"], 1)
-            db = Store(":memory:")
-            db.load([primary, selected], references_from=1)
-            self.assertAlmostEqual(db.geometry("r55").area, 0.5)
-            self.assertEqual(db.find("n1")[0]["leisure"], "marina")
-            self.assertEqual([k for k, _, _ in db.candidates()], ["r55"])
-            with self.assertRaisesRegex(ValueError, "missing-reference"):
-                db.find("n4")
-            db.db.close()
-
-    def test_restrictions(self):
-        t = {
-            "leisure": "nature_reserve",
-            "anchoring": "no",
-            "anchoring:conditional": "yes @ (May)",
-            "fishing": "no",
-            "entry": "no",
-            "maxspeed:boat": "4 knots",
-        }
-        a = attributes("RestrictedArea", t)
-        self.assertEqual(a["restriction"], [3, 7, 27])
-        self.assertEqual(a["categoryOfRestrictedArea"], [4])
-        self.assertEqual(attributes("RestrictedArea", {"protect_class": "2"}), {})
-
-    def test_unknown_is_distinct(self):
-        self.assertEqual(
-            attributes("Bridge", {"bridge:movable": "no"})["openingBridge"], False
-        )
-        self.assertNotIn("openingBridge", attributes("Bridge", {}))
-        self.assertEqual(
-            attributes(
-                "UnderwaterAwashRock",
-                {"seamark:type": "rock", "seamark:rock:depth": "0"},
-            )["valueOfSounding"],
-            0,
-        )
-        self.assertNotIn(
-            "valueOfSounding",
-            attributes(
-                "UnderwaterAwashRock",
-                {"seamark:type": "rock", "seamark:rock:depth": "6 ft"},
-            ),
-        )
-        self.assertNotIn(
-            "SpanFixed", [k for k, a, p in components({"maxheight": "3"}, ["Bridge"])]
-        )
-
-    def test_local_names_and_waterfront_scale(self):
-        names, keys = chart_names(
-            {"name": "Venezia", "name:it": "Venezia", "name:en": "Venice"}
-        )
-        self.assertEqual(
-            names,
-            [
-                {"name": "Venezia", "language": "ita", "nameUsage": 1},
-                {"name": "Venice", "language": "eng", "nameUsage": 2},
-            ],
-        )
-        self.assertEqual(keys, {"name", "name:it", "name:en"})
-        self.assertEqual(BINDINGS["featureName"]["nameUsage"], [0, 1, [1, 2]])
-        self.assertEqual(chart_names({"name": "Giudecca"})[0][0]["language"], "und")
-        self.assertEqual(chart_names({"name:en": "Venice"})[0][0]["language"], "eng")
-        self.assertEqual(chart_names({"name": "  "})[0], [])
-        self.assertEqual(
-            classify(
-                {"natural": "water", "water": "lagoon", "name": "Laguna di Venezia"}
-            ),
-            ["SeaAreaNamedWaterArea"],
-        )
-        items = []
-        for i, (width, kind) in enumerate(
-            [
-                (4, "Building"),
-                (22, "Building"),
-                (90, "Building"),
-                (900, "LandArea"),
-                (2100, "Canal"),
-            ]
-        ):
-            g = box(0, 0, width, 3)
-            items.append(
-                dict(
-                    osm=str(i),
-                    g=g,
-                    anchor=g.centroid,
-                    attrs={},
-                    tags={"name": "Local"} if i >= 3 else {},
-                    **{"class": kind},
-                )
-            )
-        scales(items, lambda g: g)
-        self.assertEqual([r["scale"] for r in items[:3]], [7999, 29999, 59999])
-        self.assertGreaterEqual(items[3]["scale"], 119999)
-        self.assertGreaterEqual(items[4]["scale"], 59999)
-
-    def test_context_on_both_sides(self):
-        def run(reverse):
-            items = []
-            for i in range(24):
-                p = Point(4.2498 + i * 0.00002, 52.1)
-                items.append(
-                    {
-                        "class": "LateralBuoy",
-                        "osm": str(i),
-                        "anchor": p,
-                        "g": p,
-                        "attrs": {},
-                        "tags": {"seamark:light:range": "18"} if i == 0 else {},
-                    }
-                )
-            if reverse:
-                items.reverse()
-            scales(items, project((4, 52, 4.5, 52.25)))
-            return {r["osm"]: r["scale"] for r in items}
-
-        values = run(False)
-        self.assertEqual(values, run(True))
-        self.assertGreater(values["0"], values["12"])
-        self.assertLess(values["12"], 89999)
-
-    def test_approach_aids_and_names(self):
-        def row(key, kind, geometry, **tags):
-            return dict(
-                osm=key,
-                tags=tags,
-                g=geometry,
-                anchor=geometry.representative_point(),
-                attrs={},
-                **{"class": kind},
-            )
-
-        p = Point(25, 60.1)
-        light = row("n1", "LightAllAround", p)
-        buoy = row("n1", "LateralBuoy", p)
-        other = row("n2", "CardinalBuoy", Point(24.999, 60.1))
-        town = row("n3", "LandRegion", p, name="Helsinki", place="city")
-        island = row(
-            "w1", "LandArea", box(24.98, 60.09, 25.02, 60.11), name="Vallisaari"
-        )
-        shore = [row(f"w{i}", "ShorelineConstruction", p) for i in range(2, 50)]
-        items = [light, buoy, other, island, town, *shore]
-        scales(items, project((24.75, 60, 25.25, 60.25)))
-        self.assertEqual(classify(town["tags"]), ["LandRegion"])
-        self.assertEqual(classify(dict(town["tags"], boundary="administrative")), [])
-        self.assertGreaterEqual(light["scale"], 90000)
-        self.assertEqual(light["scale"], buoy["scale"])
-        self.assertGreaterEqual(other["scale"], 45000)
-        self.assertLess(other["scale"], light["scale"])
-        self.assertGreaterEqual(town["scale"], 90000)
-        self.assertGreaterEqual(island["scale"], 90000)
-        self.assertTrue(all(r["scale"] < 22000 for r in shore))
+            window(Path(d), [primary, selected], (1, 1, 1.25, 1.25), primary=1)
+            (feature,) = dump(READER, Path(d), "--features-only")
+            self.assertEqual(feature["id"], "r55/RestrictedArea")
+            self.assertAlmostEqual(geometry(feature).area, 0.03125)
 
     def test_no_nautical_inference(self):
-        self.assertEqual(classify({"amenity": "fuel", "fuel:diesel": "yes"}), [])
+        self.assertNotIn(
+            "SmallCraftFacility", classify({"amenity": "fuel", "fuel:diesel": "yes"})
+        )
         self.assertEqual(
             classify({"amenity": "fuel", "boat": "yes"}), ["SmallCraftFacility"]
         )
@@ -359,6 +118,299 @@ class Policy(unittest.TestCase):
             "osea:Nautical",
             classify({"seamark:type": "future-class", "building": "yes"}),
         )
+
+    def test_geographic_names(self):
+        cases = [
+            {
+                "name": "Ладожское озеро",
+                "name:ru": "Ладожское озеро",
+                "name:en": "Lake Ladoga",
+                "name:fi": "Laatokka",
+            },
+            {"name:el": "Κέρκυρα"},
+            {"name:sr-Latn": "Šabac"},
+            {"name:uk": "Київ"},
+            {"name:pl": "Gdańsk"},
+            {"name": "Göteborg"},
+            {"name": "Åland"},
+            {"name": "Venezia", "name:it": "Venezia", "name:en": "Venice"},
+        ]
+        rows, _ = self.generate(
+            [
+                ([(0.05 + i * 0.04, 0.145)], dict(place="city", **t))
+                for i, t in enumerate(cases)
+            ]
+        )
+        cities = [r for r in rows if r["type"] == "LandRegion"]
+        self.assertEqual(len(cities), len(cases))
+        for r in cities:
+            tag = r["source"]
+            a = r["attributes"]
+            self.assertGreater(a["scaleMinimum"], 500000)
+            self.assertEqual(a["featureName"][0]["nameUsage"], 1)
+            self.assertEqual(
+                {v["name"] for v in a["featureName"]},
+                {v for k, v in tag.items() if k.startswith("name")},
+            )
+            if tag.get("name") == "Ладожское озеро":
+                self.assertEqual(a["featureName"][0]["language"], "rus")
+
+    def test_inside_water(self):
+        points = [
+            {"natural": "stone"},
+            {"historic": "wreck"},
+            {"natural": "rock"},
+            {"waterway": "fairway"},
+            {
+                "seamark:type": "rock",
+                "seamark:rock:depth": "0",
+                "seamark:rock:water_level": "submerged",
+            },
+            {"amenity": "fuel"},
+            {"leisure": "fishing"},
+            {"ford": "yes"},
+            {"whitewater": "put_in;egress"},
+            {"waterway": "fuel"},
+            {"man_made": "pier"},
+            {"seamark:type": "buoy_lateral", "seamark:light:colour": "purple"},
+            {"seamark:type": "rock", "seamark:rock:depth": "6 ft"},
+        ]
+        wet = [
+            (
+                area((0.02, 0.02, 0.47, 0.23)),
+                {"natural": "water", "water": "lake", "name": "Lake"},
+            )
+        ]
+        wet += [([(0.11 + i * 0.01, 0.1)], t) for i, t in enumerate(points)]
+        wet += [
+            ([(0.01, 0.01)], {"natural": "stone"}),
+            ([(0.01, 0.01)], {"amenity": "fuel"}),
+            ([(0.17, 0.1)], {"amenity": "bench"}),
+        ]
+        rows, report = self.generate(wet, land=(-1, -1, 1, 1))
+        nodes = {r["id"].split("/")[0]: r for r in rows if r["id"].startswith("n")}
+        self.assertEqual(len(nodes), len(points))
+        for r in nodes.values():
+            if r["type"] == "UnderwaterAwashRock":
+                if r["source"]["seamark:rock:depth"] == "0":
+                    self.assertEqual(r["attributes"]["valueOfSounding"], 0)
+                    self.assertEqual(r["attributes"]["waterLevelEffect"], 3)
+                else:
+                    self.assertNotIn("valueOfSounding", r["attributes"])
+        self.assertIn("seamark:light:colour=purple", report["unknown"])
+        self.assertEqual(sum(r["type"] == "osea:FuelLocation" for r in rows), 1)
+        self.assertEqual(sum(r["type"] == "SmallCraftFacility" for r in rows), 1)
+        self.assertTrue(
+            all(
+                not r["attributes"]["osea:reducePattern"]
+                for r in rows
+                if r["type"] == "UnsurveyedArea"
+            )
+        )
+
+    def test_water_crossings(self):
+        rows, _ = self.generate(
+            [
+                (
+                    area((0.02, 0.02, 0.48, 0.2)),
+                    {"natural": "water", "water": "lake"},
+                ),
+                (
+                    [(0.01, 0.1), (0.49, 0.1)],
+                    {"power": "cable", "layer": "-1", "name": "Валаам - Ляскеля"},
+                ),
+                ([(0.03, 0.01), (0.12, 0.01)], {"power": "cable"}),
+                ([(0.05, 0.1), (0.08, 0.1)], {"telecom": "cable"}),
+                ([(0.09, 0.08)], {"highway": "ford"}),
+            ],
+            land=(-1, -1, 1, 1),
+        )
+        crossings = [r for r in rows if r["type"] == "osea:CableCrossing"]
+        self.assertEqual(len(crossings), 3)
+        power = [r for r in crossings if r["source"].get("power")]
+        self.assertEqual(len(power), 2)
+        self.assertEqual(len({r["id"] for r in power}), 1)
+        self.assertTrue(all(r["source"]["layer"] == "-1" for r in power))
+        self.assertTrue(all(r["source"]["name"] == "Валаам - Ляскеля" for r in power))
+        self.assertFalse(
+            any(r["type"] in ("CableSubmarine", "CableOverhead") for r in rows)
+        )
+        self.assertTrue(any(r["type"] == "osea:Ford" for r in rows))
+        self.assertEqual(
+            classify({"power": "cable", "seamark:type": "cable_submarine"}),
+            ["CableSubmarine"],
+        )
+
+    def test_non_seamark_families(self):
+        for tags, expected in [
+            ({"historic": "wreck"}, "Wreck"),
+            ({"location": "underwater", "power": "cable"}, "CableSubmarine"),
+            ({"emergency": "marine_rescue"}, "RescueStation"),
+            ({"shop": "chandlery"}, "SmallCraftFacility"),
+            ({"natural": "wetland", "wetland": "tidalflat"}, "osea:IntertidalArea"),
+            ({"man_made": "tower"}, "Landmark"),
+            ({"natural": "cape"}, "LandRegion"),
+            ({"seamark:buoy_lateral:category": "port"}, "LateralBuoy"),
+        ]:
+            self.assertIn(expected, classify(tags))
+
+    def test_venice_canals(self):
+        rows, _ = self.generate(
+            [
+                (
+                    area((0.02, 0.02, 0.48, 0.22)),
+                    {"water": "lagoon", "natural": "water", "name": "Laguna"},
+                ),
+                (
+                    area((0.05, 0.05, 0.42, 0.2)),
+                    {"place": "island", "name": "Giudecca"},
+                ),
+                (area((0.03, 0.1, 0.46, 0.12)), {"water": "canal", "natural": "water"}),
+                (
+                    area((0.14, 0.105, 0.16, 0.115)),
+                    {"place": "islet", "name": "Piccola"},
+                ),
+                (area((0.06, 0.05, 0.08, 0.09)), {"leisure": "marina"}),
+                (area((0.04, 0.05, 0.06, 0.08)), {"boundary": "marine_protected_area"}),
+            ]
+        )
+        dry = unary_union(
+            [geometry(r) for r in rows if r["type"] == "LandArea" and not r["origin"]]
+        )
+        self.assertTrue(dry.contains(Point(0.15, 0.11)))
+        self.assertTrue(dry.contains(Point(0.07, 0.06)))
+        self.assertFalse(dry.contains(Point(0.25, 0.11)))
+        self.assertFalse(dry.contains(Point(0.04, 0.075)))
+        island = [r for r in rows if r["id"] == "w2/LandArea"]
+        self.assertEqual(len(island), 2)
+        self.assertEqual(sum(r["owner"] for r in island), 1)
+        self.assertGreater(island[0]["attributes"]["scaleMinimum"], 100000)
+
+    def test_nested_water(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            p = objects(
+                root,
+                [
+                    (area((i / 100, i / 100, 0.2 - i / 100, 0.2 - i / 100)), {})
+                    for i in range(1, 5)
+                ],
+            )
+            doc = ET.parse(p)
+            r = ET.SubElement(doc.getroot(), "relation", id="10", version="1")
+            for i in range(1, 5):
+                ET.SubElement(
+                    r,
+                    "member",
+                    type="way",
+                    ref=str(i),
+                    role="outer" if i % 2 else "inner",
+                )
+            for k, v in dict(
+                type="multipolygon", natural="water", water="lake"
+            ).items():
+                ET.SubElement(r, "tag", k=k, v=v)
+            doc.write(p)
+            window(root, [p])
+            (lake,) = dump(READER, root, "--features-only")
+            shape = geometry(lake)
+            self.assertEqual(
+                [shape.contains(Point(i / 100 + 0.005, 0.1)) for i in range(1, 5)],
+                [True, False, True, False],
+            )
+
+    def test_approach_across_boundary(self):
+        rows, _ = self.generate(
+            [
+                (
+                    [(0.251, 0.15)],
+                    {"seamark:type": "buoy_lateral", "seamark:light:range": "18"},
+                ),
+                ([(0.249, 0.15)], {"seamark:type": "buoy_cardinal"}),
+            ]
+            + [
+                ([(0.248 + i * 0.000001, 0.15)], {"man_made": "pier"})
+                for i in range(45)
+            ]
+        )
+        by = {r["id"]: r["attributes"]["scaleMinimum"] for r in rows if r["origin"]}
+        self.assertGreaterEqual(by["n2/CardinalBuoy"], 45000)
+        self.assertGreater(by["n1/LateralBuoy"], by["n2/CardinalBuoy"])
+        self.assertEqual(len({v for k, v in by.items() if k.startswith("n1/")}), 1)
+        self.assertTrue(
+            all(
+                v < 22000 for k, v in by.items() if k.endswith("/ShorelineConstruction")
+            )
+        )
+
+    def test_waterfront_and_restrictions(self):
+        rows, _ = self.generate(
+            [
+                (area((0.05, 0.01, 0.06, 0.02)), {"building": "yes", "maritime": tag})
+                for tag in ("yes", "no")
+            ]
+            + [
+                (
+                    area(
+                        (
+                            0.11 + i * 0.02,
+                            0.12497,
+                            0.11 + i * 0.02 + size / 111320,
+                            0.124995,
+                        )
+                    ),
+                    {"building": "yes"},
+                )
+                for i, size in enumerate((4, 22, 90))
+            ]
+            + [
+                (
+                    area((0.25, 0.15, 0.26, 0.17)),
+                    {
+                        "leisure": "nature_reserve",
+                        "anchoring": "no",
+                        "anchoring:conditional": "yes @ (May)",
+                        "fishing": "no",
+                        "entry": "no",
+                        "maxspeed:boat": "4 knots",
+                    },
+                ),
+                (
+                    [(0.3, 0.16)],
+                    {"bridge": "yes", "bridge:movable": "no", "maxheight": "3"},
+                ),
+            ]
+        )
+        m = {r["id"]: r["attributes"] for r in rows if r["origin"]}
+        self.assertIn("w1/osea:Nautical", m)
+        self.assertNotIn("w2/Building", m)
+        self.assertEqual(
+            [m[f"w{i}/Building"]["scaleMinimum"] for i in (3, 4, 5)],
+            [7999, 29999, 59999],
+        )
+        self.assertEqual(m["w6/RestrictedArea"]["restriction"], [3, 7, 27])
+        self.assertEqual(m["w6/RestrictedArea"]["categoryOfRestrictedArea"], [4])
+        self.assertIs(
+            next(v["openingBridge"] for k, v in m.items() if k.endswith("/Bridge")),
+            False,
+        )
+        self.assertFalse(any("SpanFixed" in k for k in m))
+
+    def test_anchor(self):
+        rows, _ = self.generate(
+            [
+                ([(0.2, 0.1), (0.25, 0.1), (0.22, 0.1399999)], {"waterway": "river"}),
+                ([(-0.01, 0.1), (0.01, 0.1)], {"waterway": "river"}),
+            ],
+            view=(-0.25, 0, 0.5, 0.25),
+        )
+        (w1,) = [r for r in rows if r["id"] == "w1/River"]
+        self.assertTrue(w1["owner"])
+        self.assertEqual(w1["anchor"][0], 2499999)
+        w2 = [r for r in rows if r["id"] == "w2/River"]
+        self.assertEqual(len(w2), 2)
+        self.assertEqual(sum(r["owner"] for r in w2), 1)
+        self.assertEqual([r["anchor"][0] for r in w2], [0, 0])
 
 
 if __name__ == "__main__":

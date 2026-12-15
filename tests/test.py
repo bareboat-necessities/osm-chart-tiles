@@ -2,7 +2,8 @@ import sys, tempfile, subprocess, json, shutil
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from generate import *
+from native import classify, window
+from spatial import tiles, tile_id, box
 from audit import audit
 from distribution import assemble, validate as verify_catalog, install, serial, sha
 from xml.etree.ElementTree import Element, SubElement, tostring
@@ -123,12 +124,6 @@ def fixture(path):
     path.write_bytes(tostring(root))
 
 
-class World:
-    def compose(self, w, water, islands):
-        land = box(3, 51, 4.2, 53).intersection(w)
-        return [(land, w.difference(land))] * 5
-
-
 def test(root, reader, cli):
     for cat, expected in [
         (None, "osea:Mooring"),
@@ -143,23 +138,12 @@ def test(root, reader, cli):
     assert classify({"amenity": "ferry_terminal", "ferry": "yes"}) == [
         "HarbourFacility"
     ]
-    assert attributes(
-        "UnderwaterAwashRock",
-        {"seamark:type": "rock", "seamark:rock:water_level": "submerged"},
-    ) == {"waterLevelEffect": 3}
     p = root / "fixture.osm"
     fixture(p)
-    db = Store(root / "objects.sqlite")
-    db.load([p, p])
-    grid, levels, rows, report = prepare(
-        db, World(), [4.01, 52.01, 4.49, 52.24], 50, 0.25
-    )
-    assert report["rejections"]["missing-reference"] == 1
-    assert db.geometry("r11").interiors
-    assert not is_water({"leisure": "marina"}) and not is_water(
-        {"boundary": "marine_protected_area"}
-    )
-    assert levels[-1][0].covers(Point(4.15, 52.08))
+    view = [4.01, 52.01, 4.49, 52.24]
+    grid = list(tiles(view))
+    report = window(root, [p, p], view, (3, 51, 4.2, 53))
+    assert report["rejectedDuringIngestion"]["missing-node"] == 1
 
     def read(f, extra=[]):
         r = subprocess.run([cli, f, "--dump", *extra], capture_output=True, check=True)
@@ -168,10 +152,9 @@ def test(root, reader, cli):
     allrows = []
     tiles_out = []
     for b in grid:
-        data = pack_tile(b, blocks(b, levels, rows, False), 19)
         name = tile_id(b) + ".osea"
         f = root / name
-        f.write_bytes(data)
+        data = f.read_bytes()
         subprocess.run([reader, f], check=True)
         decoded = read(f)
         allrows += decoded

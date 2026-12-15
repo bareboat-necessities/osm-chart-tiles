@@ -9,15 +9,14 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from coast import Geography, READER, pbf
+from coast import READER, pbf
 from publication import Release
 from coast_assemble import assemble
 from coast_plan import pinned, regional, config
 from distribution import validate, serial, sha, install
 from rolling import reconcile, ready, SeamConflict
 import coordinate
-import coast_build
-import coast_extract
+import native
 import publish
 
 
@@ -197,9 +196,7 @@ class Rolling(unittest.TestCase):
             coordinate.retired(remote.inventory(), {reused})
 
     def test_live(self):
-        with tempfile.TemporaryDirectory() as d, patch.object(
-            coast_build, "Geography", Geography
-        ):
+        with tempfile.TemporaryDirectory() as d:
             base = Path(d)
             jobs = {
                 k: dict(inputs=["a"], cells=[[[i, 0], ["a"]]])
@@ -216,9 +213,9 @@ class Rolling(unittest.TestCase):
             pbf(path, 1)
             src = base / "input"
             work = base / "out"
-            coast_extract.extract(plan, "a", path, src)
+            native.extract(plan, "a", path, src)
             for k in jobs:
-                coast_build.build(plan, k, base, src, work, READER)
+                native.build(plan, k, base, src, work, READER)
             remote = Release()
             with patch.object(publish, "gh", remote.gh), patch.object(
                 publish, "inventory", remote.inventory
@@ -243,6 +240,27 @@ class Rolling(unittest.TestCase):
                 a = json.loads(remote.files["catalog.json"])
                 self.assertEqual(first["changedTiles"], 1)
                 self.assertEqual(len(a["tiles"]), 1)
+                # A migration can append source ordinals and change the
+                # translator's accounting without changing the source PBF.
+                from copy import deepcopy
+
+                before = deepcopy(a)
+                before["mapping"] = 2
+                before["scamin"] = 4
+                before["sources"]["coast-left"]["planSha256"] = "0" * 64
+                before["sourceInventory"]["a"]["counts"] = {"legacy": 1}
+                trial = base / "migration"
+                batch = assemble(plan, work, trial, jobs=["right"])
+                batch["sourceOrder"].append("z")
+                # Re-sign the locally assembled artifact with an extended order.
+                batch.pop("generation")
+                batch["generation"] = sha(serial(batch))
+                merged, _ = reconcile(
+                    plan, before, batch, trial, READER, remote.files.__getitem__
+                )
+                self.assertEqual(merged["sources"]["coast-left"]["mapping"], 2)
+                self.assertEqual(merged["sources"]["coast-left"]["scamin"], 4)
+                self.assertEqual(merged["mapping"], 3)
                 self.assertEqual(a["progress"]["pending"], ["coast-right", "offshore"])
                 original = remote.files.copy()
                 file = work / "worker-right.json"

@@ -1,0 +1,580 @@
+#include "native.hpp"
+#include <atomic>
+#include <cstring>
+#include <fcntl.h>
+#include <gdal.h>
+#include <mutex>
+#include <ogr_api.h>
+#include <syncstream>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <thread>
+#include <unistd.h>
+
+namespace chart {
+namespace {
+using Dataset = std::unique_ptr<void, decltype(&GDALClose)>;
+Dataset openData(const File &f, unsigned type) {
+  Dataset ds(GDALOpenEx(f.c_str(), type, nullptr, nullptr, nullptr), GDALClose);
+  check(bool(ds), "open dataset " + f.string());
+  return ds;
+}
+struct Sheet {
+  File path;
+  struct Entry {
+    Box b;
+    int id;
+  };
+  vector<Entry> entries;
+  explicit Sheet(const File &p) : path(p) {
+    // The pinned polygon SHX stores record offsets in big-endian 16-bit words.
+    auto idx = p;
+    idx.replace_extension(".shx");
+    std::ifstream f(idx, std::ios::binary);
+    f.seekg(100);
+    auto size = fs::file_size(path);
+    int fd = open(path.c_str(), O_RDONLY);
+    check(fd >= 0, "missing shp");
+    auto data = (uint8_t *)mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    check(data != MAP_FAILED, "cannot map shp");
+    auto unmap = [size](uint8_t *p) { munmap(p, size); };
+    std::unique_ptr<uint8_t, decltype(unmap)> owner(data, unmap);
+    int id = 0;
+    uint32_t record[2];
+    while (f.read((char *)record, sizeof(record))) {
+      size_t off = size_t(__builtin_bswap32(record[0])) * 2 + 12;
+      check(off + sizeof(Box) <= size, "shapefile offset");
+      Box b;
+      std::memcpy(b.data(), data + off, sizeof(b));
+      entries.push_back({b, id++});
+    }
+    check(!entries.empty(), "missing shape index");
+    std::sort(entries.begin(), entries.end(),
+              [](auto &a, auto &b) { return a.b[0] < b.b[0]; });
+  }
+};
+Geo cut(Raw src, Box window, Raw frame) {
+  auto b = extent(src);
+  if (!touches(b, window))
+    return take(GEOSGeom_createEmptyPolygon_r(ctx()));
+  // A floating precision cut keeps the original crossing on interior grid
+  // lines. Insert frame nodes before snapping to the common OSM E7 grid.
+  Geo g;
+  if (b[0] < window[0] || b[1] < window[1] || b[2] > window[2] ||
+      b[3] > window[3])
+    g = take(GEOSClipByRect_r(ctx(), src, window[0], window[1], window[2],
+                              window[3]));
+  else
+    g = clone(src);
+  if (empty(g.get()))
+    return g;
+  if (!valid(g.get()))
+    g = polygonal(g.get());
+  if (intersects(g.get(), frame))
+    g = minus(g.get(), frame);
+  return polygonal(g.get());
+}
+Geo base(const Sheet &sheet, Box b, Raw frame) {
+  auto db = openData(sheet.path, GDAL_OF_VECTOR);
+  auto layer = GDALDatasetGetLayer(db.get(), 0);
+  vector<Geo> pieces;
+  for (auto &entry : sheet.entries) {
+    if (entry.b[0] > b[2])
+      break;
+    if (!touches(entry.b, b))
+      continue;
+    std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
+        OGR_L_GetFeature(layer, entry.id), OGR_F_Destroy);
+    check(bool(feature), "basemap record");
+    auto geometry = OGR_F_GetGeometryRef(feature.get());
+    check(geometry, "null basemap record");
+    Bytes data(OGR_G_WkbSize(geometry));
+    check(OGR_G_ExportToWkb(geometry, wkbNDR, data.data()) == OGRERR_NONE,
+          "basemap WKB");
+    auto raw = fromWkb(data);
+    auto piece = cut(raw.get(), b, frame);
+    if (!empty(piece.get()))
+      pieces.push_back(std::move(piece));
+  }
+  return dissolve(std::move(pieces));
+}
+struct Prepared {
+  const GEOSPreparedGeometry *g;
+  explicit Prepared(Raw shape) : g(GEOSPrepare_r(ctx(), shape)) {
+    check(g, "prepare");
+  }
+  ~Prepared() { GEOSPreparedGeom_destroy_r(ctx(), g); }
+  bool hits(Raw shape) const {
+    auto v = GEOSPreparedIntersects_r(ctx(), g, shape);
+    check(v != 2, "intersects");
+    return v;
+  }
+  bool within(Raw shape, double metres) const {
+    auto v = GEOSPreparedDistanceWithin_r(ctx(), g, shape, metres);
+    check(v != 2, "shoreline distance");
+    return v;
+  }
+};
+Geo metres(Raw g, XY center) {
+  // Local WGS84 meridian and parallel lengths. Evaluate longitude scale at
+  // each latitude to avoid a constant high-latitude scale across a cell.
+  return take(GEOSGeom_transformXY_r(
+      ctx(), g,
+      [](double *x, double *y, void *p) {
+        auto origin = *static_cast<XY *>(p);
+        double rad = *y * .017453292519943;
+        double c = cos(rad), q = 1 - 0.00669437999 * (1 - c * c);
+        *x = (*x - origin[0]) * 111319.490793 * c / std::sqrt(q);
+        *y = (*y - origin[1]) * 110574.27582 / (q * std::sqrt(q));
+        return 1;
+      },
+      &center));
+}
+bool deepWater(const File &file, Box b, Raw land,
+               const vector<Object *> &objects, const J &lock) {
+  auto around = pad(b, .25, .25);
+  if (!lock.contains("hazardContext") ||
+      around != lock.at("hazardContext").get<Box>() ||
+      intersects(land, rect(around).get()))
+    return false;
+  vector<Geo> areas;
+  for (auto &item : lock.at("inputs")) {
+    auto &url = str(item, "url");
+    if (!url.starts_with("https://api.openstreetmap.org/api/0.6/map?bbox="))
+      continue;
+    Box box;
+    std::istringstream in(url.substr(url.find('=') + 1));
+    char comma;
+    if (in >> box[0] >> comma >> box[1] >> comma >> box[2] >> comma >> box[3])
+      areas.push_back(rect(box));
+  }
+  if (GEOSCovers_r(ctx(), dissolve(std::move(areas)).get(),
+                   rect(around).get()) != 1)
+    return false;
+  for (auto *o : objects)
+    for (auto &r : o->roles)
+      if (one(r.kind,
+              {"Wreck", "Obstruction", "UnderwaterAwashRock", "CautionArea",
+               "osea:Shoal", "Sounding", "FoulGround", "osea:CoastalRock"}))
+        return false;
+  auto ds = openData(file, GDAL_OF_RASTER);
+  double t[6];
+  if (GDALGetGeoTransform(ds.get(), t) != CE_None || t[1] <= 0 || t[5] >= 0)
+    return false;
+  int x = floor((around[0] - t[0]) / t[1]),
+      y = floor((around[3] - t[3]) / t[5]);
+  int w = ceil((around[2] - t[0]) / t[1]) - x,
+      h = ceil((around[1] - t[3]) / t[5]) - y;
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 ||
+      w + x > GDALGetRasterXSize(ds.get()) ||
+      h + y > GDALGetRasterYSize(ds.get()))
+    return false;
+  auto band = GDALGetRasterBand(ds.get(), 1);
+  vector<double> depths(w * h);
+  vector<uint8_t> mask(w * h);
+  if (GDALRasterIO(band, GF_Read, x, y, w, h, depths.data(), w, h, GDT_Float64,
+                   0, 0) != CE_None ||
+      GDALRasterIO(GDALGetMaskBand(band), GF_Read, x, y, w, h, mask.data(), w,
+                   h, GDT_Byte, 0, 0) != CE_None)
+    return false;
+  for (size_t i = 0; i < mask.size(); i++)
+    if (!mask[i] || !std::isfinite(depths[i]) || depths[i] >= -200)
+      return false;
+  return true;
+}
+long peak() {
+  struct rusage u{};
+  getrusage(RUSAGE_SELF, &u);
+  return u.ru_maxrss;
+}
+} // namespace
+struct Basemap {
+  vector<Sheet> levels;
+  double band;
+  explicit Basemap(const File &cache) {
+    GDALAllRegister();
+    auto manifest = readJson(config / "basemap.json");
+    for (auto name : {"crude", "low", "medium", "high", "full"}) {
+      File shape;
+      for (auto &[key, value] :
+           manifest.at("levels").at(name).at("components").items()) {
+        auto file = cache / "shp" / key;
+        check(digest(file) == value.get<string>(), "unverified basemap " + key);
+        if (file.extension() == ".shp")
+          shape = file;
+      }
+      levels.emplace_back(shape);
+    }
+    band = readJson(config / "europe-v1.json").at("shoreMetres").get<double>();
+  }
+};
+std::shared_ptr<Basemap> basemap(const File &cache) {
+  return std::make_shared<Basemap>(cache);
+}
+namespace {
+struct Area {
+  Raw src;
+  Geo clipped;
+  double size;
+};
+Levels compose(const Basemap &map, Box window, Raw frame,
+               vector<Object *> &waters, vector<Object *> &islands) {
+  vector<Area> wet;
+  vector<Geo> dry;
+  for (auto *o : waters) {
+    auto g = o->geometry.get();
+    wet.push_back(
+        {g, cut(g, window, frame), o->fullArea ? o->fullArea : area(g)});
+  }
+  for (auto *o : islands) {
+    auto island = o->geometry.get();
+    auto g = cut(island, window, frame);
+    if (empty(g.get()))
+      continue;
+    auto size = o->fullArea ? o->fullArea : area(island);
+    vector<Geo> holes;
+    for (auto &w : wet)
+      if (w.size < size && intersects(g.get(), w.clipped.get()))
+        holes.push_back(clone(w.clipped.get()));
+    if (!holes.empty())
+      g = minus(g.get(), dissolve(std::move(holes)).get());
+    dry.push_back(std::move(g));
+  }
+  vector<Geo> water;
+  for (auto &w : wet)
+    water.push_back(std::move(w.clipped));
+  auto removed = dissolve(std::move(water)), added = dissolve(std::move(dry));
+  Levels levels;
+  for (auto &sheet : map.levels) {
+    auto land = base(sheet, window, frame);
+    if (!empty(removed.get()))
+      land = minus(land.get(), removed.get());
+    if (!empty(added.get()))
+      land = take(GEOSUnionPrec_r(ctx(), land.get(), added.get(), 1e-7));
+    levels.push_back(polygonal(land.get()));
+  }
+  return levels;
+}
+Result generate(const Basemap &map, Objects &objects, Box b, double context,
+                const File &out, int level, const File &model = {},
+                const J &lock = J()) {
+  auto start = Clock::now();
+  auto stats = report();
+  auto cell = rect(b), frame = boundary(cell.get());
+  auto window = pad(b, context, context);
+  auto mask = rect(window);
+  vector<Object *> waters, islands;
+  vector<Geo> channels;
+  vector<Object *> candidates;
+  for (auto &[k, o] : objects) {
+    auto g = o.geometry.get();
+    if (empty(g) || !intersects(mask.get(), g))
+      continue;
+    auto &t = o.tags;
+    o.roles = classify(t);
+    if (o.roles.empty())
+      continue;
+    if (dim(g) == 2) {
+      if (water(t)) {
+        waters.push_back(&o);
+        stats["waterCorrections"].push_back(
+            {k, J::array({o.origin[0], o.origin[1], o.origin[2]})});
+      } else if (one(str(t, "place"), {"island", "islet"}))
+        islands.push_back(&o);
+    }
+    if (dim(g) == 1 &&
+        one(str(t, "waterway"),
+            {"river", "canal", "tidal_channel", "fairway", "stream"}))
+      channels.push_back(clone(g));
+    candidates.push_back(&o);
+  }
+  auto levels = compose(map, window, frame.get(), waters, islands);
+  if (lock.is_object() && lock.value("veniceControl", false)) {
+    auto point = [](double x, double y) {
+      return take(GEOSGeom_createPointFromXY_r(ctx(), x, y));
+    };
+    auto site = point(12.34, 45.435), channel = point(12.35, 45.41);
+    for (auto &dry : levels)
+      check(intersects(site.get(), dry.get()) &&
+                !intersects(channel.get(), dry.get()),
+            "Venice surface regression");
+  }
+  auto surfaceTime = seconds(start);
+  auto land = levels.back().get();
+  auto sea = minus(mask.get(), land);
+  auto lines = collect(std::move(channels));
+  XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
+  auto shore = metres(boundary(land).get(), center);
+  Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
+  vector<Object *> contextObjects, inside;
+  for (auto *op : candidates) {
+    auto &o = *op;
+    auto &t = o.tags;
+    auto &k = o.key;
+    Raw g = o.geometry.get();
+    add(stats, "candidates");
+    for (auto &r : o.roles)
+      add(stats["candidateFamilies"], r.kind);
+    bool ordinary = o.roles.size() == 1 && o.roles.front().kind == "Building" &&
+                    !std::ranges::any_of(t.items(), [](auto &e) {
+                      return e.key().starts_with("seamark:");
+                    });
+    auto reject = [&](const string &cause) {
+      add(stats["rejections"], cause);
+      if (!ordinary)
+        stats["rejectedNautical"].push_back({k, cause});
+    };
+    if (ordinary) {
+      if (dim(g) != 2 || !intersects(g, cell.get()) || empty(shore.get()) ||
+          !shoreline.within(metres(g, center).get(), map.band)) {
+        reject("outside-building-band");
+        continue;
+      }
+      for (auto it = t.begin(); it != t.end();) {
+        if (!one(it.key(), {"building", "height", "building:levels",
+                            "building:material"})) {
+          add(stats["excluded"], "building-privacy/" + it.key());
+          it = t.erase(it);
+        } else
+          ++it;
+      }
+    } else {
+      std::erase_if(o.roles, [&](auto &r) {
+        // A feature inside a lake can be kilometres from a shoreline.
+        if (r.near == -2) {
+          // A waterside location alone cannot establish boat access.
+          if (wet.hits(g))
+            return false;
+          return dim(g) != 2 || !t.contains("building") || empty(shore.get()) ||
+                 !shoreline.within(metres(g, center).get(), map.band);
+        }
+        if (r.near < 0) {
+          if (wet.hits(g) || channelsIndex.hits(g))
+            return false;
+          // A snapped bridge endpoint can differ from the GEOS water
+          // boundary by a fraction of an E7 unit. Keep small reserves
+          // immediately adjoining the water independently of protection.
+          if (r.kind == "RestrictedArea" && !empty(shore.get()))
+            return !shoreline.within(metres(g, center).get(), 1.0);
+          return !wet.within(g, 1e-7);
+        }
+        if (r.near > 0 && (wet.hits(g) || channelsIndex.hits(g)))
+          return false;
+        return r.near > 0 &&
+               (empty(shore.get()) ||
+                !shoreline.within(metres(g, center).get(), r.near));
+      });
+      if (o.roles.empty()) {
+        reject("no-water-context");
+        continue;
+      }
+    }
+    if (!o.fullArea) {
+      o.box = extent(g);
+      o.xy = anchor(g);
+    }
+    o.density = 0;
+    o.rank = 0;
+    o.approach = 0;
+    contextObjects.push_back(op);
+    if (intersects(cell.get(), g))
+      inside.push_back(op);
+    else
+      reject("context-only");
+  }
+  visibility(contextObjects, b);
+  vector<Feature> features;
+  for (auto *o : inside) {
+    auto parts = translate(*o, stats);
+    add(stats, "retained");
+    for (auto &f : parts)
+      features.push_back(std::move(f));
+  }
+  double mappingTime = seconds(start) - surfaceTime;
+  bool deep = !model.empty() && deepWater(model, b, land, contextObjects, lock);
+  auto result = encode(b, levels, features, deep, out, level);
+  result.stats = std::move(stats);
+  std::osyncstream(std::cout)
+      << tileId(b) << " features " << result.tile["features"] << " bytes "
+      << result.tile["length"] << " surfaces " << surfaceTime << " mapping "
+      << mappingTime << " encode+verify "
+      << seconds(start) - surfaceTime - mappingTime << " s\n";
+  return result;
+}
+void mergeStats(J &totals, const J &part) {
+  for (auto &[key, data] : part.items()) {
+    if (data.is_object()) {
+      if (!totals.contains(key))
+        totals[key] = J::object();
+      for (auto &[label, n] : data.items())
+        add(totals[key], label, n.get<int64_t>());
+    } else if (data.is_number_integer())
+      add(totals, key, data.get<int64_t>());
+  }
+}
+} // namespace
+
+void build(const J &plan, string job, const File &cache, const File &src,
+           const File &out, unsigned workers, int level) {
+  auto start = Clock::now();
+  fs::create_directories(out);
+  fs::remove(out / ("worker-" + job + ".failure.txt"));
+  auto &assignment = plan.at("jobs").at(job);
+  J meta = J::object();
+  for (auto &n : assignment.at("inputs")) {
+    string key = n;
+    check(key.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_") ==
+              string::npos,
+          "invalid source key");
+    auto m = readJson(src / (key + ".json"));
+    check(str(m, "revisionSha256") == digest(src / (key + ".versions")) &&
+              str(m, "url") == str(plan.at("sources"), key),
+          "source mismatches plan");
+    meta[key] = std::move(m);
+  }
+  auto base = basemap(cache);
+  double context = plan.at("policy").at("contextDegrees");
+  auto &cells = assignment.at("cells");
+  vector<Result> results(cells.size());
+  std::atomic_size_t next{0};
+  std::mutex mutex;
+  std::exception_ptr error;
+  auto run = [&]() {
+    try {
+      while (true) {
+        size_t i = next++;
+        if (i >= cells.size())
+          break;
+        auto &entry = cells.at(i);
+        Cell c = entry[0];
+        Box b = bounds(c[0], c[1]);
+        auto rows = load(src, meta, c, entry[1]);
+        auto r = generate(*base, rows, b, context, out, level);
+        r.tile["inputs"] = entry[1];
+        auto data = serial(r.stats);
+        save(out / (tileId(b) + ".evidence.zst"),
+             compress(std::span((const uint8_t *)data.data(), data.size()), 3));
+        r.stats.erase("rejectedNautical");
+        r.stats.erase("waterCorrections");
+        results[i] = std::move(r);
+      }
+    } catch (...) {
+      std::lock_guard guard(mutex);
+      next = cells.size();
+      if (!error)
+        error = std::current_exception();
+    }
+  };
+  {
+    vector<std::jthread> threads;
+    for (unsigned i = 0; i < workers; i++)
+      threads.emplace_back(run);
+  }
+  if (error)
+    std::rethrow_exception(error);
+  J tiles = J::array(), edges = J::array(), total = J::object();
+  for (auto &r : results) {
+    mergeStats(total, r.stats);
+    add(total, "rawBytes", r.raw);
+    add(total, "outputBytes", r.tile.at("length").get<int64_t>());
+    tiles.push_back(std::move(r.tile));
+    for (auto &edge : r.edges)
+      edges.push_back(std::move(edge));
+  }
+  for (auto &v : meta)
+    v.erase("files");
+  J manifest = {
+      {"job", job},      {"tiles", tiles},  {"plan", hash(serial(plan))},
+      {"sources", meta}, {"report", total}, {"peakKiB", peak()},
+      {"edges", edges}};
+  save(out / ("worker-" + job + ".json"), serial(manifest));
+  std::cout << "verified " << tiles.size() << " cells in " << seconds(start)
+            << " s peak " << peak() << " KiB\n";
+}
+void windows(const File &cache, const File &out, const vector<string> &regions,
+             int level, bool bathy) {
+  auto base = basemap(cache);
+  auto lock = readJson(cache / "lock.json");
+  auto specs = readJson(config / "europe-v1.json");
+  for (const auto &name : regions)
+    check(specs.at("regions").contains(name), "unknown region " + name);
+  fs::create_directories(out);
+  File model = cache / "etopo.tif";
+  if (bathy)
+    check(digest(model) == str(readJson(config / "etopo.json"), "sha256"),
+          "ETOPO hash");
+  for (auto &[region, spec] : specs.at("regions").items()) {
+    if (!regions.empty() &&
+        std::find(regions.begin(), regions.end(), region) == regions.end())
+      continue;
+    auto start = Clock::now();
+    auto &reg = lock.at(region);
+    check(reg.at("view") == spec.at("view"), "window mismatch");
+    vector<File> files;
+    int primary = 0;
+    size_t bytes = 0;
+    for (auto &item : reg.at("inputs")) {
+      if (!item.value("referencesOnly", false)) {
+        check(primary == int(files.size()), "reference input order");
+        ++primary;
+      }
+      auto path = cache / str(item, "file");
+      check(digest(path) == str(item, "sha256"),
+            "changed window file " + path.string());
+      files.push_back(path);
+      bytes += fs::file_size(path);
+    }
+    Box b = reg.at("view");
+    Objects rows;
+    auto addRecord = [&](const string &k, const J &t, const J &origin, Raw g) {
+      auto i = rows.find(k);
+      if (i == rows.end() || i->second.origin[0] < origin[0])
+        rows[k] = {k, t, origin, clone(g)};
+    };
+    auto input = ingest(files, 0, primary, addRecord, false, {pad(b, .6, .6)});
+    auto validation = reg;
+    if (region == "venice") {
+      auto relation = rows.find("r3049430");
+      check(relation != rows.end() && water(relation->second.tags) &&
+                dim(relation->second.geometry.get()) == 2,
+            "lagoon relation lost");
+      auto &members = relation->second.origin[3];
+      if (std::ranges::find(members, J::array({"w897157094", "outer"})) !=
+          members.end()) {
+        auto channel =
+            take(GEOSGeom_createPointFromXY_r(ctx(), 12.1429278, 45.3405371));
+        check(intersects(channel.get(), relation->second.geometry.get()),
+              "nested lagoon water lost");
+      }
+      validation["veniceControl"] = true;
+    }
+    J tiles = J::array(), total = report();
+    total["inputBytes"] = bytes;
+    for (int x = floor(b[0] * 4); x < ceil(b[2] * 4); x++)
+      for (int y = floor(b[1] * 4); y < ceil(b[3] * 4); y++) {
+        auto r = generate(*base, rows, bounds(x, y), .26, out, level,
+                          bathy && input["rejected"].empty() &&
+                                  reg.contains("hazardContext")
+                              ? model
+                              : File{},
+                          validation);
+        r.tile["region"] = region;
+        tiles.push_back(r.tile);
+        mergeStats(total, r.stats);
+        for (auto key : {"waterCorrections", "rejectedNautical"})
+          for (auto &item : r.stats[key])
+            total[key].push_back(item);
+        add(total, "rawBytes", r.raw);
+        add(total, "outputBytes", r.tile["length"].get<int64_t>());
+      }
+    total["rejectedDuringIngestion"] = input["rejected"];
+    total["seconds"] = seconds(start);
+    total["peakKiB"] = peak();
+    J product = {{"region", region}, {"sources", reg},      {"tiles", tiles},
+                 {"level", level},   {"bathymetry", bathy}, {"step", .25}};
+    save(out / (region + ".report.json"), serial(total));
+    save(out / (region + ".region.json"), serial(product));
+  }
+}
+} // namespace chart

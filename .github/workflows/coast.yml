@@ -4,7 +4,7 @@ on:
     - cron: '17 4 3 * *'
   push:
     branches: [main]
-    paths: [config/coast-v1.json, config/coast-grid-v1.json]
+    paths: [config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
   pull_request:
     paths:
       - .github/workflows/coast.yml
@@ -18,6 +18,9 @@ on:
       - requirements.txt
       - src/**
       - include/**
+      - generator/**
+      - CMakeLists.txt
+      - tools/*.sh
       - examples/**
   workflow_dispatch:
     inputs:
@@ -40,6 +43,20 @@ env:
   OMP_NUM_THREADS: '1'
 
 jobs:
+  arm-tools:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash tools/native-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm-tools
+          path: |
+            osea-inspect
+            osea-translate
+          overwrite: true
+          retention-days: 7
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -62,12 +79,8 @@ jobs:
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
       - run: |
           python -m pip install -r requirements.txt
-          sudo apt-get update -qq
-          sudo apt-get install -y libssl-dev nlohmann-json3-dev libzstd-dev
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j4
+          bash tools/native-build.sh
           ctest --test-dir build --output-on-failure -j4
-          cp build/osea-inspect .
       - id: plan
         name: Select shoreline cells and assign their owners
         env:
@@ -83,6 +96,7 @@ jobs:
           path: |
             plan.json
             osea-inspect
+            osea-translate
           overwrite: true
           retention-days: 7
 
@@ -93,7 +107,7 @@ jobs:
       sources: ${{ needs.plan.outputs.inputs }}
       attempt: 1
   retry:
-    needs: extract
+    needs: [extract, arm-tools]
     if: needs.extract.outputs.retry != '[]'
     uses: ./.github/workflows/route.yml
     with:
@@ -124,12 +138,16 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - run: bash tools/native-runtime.sh
       - run: |
           python -m pip install -r requirements.txt
           mkdir -p out
           python tools/sources.py cache offshore --bathymetry --refresh
           python tools/snapshot.py freeze cache out
-          python tools/generate.py cache out offshore --bathymetry
+          ./osea-translate windows cache out offshore --bathymetry
       - uses: actions/upload-artifact@v4
         with:
           name: chart-offshore
@@ -173,12 +191,12 @@ jobs:
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
       - name: Build and audit tiles on three cores
         run: |
-          chmod +x osea-inspect
+          bash tools/native-runtime.sh
           python -m pip install -r requirements.txt
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
             PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
           fi
-          python tools/coast_build.py plan.json ${{ matrix.id }} cache routed out --reader "$PWD/osea-inspect" --workers 3
+          ./osea-translate build plan.json ${{ matrix.id }} cache routed out 3
       - if: always()
         uses: actions/upload-artifact@v4
         with:

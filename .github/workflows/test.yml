@@ -20,12 +20,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libzstd-dev libssl-dev nlohmann-json3-dev
+          bash tools/native-build.sh
           grep -Ev "^(fiona|rasterio|Pillow)==" requirements.txt > build-deps.txt
           python -m pip install -r build-deps.txt
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j4
           ctest --test-dir build --output-on-failure
           cmake --install build --prefix "$RUNNER_TEMP/osea"
           cmake -S tests/consumer -B build/export -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/osea"

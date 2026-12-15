@@ -46,11 +46,12 @@ if __name__ == "__main__":
         data = p.read_bytes()
     print("XML sha256", hashlib.sha256(data).hexdigest(), file=sys.stderr)
     kinds = extract(data)
-    from model import MARKS
-
-    names = {name for name in MARKS.values() if not name.startswith("osea:")} | set(
-        "UnsurveyedArea LandArea SeaAreaNamedWaterArea LandRegion LightAllAround LightSectored SpanOpening SpanFixed River Canal Tideway Dam Building HarbourFacility sectorCharacteristics lightSector sectorLimit sectorLimitOne sectorLimitTwo rhythmOfLight featureName topmark verticalClearanceFixed verticalClearanceClosed verticalClearanceOpen".split()
+    policy = json.loads(
+        (Path(__file__).resolve().parents[1] / "config/translation.json").read_bytes()
     )
+    names = {
+        name for name in policy["marks"].values() if not name.startswith("osea:")
+    } | set(policy["additionalClasses"])
     output = {}
     for k in sorted(names):
         group = kinds[k]

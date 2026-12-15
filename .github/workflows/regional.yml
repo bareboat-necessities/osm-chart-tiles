@@ -61,7 +61,9 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - run: python -m pip install -r requirements.txt
+      - run: |
+          grep -E '^(numpy|shapely|zstandard|cbor2)==' requirements.txt > worker.txt
+          python -m pip install -r worker.txt
       - name: Download recovered dependencies
         if: matrix.recovered != '[]'
         env:
@@ -83,8 +85,8 @@ jobs:
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
             PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
           fi
-          chmod +x osea-inspect
-          python tools/coast_build.py regions.json "$REGION" cache routed out --reader "$PWD/osea-inspect" --workers 3
+          bash tools/native-runtime.sh
+          ./osea-translate build regions.json "$REGION" cache routed out 3
       - uses: actions/upload-artifact@v4
         with:
           name: chart-${{ matrix.key }}
