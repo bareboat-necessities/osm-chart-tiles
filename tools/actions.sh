@@ -73,6 +73,14 @@ trusted_producers() {
         select(.head_branch=="main" and .head_repository.full_name==$repo and
         .path==".github/workflows/coast.yml" and (.event=="push" or .event=="schedule" or .event=="workflow_dispatch"))'
 }
+# Detached workers start on main, which may have advanced while the
+# producer was running. Match its data files without replacing any tools.
+producer_config() {
+    local revision=$1
+    [[ $revision =~ ^[0-9a-f]{40}$ ]]
+    git merge-base --is-ancestor "$revision" HEAD
+    git restore --source="$revision" -- config
+}
 # Compare against the producer that built the retry's tools. A retry can
 # run on a newer main checkout while that production run is still active.
 restore_routed() {
@@ -80,8 +88,8 @@ restore_routed() {
     [[ $parent =~ ^[0-9]+$ && $key =~ ^[a-z0-9_-]+$ ]]
     [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main ]]
     jq -e --arg k "$key" '.pilot == null and (.sources[$k] | type == "string")' plan.json >/dev/null
-    revision=$(api "actions/runs/$parent" | trusted_producers | jq -er .head_sha)
-    [[ $revision =~ ^[0-9a-f]{40}$ ]]
+    revision=$(retry api "actions/runs/$parent" | trusted_producers | jq -er .head_sha)
+    producer_config "$revision"
     api 'actions/workflows/coast.yml/runs?branch=main&status=completed&per_page=10' |
         jq -c '.workflow_runs[]' | trusted_producers |
         jq -r --argjson parent "$parent" 'select(.id < $parent) | [.id,.head_sha] | @tsv' > "$state/runs"
@@ -135,6 +143,10 @@ retry_list() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     state=$(mktemp -d)
     trap 'rm -r "$state"' EXIT
+    if [[ $1 == producer-config ]]; then
+        producer_config "$REVISION"
+        exit 0
+    fi
     if [[ $1 == restore-routed ]]; then
         restore_routed "$PARENT" "$SOURCE"
         exit 0

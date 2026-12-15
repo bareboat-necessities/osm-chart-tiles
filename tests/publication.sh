@@ -89,12 +89,20 @@ build original
     # journal. Unrelated files, PRs and different dated plans are excluded.
     (
         git init -q
-        git -c user.name=fixture -c user.email=fixture@example.org commit -q --allow-empty -m producer
+        mkdir config
+        echo pinned > config/policy
+        git add config
+        git -c user.name=fixture -c user.email=fixture@example.org commit -q -m producer
         export GITHUB_REPOSITORY=$repo GITHUB_REF=refs/heads/main GITHUB_OUTPUT=$PWD/restored PARENT=43 SOURCE=a
         jq -n --arg repo "$repo" --arg sha "$(git rev-parse HEAD)" '
             {head_repository:{full_name:$repo},head_branch:"main",head_sha:$sha,
              path:".github/workflows/coast.yml",event:"push",id:43}' > parent
         jq '{workflow_runs:[. + {id:42}]}' parent > prior
+        echo updated > config/policy
+        git -c user.name=fixture -c user.email=fixture@example.org commit -qam updated
+        REVISION=$(jq -r .head_sha parent) bash tools/actions.sh producer-config
+        [[ $(cat config/policy) == pinned ]]
+        git restore -- config
         cp "$plan" plan.json
         zip -q plan.zip plan.json
         cp pages initial
@@ -102,6 +110,7 @@ build original
             '.[0].artifacts += [{name:"plan",expired:false,id:20,digest:("sha256:"+$h)}]' initial > pages
         bash tools/actions.sh restore-routed
         [[ $(cat restored) == restored=true && ! -e routed/a.9.9.route.zst ]]
+        [[ $(cat config/policy) == pinned ]]
         cmp "$root/a.versions" routed/a.versions
         mv routed recovered
         rm restored

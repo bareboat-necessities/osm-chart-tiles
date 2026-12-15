@@ -38,7 +38,8 @@ permissions:
 # Hold the same lock as manual resumes from catalog selection through publication.
 concurrency:
   group: coast-${{ github.ref }}
-  cancel-in-progress: false
+  # Superseded PR pilots are read-only. Never interrupt a publisher.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
