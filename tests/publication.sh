@@ -190,6 +190,23 @@ jq --slurpfile a "$root/subset/catalog.json" '.tiles |= map(select(.id!=$a[0].ti
 reject check_coverage "$root/public" "$root/other"
 jq '.sourceCellCount+=1' "$root/public" > "$root/bad-public"
 reject check_coverage "$root/bad-public" "$root/first/catalog.json"
+(
+    source tools/actions.sh
+    state=$root/resume
+    mkdir -p "$state/prior"
+    open_release() { [[ $1 == "$public_tag" && $2 == read ]]; }
+    download_asset() { cp "$root/public" "$3"; }
+    dispatch() { [[ $1 == bands && $2 == '{}' ]] && echo "$1" >> "$state/events"; }
+    cp "$root/other" "$state/prior/catalog.json"
+    watch_public_coverage
+    publish_recovered_coverage
+    [[ ! -e $state/events && -f $state/await-coverage ]]
+    cp "$root/first/catalog.json" "$state/prior/catalog.json"
+    publish_recovered_coverage
+    publish_recovered_coverage
+    watch_public_coverage
+    [[ $(cat "$state/events") == bands && ! -e $state/await-coverage ]]
+)
 "$exe" remaining "$plan" "$root/first/catalog.json" > "$root/work"
 expect '.missingTiles==0 and .inputs==[] and (.done|length)==3' "$root/work"
 "$exe" remaining "$plan" "$root/subset/catalog.json" > "$root/work"

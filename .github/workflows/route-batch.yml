@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: ${{ inputs.parent && '0' || '1' }}
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && '0' || '1' }}
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -44,11 +44,14 @@ jobs:
           github-token: ${{ inputs.parent && github.token || '' }}
       - name: Check retained extracts from identical production plans
         id: retained
-        if: inputs.parent != '' && github.ref == 'refs/heads/main'
+        # A replacement producer can reuse same-day verified bins immediately.
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (inputs.parent != '' || github.event_name == 'push' || github.event_name == 'schedule')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          PARENT: ${{ inputs.parent }}
+          PARENT: ${{ inputs.parent || github.run_id }}
         run: bash tools/actions.sh restore-routed
       - uses: actions/download-artifact@v4
         if: runner.arch == 'ARM64' && steps.retained.outputs.restored != 'true'

@@ -166,8 +166,9 @@ jobs:
       - run: bash tools/native-runtime.sh
       - run: |
           mkdir -p out
-          sudo apt-get update -qq
-          sudo apt-get install -y osmium-tool
+          source tools/ubuntu.sh
+          ubuntu_apt update -qq
+          ubuntu_apt install -y osmium-tool
           bash tools/sources.sh freeze cache out offshore --bathymetry --refresh
           ./osea-translate windows cache out offshore --bathymetry
       - uses: actions/upload-artifact@v4
