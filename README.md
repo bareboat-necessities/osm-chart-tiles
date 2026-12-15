@@ -65,9 +65,8 @@ Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tile
 | `tiles-europe-catalog-v2` | Stable catalog and immutable catalog snapshots |
 | `tiles-europe-v2-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
 | `tiles-europe-v2-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
-| `tiles-europe-evidence-v1` | Preservation reports, source snapshots and other evidence |
 
-Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. It builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. It checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
 
 ## Download and inspect
 
@@ -120,7 +119,7 @@ Check the remaining work without downloading any packs. The plan uses the same d
 
 ```sh
 "$OSEA_TRANSLATE" plan plan.json regions.json
-curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json -o live.json
+curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v2/catalog.json -o live.json
 "$OSEA_TRANSLATE" remaining regions.json live.json |
   jq '{regions, current: (.done|length), missingTiles, regionsWithGaps: (.gaps|length), priorityInputs, extracts: (.inputs|length)}'
 ```
@@ -145,6 +144,8 @@ Rebuild the inland selection separately with `bash tools/sources.sh grid inland 
 For a repeat build, save the plan and each original PBF. Pass each saved PBF to `osea-translate route PLAN SOURCE PBF OUTPUT` and compare its hash to the published source inventory. Dated upstream URLs can expire.
 
 ## Regional working set
+
+The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v2`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v2-w15`. These inputs let a later run resume work and build all six scale bands. Chart clients only need the public catalog and the geographic releases listed above.
 
 A new dated plan rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. Repeating the identical plan preserves verified progress. The [publisher](tools/release.sh) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 

@@ -3,15 +3,13 @@ namespace chart {
 namespace {
 const string baseURL = "https://github.com/bareboat-necessities/"
                        "osm-chart-tiles/releases/download/";
-const string evidence = "tiles-europe-evidence-v1";
+const string buildTag = "tiles-europe-build-v2";
 
+// Only the producer uses these inputs. Group by longitude to keep each
+// inventory small and separate from the public 15° scale-band releases.
 string area(Box b) {
-  auto band = [](double value, char negative, char positive) {
-    const int origin = 15 * int(std::floor(value / 15));
-    return string(1, origin < 0 ? negative : positive) +
-           std::to_string(std::abs(origin));
-  };
-  return "tiles-europe-v1-" + band(b[1], 's', 'n') + "-" + band(b[0], 'w', 'e');
+  const int west = 15 * int(std::floor(b[0] / 15));
+  return buildTag + (west < 0 ? "-w" : "-e") + std::to_string(std::abs(west));
 }
 string url(const string &tag, const string &name) {
   return baseURL + tag + "/" + name;
@@ -19,7 +17,7 @@ string url(const string &tag, const string &name) {
 constexpr size_t maxPack = 96u << 20;
 
 void put(const File &out, J &catalog, const string &key, const string &data,
-         const string &tag = evidence) {
+         const string &tag = buildTag) {
   auto h = hash(data);
   check(key.starts_with(h + ".") && File(key).filename() == key &&
             data.size() <= 128u << 20,
@@ -467,7 +465,7 @@ void validateCatalog(const File &path) {
   }
   for (auto &[name, a] : m.at("assets").items())
     check(name.ends_with(".pack") ? packs.contains(name)
-                                  : str(a, "url") == url(evidence, name),
+                                  : str(a, "url") == url(buildTag, name),
           "bad asset location " + name);
 }
 // Exclude timestamps, upstream packaging, transport offsets and measurements

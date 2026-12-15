@@ -2,14 +2,15 @@
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-catalog_tag=tiles-europe-catalog-v1
+build_tag=tiles-europe-build-v2
+public_tag=tiles-europe-catalog-v2
+catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
-    catalog_tag=tiles-europe-catalog-v2
+    catalog_tag=$public_tag
     validate_index=validate-bands
     OSEA_INSPECT=${OSEA_INSPECT:-./build/osea-inspect}
 }
-evidence_tag=tiles-europe-evidence-v1
 exe=${OSEA_TRANSLATE:-./osea-translate}
 source tools/sources.sh
 api() { gh api "repos/$repo/$1" "${@:2}"; }
@@ -37,15 +38,15 @@ open_release() {
     if ! id=$(api "releases/tags/$tag" --jq .id); then
         [[ $mode == create ]] || return 1
         case $tag in
-            "$catalog_tag") title='European chart catalog' ;;
-            "$evidence_tag") title='European chart sources and preservation reports' ;;
+            "$public_tag") title='European chart catalog' ;;
+            "$build_tag") title='Build inputs · European source index and preservation reports' ;;
             tiles-europe-v2-*) title="European scale bands · ${tag#tiles-europe-v2-} · 15° square from southwest corner" ;;
-            tiles-europe-v1-*) title="European chart packs · ${tag#tiles-europe-v1-} · 15° square from southwest corner" ;;
+            "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
         id=$(api releases -X POST -f tag_name="$tag" -f name="$title" -f target_commitish="$GITHUB_SHA" \
             -F prerelease=true -f make_latest=false --jq .id \
-            -f body="Community data for evaluation only. Not for navigation. See the [catalog](https://github.com/$repo/releases/tag/$catalog_tag) for coverage. © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OSMSHP 2024.4 • NOAA NCEI ETOPO 2022.")
+            -f body="Community data for evaluation only. Not for navigation. See the [catalog](https://github.com/$repo/releases/tag/$public_tag) for coverage. © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OSMSHP 2024.4 • NOAA NCEI ETOPO 2022.")
     fi
     [[ $id =~ ^[0-9]+$ ]]
     echo "$id" > "$state/ids/$tag"
@@ -61,8 +62,8 @@ download_asset() {
     matches "$tag" "$key" "$(hash_file "$path.part")" || return 1
     mv "$path.part" "$path"
 }
-# validate pins every URL to this repository and the exact geographic
-# square before any tag or filename is used in a path or API call.
+# validate pins every URL to this repository and the expected region
+# or source index before any tag or filename is used in a path or API call.
 references() {
     local file=$1 sha
     "$exe" "$validate_index" "$file"
@@ -90,6 +91,21 @@ verify_inventory() {
         fi
     done < <(jq -r 'keys[]' "$refs")
 }
+# A rebuild can recover a large number of cells while still missing whole
+# regions. Check identities against the public catalog before fetching packs.
+check_coverage() {
+    jq -e --slurpfile public "$1" '
+        .tiles | INDEX(.id) as $input |
+        $public[0] | .sourceRegions as $regions |
+        if ($regions|type)!="object" or ($regions|length)!=.sourceCellCount then
+            error("Missing published cell inventory")
+        else
+            [$regions|keys[]|select($input[.]==null)] as $missing |
+            if ($missing|length)>0 then
+                error("Keeping the live catalog. Missing \($missing|length) published cells including \($missing[0])")
+            else true end
+        end' "$2" >/dev/null
+}
 baseline() {
     local report
     mkdir -p "$state/prior"
@@ -99,7 +115,7 @@ baseline() {
     references "$state/catalog.json" > "$state/live"
     verify_inventory "$state/live"
     report=$(jq -er '.assets|keys|map(select(endswith(".preservation.json")))|select(length==1)|.[0]' "$state/catalog.json")
-    retry download_asset "$evidence_tag" "$report" "$state/prior/$report"
+    retry download_asset "$build_tag" "$report" "$state/prior/$report"
     cp "$state/catalog.json" "$state/prior/catalog.json"
 }
 write_asset() {
