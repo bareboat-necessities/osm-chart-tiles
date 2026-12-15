@@ -1,0 +1,22 @@
+<osm version="0.6">
+  <node id="1" version="1" lon="0.01" lat="0.01"/>
+  <node id="2" version="1" lon="0.10" lat="0.01"/>
+  <node id="3" version="1" lon="0.10" lat="0.10"/>
+  <node id="4" version="1" lon="0.01" lat="0.10"/>
+  <node id="5" version="1" lon="0.27" lat="0.10"/>
+  <way id="10" version="1">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>
+  </way>
+  <way id="11" version="1"><nd ref="3"/><nd ref="5"/></way>
+  <relation id="20" version="1">
+    <member type="way" ref="10" role="outer"/>
+    <tag k="type" v="multipolygon"/>
+  </relation>
+  <relation id="21" version="1">
+    <member type="relation" ref="20" role="side_stream"/>
+    <member type="way" ref="11" role="main_stream"/>
+    <tag k="type" v="waterway"/>
+    <tag k="waterway" v="river"/>
+    <tag k="name" v="Mixed River"/>
+  </relation>
+</osm>

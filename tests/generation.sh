@@ -113,3 +113,11 @@ setup '[0,0,0.25,0.25]' .1 .1 .100004 .100004 spit
 window spit spit
 rows 'any(.[]; .id=="0_0/LandArea" and ([.paths[]|select(.[0]==2)]|length)==3)
       and any(.[]; .id=="0_0/UnsurveyedArea" and (.paths|length)>=2)'
+
+# A waterway can combine a polygon and a channel crossing the tile edge.
+# Only the polygon cuts a hole in land. The chart feature retains both.
+setup '[0,0,0.25,0.25]' -1 -1 1 1
+window mixed_river mixed_river
+rows 'any(.[]; .id=="0_0/LandArea" and [.paths[][0]]==[2,3])
+      and any(.[]; .id=="0_0/UnsurveyedArea" and [.paths[][0]]==[2])
+      and any(.[]; .id=="r21/River" and ([.paths[][0]]|sort)==[1,2])'
