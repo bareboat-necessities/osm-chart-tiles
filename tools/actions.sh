@@ -65,6 +65,28 @@ dispatch() {
     jq -er '.html_url' <<< "$result" >&2
     jq -er '.workflow_run_id|numbers' <<< "$result"
 }
+# A production run may start with fewer working cells than the published
+# bands. Repack once when the last missing published cell returns, even
+# while unrelated regional refreshes are still queued. The scale publisher
+# independently checks coverage against the live public catalog again.
+watch_public_coverage() {
+    local index=$state/public-start.json
+    if open_release "$public_tag" read &&
+       retry download_asset "$public_tag" catalog.json "$index" &&
+       ! check_coverage "$index" "$state/prior/catalog.json" 2>/dev/null; then
+        mv "$index" "$state/await-coverage"
+    fi
+}
+publish_recovered_coverage() {
+    [[ -f $state/await-coverage ]] || return 0
+    if check_coverage "$state/await-coverage" "$state/prior/catalog.json" 2>/dev/null; then
+        if dispatch bands '{}'; then
+            rm "$state/await-coverage"
+        else
+            echo "::warning::Could not request an early scale release. Will retry at the next batch."
+        fi
+    fi
+}
 available_inputs() {
     jq -s '.[0]+.[1]' "$1" "$2"
 }

@@ -1,12 +1,13 @@
 #!/bin/bash
 # Read-only workers receive the translator built by their plan job.
 set -euo pipefail
+source tools/ubuntu.sh
 chmod +x osea-translate osea-inspect
 bash tools/check-native.sh ./osea-translate ./osea-inspect
 if ldd ./osea-translate | grep 'not found'; then
-    sudo apt-get update -qq
+    ubuntu_apt update -qq
     gdal=$(apt-cache depends libgdal-dev | awk '/Depends: libgdal[0-9]/ {print $2}')
-    sudo apt-get install -y --no-install-recommends "${gdal:?missing GDAL runtime package}" libcairo2 libxml2
+    ubuntu_apt install -y --no-install-recommends "${gdal:?missing GDAL runtime package}" libcairo2 libxml2
 fi
 jq -e --slurpfile controls config/europe-v1.json \
     --arg translation "$(sha256sum config/translation.json | cut -d' ' -f1)" \

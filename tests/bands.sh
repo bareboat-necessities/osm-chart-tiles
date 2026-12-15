@@ -2,13 +2,76 @@
 source tests/common.sh
 charts=$5
 setup '[4.01,52.01,4.49,52.24]' 3 51 4.2 53
-window harbour harbour capital
+window harbour harbour capital passage
+rows 'any(.[];.type=="NavigationLine" and .attributes.scaleMinimum<29999)'
+# Exercise the publication path without any network access. Supplemental
+# geography may be outside the regional working inventory.
+mkdir "$root/geography"
+echo '{}' > "$OSEA_CONFIG/geography.json"
+reference() {
+    local key=$1 sha
+    cat > "$root/geography/$key.geojson"
+    (cd "$root/geography"; cmake -E tar cf "$key.zip" --format=zip "$key.geojson")
+    sha=$(sha256sum "$root/geography/$key.zip" | cut -d' ' -f1)
+    jq --arg key "$key" --arg sha "$sha" '.[$key]={url:("https://example.org/"+$key+".zip"),sha256:$sha}' \
+        "$OSEA_CONFIG/geography.json" > "$root/ref.json"
+    mv "$root/ref.json" "$OSEA_CONFIG/geography.json"
+}
+reference borders <<'JSON'
+{"type":"Feature","properties":{"ne_id":20,"featurecla":"International boundary (verify)"},"geometry":{"type":"LineString","coordinates":[[-1,49],[1,49]]}}
+JSON
+reference peaks <<'JSON'
+{"type":"Feature","properties":{"ne_id":22,"name":"Summit","elevation":4200,"scalerank":3,"featurecla":"mountain"},"geometry":{"type":"Point","coordinates":[7,46]}}
+JSON
+reference cities <<'JSON'
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"ne_id":23,"name":"Inland","adm0cap":1},"geometry":{"type":"Point","coordinates":[9,49]}},
+{"type":"Feature","properties":{"ne_id":25,"name":"Port City","pop_max":1100000},"geometry":{"type":"Point","coordinates":[4.21,52.12]}}
+]}
+JSON
+reference seas <<'JSON'
+{"type":"Feature","properties":{"ne_id":24,"name":"Test Sea","featurecla":"sea","scalerank":2},"geometry":{"type":"Polygon","coordinates":[[[2,50],[3,50],[3,51],[2,51],[2,50]]]}}
+JSON
+
 "$exe" pack "$out" "$root/work" test
 "$exe" bands "$root/work" "$root" "$root/result"
 index=$root/result/catalog.json
 "$charts" "$index" --verify
-"$charts" "$index" --features-only --scale 30000000 --dump |
-    jq -se 'length==1 and .[0].source.name=="Capital"' >/dev/null
+for scale in 30000000 5000000 2000000 700001 700000 200001 200000 65000 15000; do
+    "$charts" "$index" --features-only --scale "$scale" --dump | jq -s . > "$root/visible"
+    if (( scale >= 700001 )); then
+        expect 'any(.[];.source.name=="Capital") and any(.[];.source.name=="Inland") and
+          any(.[];.type=="LandElevation" and .attributes.elevation==4200) and
+          any(.[];.type=="SeaAreaNamedWaterArea" and .source.name=="Test Sea" and .paths[0][0]==0) and
+          ([.[]|select(.type=="AdministrationArea")|.paths[]]|sort)==[[1,-10000000,490000000,0,490000000],[1,0,490000000,10000000,490000000]]' "$root/visible"
+        expect 'all(.[];.source.name!="Local light" and .type!="LateralBuoy")' "$root/visible"
+    fi
+    if (( scale <= 5000000 && scale >= 700001 )); then
+        expect '[.[]|select(.source.name=="Port City")] | length==1 and
+          .[0].id=="n8105/LandRegion" and .[0].attributes.scaleMinimum==6000000' "$root/visible"
+    fi
+    if (( scale <= 2000000 )); then
+        expect '([.[]|select(.type=="LightAllAround" and .source.name=="West Light")]|length)==1 and
+          any(.[];.type=="FogSignal" and .source.name=="West Light")' "$root/visible"
+    else
+        expect 'all(.[];.type!="LightAllAround")' "$root/visible"
+    fi
+    if (( scale <= 700000 )); then
+        expect 'any(.[];.type=="NavigationLine" and .id=="w8199/NavigationLine") and
+          any(.[];.source.name=="Outer Bay") and
+          any(.[];.type=="RecommendedRouteCentreline" and .source.name=="Inbound") and
+          ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel")]|length)==2 and
+          ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel" and .owner)]|length)==1' "$root/visible"
+    fi
+done
+# Detail bands must use identical corrected water, land and coastline paths.
+for scale in 90000 22000 5000; do
+    "$charts" "$index" --scale "$scale" --dump |
+        jq -s '[.[]|select(.attributes.scaleMinimum==null)|.paths]|sort' > "$root/shore-$scale"
+    expect 'length>0' "$root/shore-$scale"
+    cmp "$root/shore-90000" "$root/shore-$scale"
+done
+expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"

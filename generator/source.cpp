@@ -110,8 +110,18 @@ void verify(const Tile &t, Limits l, std::stop_token stop) {
 namespace osea::source {
 // Working cells are already grouped by inclusive SCAMIN. Preserve the
 // independent compressed frames and all their provenance without a transcode.
+Json unpack(const Block &block, std::vector<Feature> &paths) {
+  require(block.kind == 1 && block.count && block.count <= 64 &&
+              block.size && block.size <= Limits{}.blockBytes, "bad working frame");
+  Bytes buf(block.size);
+  auto &data = block.compressed;
+  require(ZSTD_decompress(buf.data(), buf.size(), data.data(), data.size()) == block.size,
+          "invalid compressed working frame");
+  paths.resize(block.count);
+  return decodeFrame(buf, paths, {});
+}
 void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
-  const auto &spec = bands.at(band - 1);
+  require(band >= 3 && band <= bands.size(), "invalid passage band");
   Input input(tile, {});
   const auto header = input.get(0, 28);
   require(le(header.data()) == 0x4145534f && le(&header[4]) == 0x10001 &&
@@ -128,7 +138,9 @@ void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
                 (i < 5 ? !p[0] && p[1] == i && !scale
                        : p[0] == 1 && !p[1] && scale), "bad source block");
     expected += size;
-    if (i < 5 ? band >= 4 && i == spec.surface : scale > spec.floor)
+    // Every detail band can reuse the same corrected Full frame. A public
+    // chart contains one surface, independent of its band table ordinal.
+    if (i >= 5 || (band >= 4 && i == bands.back().surface))
       out.push_back({p[0], 0, le(p + 2, 2), scale, bbox(p + 8), le(p + 32),
                      input.get(off, size)});
   }

@@ -15,6 +15,7 @@ unpack "$(jq -ce .plan "$listing")" "$inbox" plan
 "$exe" regions "$inbox/plan.json" "$plan"
 identity=$(hash_file "$plan")
 baseline
+watch_public_coverage
 "$exe" remaining "$plan" "$state/prior/catalog.json" > "$state/scheduled"
 jq -r '"Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Pending inputs: \(.inputs|length)."' "$state/scheduled" | tee -a "$GITHUB_STEP_SUMMARY"
 echo '{}' > "$state/recovered"
@@ -121,6 +122,7 @@ drain() {
         if "$exe" batch "$plan" "$inbox" "$dir" "$state/prior" "${jobs[@]}" > "$state/stats" 2> "$state/errors"; then
             if jq -e '.progress.complete' "$dir/catalog.json" >/dev/null; then preview "$dir"; fi
             promote "$dir"
+            publish_recovered_coverage
             cat "$state/stats" | tee -a "$GITHUB_STEP_SUMMARY"
             printf '%s\n' "${jobs[@]}" > "$state/processed"
             grep -Fvx -f "$state/processed" "$state/waiting" > "$state/rest" || [[ $? == 1 ]]

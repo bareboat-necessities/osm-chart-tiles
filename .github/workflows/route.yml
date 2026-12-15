@@ -1,4 +1,5 @@
 name: Route coastal extracts
+run-name: Route coastal extracts from ${{ inputs.parent }}
 on:
   workflow_dispatch:
     inputs:

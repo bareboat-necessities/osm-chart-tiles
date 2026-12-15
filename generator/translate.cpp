@@ -87,7 +87,7 @@ Geo cut(Raw src, Box window, Raw frame) {
     g = minus(g.get(), frame);
   return polygonal(g.get());
 }
-Geo base(const Sheet &sheet, Box b, Raw frame) {
+Geo base(const Sheet &sheet, Box b, Raw frame, double tolerance = 0) {
   // Neighbour cells usually intersect the same one-degree sheets. Each
   // worker owns its GDAL handles and a bounded cache of decoded records.
   struct Cache {
@@ -96,8 +96,8 @@ Geo base(const Sheet &sheet, Box b, Raw frame) {
     size_t bytes = 0;
   };
   (void)ctx(); // initialize GEOS before the per-thread cache
-  thread_local map<File, Cache> caches;
-  auto &cache = caches[sheet.path];
+  thread_local map<pair<File, double>, Cache> caches;
+  auto &cache = caches[{sheet.path, tolerance}];
   auto &db = cache.db;
   if (!db)
     db = openData(sheet.path, GDAL_OF_VECTOR);
@@ -115,6 +115,8 @@ Geo base(const Sheet &sheet, Box b, Raw frame) {
         break;
       if (!touches(entry.b, b))
         continue;
+      if (tolerance && std::max(entry.b[2] - entry.b[0], entry.b[3] - entry.b[1]) < tolerance)
+        continue;
       auto item = cache.records.find(entry.id);
       if (item == cache.records.end()) {
         std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
@@ -131,8 +133,14 @@ Geo base(const Sheet &sheet, Box b, Raw frame) {
           cache.bytes = 0;
         }
         cache.bytes += data.size();
-        item = cache.records.emplace(entry.id, fromWkb(data)).first;
+        auto shape = fromWkb(data);
+        // Reduce an entire immutable Full sheet record before cutting it.
+        // Adjacent charts therefore evaluate exactly the same line at a seam.
+        if (tolerance)
+          shape = take(GEOSSimplify_r(ctx(), shape.get(), tolerance));
+        item = cache.records.emplace(entry.id, std::move(shape)).first;
       }
+      if (empty(item->second.get())) continue;
       auto piece = cut(item->second.get(), b, frame);
       if (!empty(piece.get()))
         pieces.push_back(std::move(piece));
@@ -308,19 +316,18 @@ long peak() {
   return u.ru_maxrss;
 }
 } // namespace
-SheetReader sheetReader(const File &cache, unsigned index) {
+SheetReader sheetReader(const File &cache) {
   GDALAllRegister();
-  const auto names = std::array{"crude", "low", "medium"};
-  auto spec = cfg("basemap").at("levels").at(names.at(index));
+  auto spec = cfg("basemap").at("levels").at("full");
   File shape;
   for (auto &[key, value] : spec.at("components").items()) {
     auto file = cache / "shp" / key;
     check(digest(file) == value.get<string>(), "unverified basemap " + key);
     if (file.extension() == ".shp") shape = file;
   }
-  return [sheet = Sheet(shape)](Box b) {
+  return [sheet = Sheet(shape)](Box b, unsigned level) {
     auto frame = boundary(rect(b).get());
-    return base(sheet, pad(b, .01, .01), frame.get());
+    return base(sheet, pad(b, .01, .01), frame.get(), broadTolerance.at(level));
   };
 }
 struct Basemap {

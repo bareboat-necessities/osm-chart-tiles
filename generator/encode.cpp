@@ -445,45 +445,198 @@ void attest(const osea::Tile &tile, J &edges) {
 } // namespace chart
 
 namespace chart {
-// At passage scales retain a single label anchor instead of shipping a
-// detailed lake or island outline alongside the generalized base geometry.
+namespace {
+Paths deltas(const vector<osea::Path> &source) {
+  Paths result;
+  for (auto &path : source) {
+    auto &row = result.emplace_back();
+    row.reserve(1 + 2 * path.points.size());
+    row.push_back(int(path.kind));
+    int x = 0, y = 0;
+    for (auto p : path.points) {
+      row.push_back(p.lonE7 - x);
+      row.push_back(p.latE7 - y);
+      x = p.lonE7;
+      y = p.latE7;
+    }
+  }
+  return result;
+}
+
+// A working frame may contain a channel, roads and a local buoy at the
+// same scale. Move only qualifying rows and never append a second copy.
+void promote(Block &&block, unsigned band, vector<Block> &out) {
+  auto floor = osea::bands.at(band - 1).floor;
+  if (!block.kind || block.scale >= osea::bands.at(band - 2).floor) {
+    out.push_back(std::move(block));
+    return;
+  }
+  vector<osea::Feature> paths;
+  auto data = osea::source::unpack(block, paths);
+  auto &strings = data.at(0);
+  auto &rows = data.at(1);
+  auto get = [&](const J &i) -> const string & {
+    return strings.at(i.get<unsigned>()).get_ref<const string &>();
+  };
+  map<unsigned, vector<size_t>> groups;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto &row = rows[i];
+    const auto &kind = get(row.at(1));
+    // Skip ordinary context only after identifying its type. Even the
+    // lowest visibility frames can also contain a short navigation line.
+    if (block.scale <= floor && (kind == "Building" || kind == "Road")) continue;
+    J tags = J::object();
+    for (auto &kv : row.at(3)) tags[get(kv.at(0))] = get(kv.at(1));
+    unsigned scale = passageScale(kind, tags, block.scale);
+    if (scale > floor) groups[scale].push_back(i);
+  }
+  if (groups.empty()) return;
+  if (groups.size() == 1 && groups.begin()->first == block.scale) {
+    out.push_back(std::move(block));
+    return;
+  }
+  for (auto &[scale, indices] : groups) {
+    Pool pool;
+    for (auto i : indices) {
+      auto &row = rows[i];
+      row.at(1) = pool.intern(get(row.at(1)));
+      for (auto &kv : row.at(3))
+        for (auto &v : kv) v = pool.intern(get(v));
+      if (scale != block.scale) {
+        row.at(2)["scaleMinimum"] = scale;
+        row.at(10).get_ref<string &>() += " passage visibility";
+      }
+      row.at(8) = deltas(paths[i].geometry);
+      row.at(9) = deltas(paths[i].realEdges);
+      pool.rows.push_back(std::move(row));
+    }
+    out.push_back(pool.finish(1, 0, scale, block.bounds, 6));
+  }
+}
+} // namespace
+
+void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out) {
+  if (band == 6) {
+    osea::source::select(tile, band, out);
+    return;
+  }
+  vector<Block> input;
+  osea::source::select(tile, band, input);
+  for (auto &block : input) {
+    // Retain ordinary local records already in the selected band.
+    promote(std::move(block), band, out);
+  }
+}
+
+// Broad charts carry individual name anchors, genuine river axes and
+// complete major lights. Never turn a clipped bay or river into a new coast.
 void regionalNames(const vector<const osea::Tile *> &cells, Box b,
-                   unsigned band, vector<Block> &blocks) {
+                   unsigned band, const Geography &geography, vector<Block> &blocks) {
+  const unsigned floor = osea::bands.at(band - 1).floor;
+  map<unsigned, Pool> pools;
+  map<unsigned, Box> extents;
+  auto push = [&](const string &id, const Component &c, const Paths &paths,
+                  const Object &o, bool owner, Box reach) {
+    unsigned scale = c.attrs.at("scaleMinimum");
+    auto &pool = pools[scale];
+    if (pool.rows.empty()) extents[scale] = reach;
+    else expand(extents[scale], reach);
+    pool.push(id, c, paths, {}, &o, owner);
+    if (pool.rows.size() == 64) {
+      blocks.push_back(pool.finish(1, 0, scale, extents.at(scale), 5));
+      pool = Pool{};
+    }
+  };
+  set<string> ids;
+  // Match before a pool is flushed. The OSM label keeps its own name,
+  // provenance and geometry, and the broader of the two visibility ranges.
+  map<string, vector<const Reference *>> labels;
+  vector<const Reference *> references;
+  set<const Reference *> matched;
+  for (const auto &r : geography) {
+    const auto &o = r.object;
+    if (unsigned(r.component.scale) <= floor || !touches(o.box, b)) continue;
+    if (dim(o.geometry.get()) == 0) {
+      if (!owns(b, o.xy)) continue;
+      for (auto key : {"name", "wikidata"})
+        if (!str(o.tags, key).empty()) labels[str(o.tags, key)].push_back(&r);
+    }
+    references.push_back(&r);
+  }
+  auto match = [&](const J &tags, XY xy, unsigned scale, const string &kind) {
+    for (auto key : {"name", "name:en", "wikidata"}) {
+      auto it = labels.find(str(tags, key));
+      if (it == labels.end()) continue;
+      for (auto *r : it->second) {
+        const auto &p = r->object.xy;
+        if (str(tags, "wikidata").empty() ||
+            str(tags, "wikidata") != str(r->object.tags, "wikidata")) {
+          if (r->component.kind != kind || std::hypot(p[0] - xy[0], p[1] - xy[1]) >= .25)
+            continue;
+        }
+        matched.insert(r);
+        scale = std::max(scale, unsigned(r->component.scale));
+      }
+    }
+    return scale;
+  };
   osea::source::Query query;
   query.surfaces = false;
-  query.scale = osea::bands.at(band - 1).floor + 1;
-  map<unsigned, Pool> pools;
+  query.scale = band == 1 ? 499999 : 259999;
   for (auto cell : cells)
     osea::source::read(*cell, query, [&](osea::Feature &&f) {
-      if (!f.anchor || !f.ownsSymbol ||
+      if (!f.anchor) return;
+      unsigned prev = f.attributes.at("scaleMinimum");
+      unsigned scale = passageScale(f.type, f.source, prev);
+      if (scale <= floor) return;
+      // Equipment and structure share source tags and an anchor. Retain
+      // both ends of the links, including radar and fog-signal components.
+      bool light = band == 2 && keyLight(f.source);
+      bool river = one(f.type, {"River", "Canal", "Tideway"});
+      if (!river && !light &&
           !one(f.type, {"LandArea", "IslandGroup", "SeaAreaNamedWaterArea",
-                        "LandRegion", "Lake", "BuiltUpArea"}))
-        return;
-      unsigned scale = f.attributes.at("scaleMinimum");
-      // Keep a few references when the whole continent fits on screen.
-      // Only the highest-ranked islands and capitals get an Overview
-      // label. General and closer charts retain the regional ladder.
-      if (band == 1 && scale == 4999999 &&
-          (str(f.source, "capital") == "yes" || str(f.source, "place") == "island")) {
-        scale = 50000000;
-        f.attributes["scaleMinimum"] = scale;
-        f.visibilityReason += " continental reference";
+                        "LandRegion", "Lake", "BuiltUpArea"})) return;
+      XY xy{f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
+      bool owner = f.ownsSymbol && owns(b, xy);
+      Paths paths;
+      if (river) {
+        for (auto &p : f.geometry)
+          if (p.kind == osea::Path::line) paths.push_back(deltas({p}).front());
       }
-      auto &pool = pools[scale];
+      if (paths.empty()) {
+        if ((!owner && !(light && owns(cell->bounds, xy))) ||
+            !owns(b, xy) || !ids.insert(f.id).second) return;
+        paths = {{0, f.anchor->lonE7, f.anchor->latE7}};
+      }
+      if (owner) scale = match(f.source, xy, scale, f.type);
       Object o;
       o.tags = std::move(f.source);
       o.origin = std::move(f.provenance);
-      o.xy = {f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
+      o.xy = xy;
       Component c{f.type, "", std::move(f.attributes)};
+      c.attrs["scaleMinimum"] = scale;
       c.reason = std::move(f.visibilityReason);
-      pool.push(f.id, c, {{0, f.anchor->lonE7, f.anchor->latE7}}, {}, &o, true);
-      if (pool.rows.size() == 64) {
-        blocks.push_back(pool.finish(1, 0, scale, b, 5));
-        pool = Pool{};
-      }
+      if (prev != scale) c.reason += " passage visibility";
+      if (light)
+        for (auto &link : f.associations) c.links.push_back({link.type, link.target});
+      push(f.id, c, paths, o, owner, light ? cell->display : b);
     });
+  auto frame = rect(b);
+  // Among matching supplemental labels, keep the broadest first.
+  std::stable_sort(references.begin(), references.end(), [](auto *a, auto *z) {
+    return a->component.scale > z->component.scale;
+  });
+  for (auto *r : references) {
+    if (matched.contains(r)) continue;
+    const auto &o = r->object;
+    bool label = dim(o.geometry.get()) == 0;
+    if (label) match(o.tags, o.xy, r->component.scale, r->component.kind);
+    Shape shape;
+    fragment(shape, o.geometry.get(), b, frame.get());
+    if (!shape.paths.empty()) push(o.key, r->component, shape.paths, o, label, b);
+  }
   for (auto &[scale, pool] : pools)
     if (!pool.rows.empty())
-      blocks.push_back(pool.finish(1, 0, scale, b, 5));
+      blocks.push_back(pool.finish(1, 0, scale, extents.at(scale), 5));
 }
 } // namespace chart
