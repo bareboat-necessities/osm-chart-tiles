@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
     paths: [.github/workflows/cleanup.yml]
+  # Run a catch-up scan when a long publication finishes, even if GitHub
+  # has delayed the hourly schedule. No build artifacts are consumed.
+  workflow_run:
+    workflows: [Publish European scale bands]
+    types: [completed]
+    branches: [main]
   schedule:
     - cron: '37 * * * *'
   workflow_dispatch:
@@ -18,7 +24,11 @@ permissions:
 jobs:
   scan:
     # Trust the workflow on main. Its target inventory includes every branch.
-    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion != 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
