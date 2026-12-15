@@ -184,6 +184,9 @@
     "vep": "vep",
     "yi": "yid"
   },
+  "pointRoles": {
+    "CableSubmarine": "osea:SubmarineCablePoint"
+  },
   "marks": {
     "ais": "PhysicalAISAidToNavigation",
     "anchor_berth": "AnchorBerth",
