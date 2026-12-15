@@ -70,13 +70,7 @@ jobs:
             bash tools/sources.sh surface cache
           fi
           bash tools/native-runtime.sh
-          if [[ ! -f regions.json ]]; then
-            jq --slurpfile coast config/coast-grid-v1.json -cS -f tools/regions.jq plan.json > regions.json
-            ./osea-translate build regions.json "$REGION" cache routed out 4
-          else
-            mapfile -t jobs < <(jq -r '.[]' <<< "$MEMBERS")
-            ./osea-translate group regions.json cache routed out "${jobs[@]}"
-          fi
+          bash tools/worker.sh
       - uses: actions/upload-artifact@v4
         with:
           name: chart-${{ matrix.key }}

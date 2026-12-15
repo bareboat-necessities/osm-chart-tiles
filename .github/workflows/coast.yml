@@ -4,7 +4,7 @@ on:
     - cron: '17 4 3 * *'
   push:
     branches: [main]
-    paths: [config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
+    paths: [config/europe-v1.json, config/bindings.json, config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
   pull_request:
     paths:
       - .github/workflows/coast.yml
@@ -80,7 +80,7 @@ jobs:
       - id: plan
         name: Select shoreline cells and assign their owners
         env:
-          PILOT: ${{ github.event_name == 'pull_request' && 'malta' || inputs.extract }}
+          PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
         run: |
           args=()
           if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi
@@ -216,6 +216,9 @@ jobs:
           bash tools/native-runtime.sh
           ./osea-translate assemble plan.json out product
           ./osea-inspect product/catalog.json --verify
+          if [[ "$(jq -r .pilot plan.json)" == islas-baleares ]]; then
+            bash tests/balearic.sh product/catalog.json
+          fi
           ./osea-translate preview product/catalog.json product/preview.png
           ./osea-translate seal product preview.png
           cp osea-inspect product/

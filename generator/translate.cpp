@@ -166,6 +166,84 @@ Geo metres(Raw g, XY center) {
       },
       &center));
 }
+// Distance to the nearest shoreline is 1-Lipschitz in local metric space.
+// Accept or discard a whole interval when its midpoint proves the bound.
+// Subdivide only uncertain intervals, merging adjacent runs so no sampling
+// vertices are stored. Limit the transition error to half a metre.
+Geo waterfront(Raw road, XY center, const Prepared &shore, double band,
+               Box cell) {
+  vector<Geo> pieces;
+  auto metric = metres(road, center);
+  if (!shore.within(metric.get(), band))
+    return {};
+  auto coord = [](const GEOSCoordSequence *seq, unsigned i) {
+    XY p;
+    check(GEOSCoordSeq_getXY_r(ctx(), seq, i, &p[0], &p[1]), "road coordinate");
+    return p;
+  };
+  auto midpoint = [](XY a, XY b) {
+    return XY{(a[0] + b[0]) * .5, (a[1] + b[1]) * .5};
+  };
+  for (int j = 0; j < GEOSGetNumGeometries_r(ctx(), road); ++j) {
+    auto part = GEOSGetGeometryN_r(ctx(), road, j);
+    if (dim(part) != 1 || !touches(extent(part), cell))
+      continue;
+    auto src = GEOSGeom_getCoordSeq_r(ctx(), part);
+    auto flat = GEOSGeom_getCoordSeq_r(
+        ctx(), GEOSGetGeometryN_r(ctx(), metric.get(), j));
+    unsigned count = 0;
+    check(src && flat && GEOSCoordSeq_getSize_r(ctx(), src, &count),
+          "road vertices");
+    vector<XY> run;
+    auto flush = [&] {
+      if (run.size() > 1)
+        pieces.push_back(line(run));
+      run.clear();
+    };
+    for (unsigned i = 1; i < count; ++i) {
+      auto a = coord(src, i - 1), b = coord(src, i);
+      auto x = coord(flat, i - 1), y = coord(flat, i);
+      bool extend = false;
+      auto visit = [&](auto &self, XY lo, XY hi, XY l, XY h,
+                       double radius) -> void {
+        Box box{std::min(lo[0], hi[0]), std::min(lo[1], hi[1]),
+                std::max(lo[0], hi[0]), std::max(lo[1], hi[1])};
+        if (!touches(box, cell)) {
+          flush();
+          extend = false;
+          return;
+        }
+        auto m = midpoint(l, h);
+        auto point = take(GEOSGeom_createPointFromXY_r(ctx(), m[0], m[1]));
+        double d;
+        check(GEOSPreparedDistance_r(ctx(), shore.g, point.get(), &d),
+              "road distance");
+        if (radius > .5 && std::abs(d - band) <= radius) {
+          auto mid = midpoint(lo, hi);
+          self(self, lo, mid, l, m, radius * .5);
+          self(self, mid, hi, m, h, radius * .5);
+        } else if (d <= band) {
+          if (run.empty())
+            run.push_back(lo);
+          if (extend)
+            run.back() = hi;
+          else
+            run.push_back(hi);
+          extend = true;
+        } else {
+          flush();
+          extend = false;
+        }
+      };
+      visit(visit, a, b, x, y, .5 * std::hypot(x[0] - y[0], x[1] - y[1]));
+    }
+    flush();
+  }
+  if (pieces.empty())
+    return {};
+  return collect(std::move(pieces), GEOS_MULTILINESTRING);
+}
+
 bool deepWater(const File &file, Box b, Raw land,
                const vector<Object *> &objects, const J &lock) {
   auto around = pad(b, .25, .25);
@@ -226,7 +304,7 @@ long peak() {
 } // namespace
 struct Basemap {
   vector<Sheet> levels;
-  double band;
+  double band, roadBand;
   explicit Basemap(const File &cache) {
     GDALAllRegister();
     auto manifest = readJson(config / "basemap.json");
@@ -241,7 +319,11 @@ struct Basemap {
       }
       levels.emplace_back(shape);
     }
-    band = readJson(config / "europe-v1.json").at("shoreMetres").get<double>();
+    auto controls = readJson(config / "europe-v1.json");
+    band = controls.at("shoreMetres");
+    roadBand = controls.value("roadMetres", 200.);
+    check(roadBand >= 0 && roadBand <= 1000,
+          "invalid waterfront road distance");
   }
 };
 std::shared_ptr<Basemap> basemap(const File &cache) {
@@ -333,7 +415,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
         waters.push_back(&o);
         stats["waterCorrections"].push_back(
             {k, J::array({o.origin[0], o.origin[1], o.origin[2]})});
-      } else if (one(str(t, "place"), {"island", "islet"}))
+      } else if (island(t) && str(t, "boundary") != "administrative")
         islands.push_back(&o);
     }
     if (dim(g) == 1 &&
@@ -367,6 +449,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   auto shore = metres(boundary(land).get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
+  Objects roads;
   for (auto *op : candidates) {
     auto &o = *op;
     auto &t = o.tags;
@@ -384,6 +467,32 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       if (!ordinary)
         stats["rejectedNautical"].push_back({k, cause});
     };
+    if (o.roles.size() == 1 && o.roles.front().kind == "Road") {
+      Geo selected;
+      if (dim(g) == 1 && map.roadBand > 0 && !empty(shore.get()) &&
+          touches(extent(g), b))
+        selected =
+            waterfront(g, center, shoreline, map.roadBand, pad(b, .001, .001));
+      if (!selected || !intersects(selected.get(), cell.get())) {
+        add(stats["rejections"], "outside-road-band");
+        continue;
+      }
+      // Keep the complete way's anchor and extent for consistent ownership
+      // and scale, even when neighbouring jobs keep different sections.
+      auto &road = roads[k];
+      road = {k,       t,         o.origin, std::move(selected),
+              o.roles, anchor(g), extent(g)};
+      for (auto it = road.tags.begin(); it != road.tags.end();)
+        if (it.key().starts_with("addr:") || it.key().starts_with("contact:") ||
+            one(it.key(),
+                {"shop", "phone", "email", "website", "opening_hours"})) {
+          add(stats["excluded"], "road-privacy/" + it.key());
+          it = road.tags.erase(it);
+        } else
+          ++it;
+      inside.push_back(&road);
+      continue;
+    }
     if (ordinary) {
       if (dim(g) != 2 || !intersects(g, cell.get()) || empty(shore.get()) ||
           !shoreline.within(metres(g, center).get(), map.band)) {
@@ -400,6 +509,8 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       }
     } else {
       std::erase_if(o.roles, [&](auto &r) {
+        if (r.kind == "LandElevation")
+          return dim(g) != 0 || wet.hits(g);
         // A feature inside a lake can be kilometres from a shoreline.
         if (r.near == -2) {
           // A waterside location alone cannot establish boat access.

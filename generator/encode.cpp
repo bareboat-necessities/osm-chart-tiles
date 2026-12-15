@@ -324,8 +324,15 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
         pad(shape.extent, dy / std::max(.1, cos(o.xy[1] * .01745329252)), dy);
     expand(extent, bb);
     expand(display, bb);
-    pool.push(f->id, f->component, shape.paths, shape.edges, &o,
-              f->primary && owns(b, o.xy));
+    bool owner = f->primary && owns(b, o.xy);
+    if (owner && f->component.kind == "Road") {
+      auto point = take(GEOSGeom_createPointFromXY_r(ctx(), o.xy[0], o.xy[1]));
+      auto present =
+          GEOSDistanceWithin_r(ctx(), point.get(), o.geometry.get(), 1e-7);
+      check(present != 2, "road anchor");
+      owner = present;
+    }
+    pool.push(f->id, f->component, shape.paths, shape.edges, &o, owner);
     ++count;
   }
   flush();

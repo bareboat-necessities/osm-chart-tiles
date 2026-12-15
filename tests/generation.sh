@@ -51,3 +51,52 @@ rows 'any(.[];.id=="r21/DockArea" and [.paths[][0]]==[2,3])'
 printf X >> "$root/b.0.0.route.zst"
 reject "$exe" build "$root/dock" 0 "$root" "$root" "$root/error" 1
 test -s "$root/error/worker-0.failure.txt"
+
+# Exercise the actual PBF admission gate, routing, clipping and reader.
+jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe-v1.json" config/europe-v1.json > "$root/bands"
+mv "$root/bands" "$OSEA_CONFIG/europe-v1.json"
+pbf coastal_context a
+jq '.jobs["0"].inputs=["a"] | .jobs["0"].cells[][1]=["a"]' "$plan" > "$root/context"
+"$exe" route "$root/context" a "$root/a.osm.pbf" "$root"
+"$exe" build "$root/context" 0 "$root" "$root" "$root/coastal" 2
+dump "$root/coastal"
+rows 'INDEX(.[];.id) as $m |
+    $m["w1/Building"].source=={"building":"house"} and ($m["w2/Building"]|not) and
+    $m["w3/Road"].attributes.categoryOfRoad==2 and ($m["w4/Road"]|not) and
+    ([$m["w3/Road"].paths[0][2,4]]|sort|.[0]>1231700 and .[0]<1232100 and .[1]>1267900 and .[1]<1268300) and
+    ([.[]|select(.id=="w5/Road")]|length==2 and (map(select(.owner))|length)==1) and
+    $m["w6/Runway"] and ($m["w7/RestrictedArea"].edges|length)>0 and
+    $m["w7/RestrictedArea"].attributes.restriction==[null] and
+    $m["n11/LandElevation"].attributes.elevation==353.6 and ($m["n12/LandElevation"]|not) and
+    $m["n28/LandElevation"].attributes.elevation== -2.1 and
+    $m["n13/LandRegion"].attributes.featureName[0].name=="Platja" and
+    $m["n13/LandRegion"].attributes.natureOfSurface==[4] and ($m["n13/SeabedArea"]|not) and
+    $m["n14/LandRegion"].attributes.categoryOfLandRegion==[18] and ($m["n15/LandRegion"]|not) and
+    $m["n16/Landmark"].attributes.function==[20] and
+    $m["n17/FortifiedStructure"].attributes.categoryOfFortifiedStructure==1 and
+    $m["n18/FortifiedStructure"].attributes.categoryOfFortifiedStructure==2 and
+    $m["n19/AirportAirfield"] and $m["n20/AnchorageArea"].attributes.categoryOfAnchorage==[7] and
+    ([$m["n20/SeabedArea"].attributes.surfaceCharacteristics[].natureOfSurface]==[1,4]) and
+    $m["n21/MooringArea"] and ($m["n22/AnchorageArea"]|not) and
+    $m["n22/RestrictedArea"].attributes.restriction==[1] and $m["n23/RestrictedArea"].attributes.restriction==[null] and
+    $m["n24/SeaAreaNamedWaterArea"].attributes.featureName[0].name=="Estany" and
+    $m["n25/LandArea"].owner and $m["n25/LandArea"].attributes.featureName[0].name=="Peñón" and
+    $m["n26/IslandGroup"].attributes.scaleMinimum>1000000 and $m["n27/RestrictedArea"].attributes.restriction==[1]'
+
+# An active producer can have a single-job binary and no regions.json.
+# All members of a grouped dispatch still need individual manifests.
+(
+    mkdir -p "$root/old-producer"
+    cp "$plan" "$root/old-producer/plan.json"
+    ln -s "$PWD/config" "$PWD/tools" "$root/old-producer/"
+    cd "$root/old-producer"
+    cat > translator <<'SCRIPT'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == build && -s $2 && $7 == 4 ]]
+echo "$3" >> jobs
+SCRIPT
+    chmod +x translator
+    OSEA_TRANSLATE=./translator REGION=west MEMBERS='["west","east"]' bash tools/worker.sh
+    [[ $(cat jobs) == $'west\neast' ]]
+)

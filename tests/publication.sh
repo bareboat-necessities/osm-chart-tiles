@@ -72,3 +72,19 @@ cmp "$root/cache/catalog.json" "$remote/previous.json"
 echo 'broken' > "$(echo "$root/first"/*.pack | sed 's@/first/@/remote/@')"
 reject install_tiles "$root/broken"
 [[ ! -e $root/broken/catalog.json ]]
+
+# Window-only releases did not have a source order, progress or stored
+# seam signatures. Recompute the evidence from the retained, verified slice.
+legacy=$root/window
+mkdir "$legacy"
+cp "$root/first/"*.{pack,preservation.json} "$legacy/"
+jq -cS 'del(.generation,.progress,.sourceOrder,.sourceInventory,.tiles[].seams,
+    .sources[].inputKeys,.sources[].planSha256,.tiles[].inputs) | .mapping=2' \
+    "$root/first/catalog.json" > "$root/body"
+jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$legacy/catalog.json"
+"$exe" batch "$plan" "$root/out" "$root/extended" "$legacy" east
+expect '(.tiles|length)==3 and all(.tiles[];(.seams|length)==4) and
+    .sources["coast-west"].mapping==2 and .sourceOrder==["a"]' "$root/extended/catalog.json"
+[[ $("$exe" unchanged "$legacy/catalog.json" "$root/extended/catalog.json") == no ]]
+truncate -s 2 "$legacy/"*.pack
+reject "$exe" batch "$plan" "$root/out" "$root/bad" "$legacy" east

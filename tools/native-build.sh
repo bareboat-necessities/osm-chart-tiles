@@ -8,4 +8,5 @@ sudo apt-get install -y --no-install-recommends libssl-dev nlohmann-json3-dev li
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON
 cmake --build build --parallel 3
 install -m 755 build/generator/osea-translate build/osea-inspect .
+bash tools/check-native.sh ./osea-translate ./osea-inspect
 echo "OSEA_TRANSLATE=$PWD/osea-translate" >> "$GITHUB_ENV"

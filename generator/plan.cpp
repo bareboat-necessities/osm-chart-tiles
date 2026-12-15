@@ -86,6 +86,10 @@ J pinned(string pilot, string day) {
   check(!work.empty() && (!pilot.empty() || configured == used),
         "empty plan or missing sources");
   J result = {{"policy", p},
+              {"translationSha256", digest(config / "translation.json")},
+              {"bindingIndex", digest(config / "bindings.json")},
+              {"roadMetres", controls.at("roadMetres")},
+              {"shoreMetres", controls.at("shoreMetres")},
               {"indexSha256", coast.at("indexSha256")},
               {"inlandPolicySha256", inland.at("policySha256")},
               {"inlandIndexSha256", inland.at("indexSha256")},
@@ -200,8 +204,14 @@ bool planning(const Names &a) {
     auto p = readJson(a[1]);
     string url = *p.at("sources").begin();
     auto day = url.substr(url.size() - 14, 6);
-    check(day.find_first_not_of("0123456789") == string::npos &&
-              p == pinned("", day),
+    auto expected = pinned("", day);
+    // Dispatched before the native pipeline landed. All other fields must
+    // still match the locally reconstructed producer plan byte for byte.
+    if (!p.contains("translationSha256"))
+      for (auto k :
+           {"translationSha256", "bindingIndex", "roadMetres", "shoreMetres"})
+        expected.erase(k);
+    check(day.find_first_not_of("0123456789") == string::npos && p == expected,
           "unexpected producer plan");
     save(a[2], serial(regional(std::move(p))));
   } else if (a[0] == "grid" && a.size() == 4) {

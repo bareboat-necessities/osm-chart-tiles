@@ -21,7 +21,9 @@ The manual standards workflow probes the registry. Independently verify the offi
 
 The regional worker resolves typed identities at the highest input revision with a sparse coordinate index and memory-mapped revision journals. Equal revisions use the first locked source. Inputs marked `referencesOnly` supply missing geometry and revisions. Only tagged identities present in primary inputs can become candidates. The relation-members-v1 filter selects candidate relations from a sorted regional PBF and collects referenced ways, nodes and nested relations up to four levels. The lock records the regional source size, replication date, digest, derived subset digest and replay snapshot. The raw city file is unnecessary on replay. A regional PBF can itself end inside a relation. Such an incomplete object still fails resolution. Ways use referenced coordinates. Polygonization requires closed outer and inner rings and checks containment. At multiple nesting levels each hole belongs to its smallest enclosing shell. Resolving and subtracting those holes per shell preserves water inside islands and islands inside enclosing water. A missing reference or invalid ring rejects the object and enters the report. Unclosed lines supply no fill. Complete rivers, canals, basins, lakes and dock water areas are subtracted from each dissolved land surface before clipping. Explicit island polygons restore land. The remaining tile area is the water complement. Marina status and conservation designations create no water. Venetian Lagoon relation 3049430 must be present. Land at 12.340, 45.435 and water at 12.350, 45.410 are tested at all levels. Before clipping, the nested water of outer member 897157094 is checked at 12.1429278, 45.3405371. Overlapping contradictory OSM sources still require inspection.
 
-The context buffer belongs to the build. Full shoreline distance uses local WGS84 meridian and parallel lengths evaluated at each vertex, the nearest part of the whole footprint and a configurable 50 m band. Footprint size is unrestricted. Only building type, height, levels and material survive ordinary context filtering. Marine-purpose structures bypass it. Roads, farmland and unrelated commercial tags on unadmitted objects do not create chart records.
+The nearest part of a building footprint determines whether it falls within 200 m of the Full shoreline. An eligible footprint stays whole even if part extends farther inland. Only building type, height, levels and material survive ordinary context filtering. Marine-purpose structures bypass it. Road lines are cut to the 200 m band, including crossings where both endpoints lie outside it. Each distance is independently configurable in `europe-v1.json`. Distances use local WGS84 meridian and parallel lengths. The road subdivision stops within half a metre of the threshold in this local projection.
+
+Mapping policy 4 retains spot elevations on land, named water bodies, beaches, near-shore caves and historic landmarks. Distance is a proxy for visibility from the water. The defaults include cave entrances within 500 m, churches and fortifications within 3 km and airports and runways within 5 km. Administrative island boundaries can carry names without changing the land mask.
 
 Water always has unknown depth. The community use of UnsurveyedArea says there is no accepted survey in this product. Each `osea:reducePattern` true value relaxes the preview stipple only when the padded tile is covered by finite, unmasked ETOPO samples below −200 m, Full land is absent throughout the 0.25° margin and admitted hazards do not intersect the margin. A separate coverage check requires the locked OSM map rectangles to cover the full margin and rejects unresolved references. It uses hazard geometry from the context before clipping. Four small Norwegian Sea extracts cover that margin. Missing context keeps stippling. Coarse cells can miss shoals and incomplete extracts can miss hazards. Never interpret the flag as navigability, measured depth, datum or surveyed status.
 
@@ -33,6 +35,11 @@ Mapping policy 3 distinguishes unspecified moorings from positively identified b
 
 | Input evidence | Representation |
 |---|---|
+| Named islands, islets and archipelagos | LandArea or IslandGroup with the local label on its owning tile |
+| Beach, cave entrance or elevation point | LandRegion with beach material or cave category, or LandElevation with a signed elevation in metres |
+| Anchorage and mooring field | AnchorageArea and MooringArea. An explicit anchoring ban is a separate RestrictedArea |
+| Seabed material | SeabedArea with repeated surfaceCharacteristics. Beach sediment alone supplies no seabed information |
+| Church, castle, fort, airport and runway | Landmark, FortifiedStructure, AirportAirfield and Runway with source tags |
 | waterway=fuel, boat-oriented amenity=fuel or small-craft fuel_station | SmallCraftFacility category 13. Fuel type, contacts, hours, season and access remain raw. A pier or pontoon on the same object keeps a separate identity |
 | leisure=marina or yacht harbour | HarbourFacility category 5. VHF, name, related services and member roles are retained. ContactDetails can be linked by AdditionalInformation |
 | Protected area and explicit designation | RestrictedArea. Nature reserve 4, bird sanctuary 5, fish sanctuary 22, ecological reserve 23. Unspecified protection never implies PSSA |
@@ -46,7 +53,9 @@ The extension namespace version is 1. `osea:incomplete` lists missing mandatory 
 
 ## Approach marks and names
 
-Visibility policy 5 ranks point lights, beacons and navigation buoys against other
+Visibility policy 6 raises the visibility of named islands and water bodies according to their extent. The Balearic pilot checks the five main island names at 1:100,000 and 1:250,000. Ordinary road segments have separate scale limits by road class and do not participate in local aid ranking.
+
+The generator ranks point lights, beacons and navigation buoys against other
 aids within 600 m. A light and its structure count as one OSM object. Major
 lights rank first, followed by nominal range, light presence and mark type.
 The OSM key breaks ties. The first three local ranks have minimum scale

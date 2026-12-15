@@ -32,8 +32,8 @@ J templateCatalog() {
       {"schema", 1},
       {"generatorRevision", rev ? J(rev) : J(nullptr)},
       {"extensions", 1},
-      {"scamin", 5},
-      {"mapping", 3},
+      {"scamin", policy.at("policy").at("scamin")},
+      {"mapping", policy.at("policy").at("mapping")},
       {"grid", region.at("step")},
       {"basemap", cfg("basemap")},
       {"attribution",
@@ -157,8 +157,12 @@ struct Product {
     old = readJson(prior / "catalog.json");
     for (auto k : {"schema", "extensions", "format", "basemap", "grid"})
       check(old.at(k) == cat.at(k), "incompatible baseline");
-    check(old.at("mapping") == cat.at("mapping") || old.at("mapping") == 2,
-          "mapping changed");
+    check(old.at("mapping") >= 2 && old.at("mapping") <= cat.at("mapping"),
+          "incompatible mapping baseline");
+    if (!old.contains("sourceOrder"))
+      old["sourceOrder"] = J::array();
+    if (!old.contains("sourceInventory"))
+      old["sourceInventory"] = J::object();
     auto &order = old.at("sourceOrder");
     check(order.size() <= cat.at("sourceOrder").size() &&
               std::equal(order.begin(), order.end(),
@@ -179,6 +183,16 @@ struct Product {
         kept.insert(region);
         check(!cat.at("sources").contains(region),
               "partial replacement " + region);
+        if (!t.contains("seams")) {
+          osea::Tile slice{
+              prior / str(t, "pack"), t.at("offset"), t.at("length"),
+              t.at("sha256"),         t.at("id"),     t.at("bounds"),
+              t.at("display")};
+          osea::verify(slice);
+          J edges = J::array();
+          attest(slice, edges);
+          t["seams"] = seams(slice.bounds, edges);
+        }
         cat["tiles"].push_back(t);
       }
     auto &inventory = cat["sourceInventory"];
@@ -227,6 +241,22 @@ struct Product {
   void coastal(const J &plan, const Names &jobs, const string &prior,
                bool rolling) {
     identity = hash(serial(plan));
+    if (plan.contains("translationSha256")) {
+      auto controls = cfg("europe-v1");
+      check(plan.at("translationSha256") ==
+                    digest(config / "translation.json") &&
+                plan.at("bindingIndex") == cat.at("bindingIndex") &&
+                plan.at("roadMetres") == controls.at("roadMetres") &&
+                plan.at("shoreMetres") == controls.at("shoreMetres"),
+            "unverified mapping policy");
+    } else if (plan.contains("inlandIndexSha256")) {
+      // A rolling resume can receive earlier chart workers. Do not attribute
+      // the current translator's bindings or visibility to those tiles.
+      cat["mapping"] = 3;
+      cat["scamin"] = 5;
+      cat["bindingIndex"] =
+          "03ebaca6138af300a1d1f6ee4f6f0462f6f7e3c2af20f24d7fd0a8e709ee7a94";
+    }
     cat["profile"] = "European coasts and inland waterways community preview. "
                      "Not for navigation. Final S-101 FC verification pending.";
     cat["thematicCoverage"] =
@@ -314,6 +344,10 @@ struct Product {
       auto it = previous.find(id);
       if (it != previous.end() && it->second->at("sha256") == t.at("sha256") &&
           it->second->at("length") == length) {
+        if (ids.contains(id))
+          check(fs::file_size(src / id) == length &&
+                    digest(src / id) == str(t, "sha256"),
+                "bad repeated tile " + id);
         auto &p = *it->second;
         for (auto k : {"offset", "url", "pack"})
           t[k] = p.at(k);
@@ -400,8 +434,10 @@ J content(J c) {
 bool publish(const Names &a) {
   if (a[0] == "unchanged" && a.size() == 3) {
     auto before = readJson(a[1]), after = readJson(a[2]);
-    bool complete = after.at("progress").at("complete") &&
-                    !before.at("progress").at("complete");
+    bool complete = after.contains("progress") &&
+                    after.at("progress").value("complete", false) &&
+                    !(before.contains("progress") &&
+                      before.at("progress").value("complete", false));
     std::cout << (!complete && content(std::move(before)) ==
                                    content(std::move(after))
                       ? "yes"

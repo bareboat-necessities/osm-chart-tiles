@@ -1,7 +1,8 @@
 {
   "version": 1,
   "step": 0.25,
-  "shoreMetres": 50,
+  "shoreMetres": 200,
+  "roadMetres": 200,
   "regions": {
     "helsinki": {
       "view": [

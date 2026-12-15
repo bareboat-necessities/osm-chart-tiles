@@ -8,11 +8,11 @@ source tools/sources.sh
 api() { gh api "repos/$repo/$1" "${@:2}"; }
 retry() {
     local pause
-    for pause in 2 6 12; do
-        if "$@"; then return 0; fi
+    for pause in 2 6 12 0; do
+        if "$@" > "$state/retry.tmp"; then cat "$state/retry.tmp"; return 0; fi
         sleep "$pause"
     done
-    "$@"
+    return 1
 }
 inventory() {
     retry api "releases/$release_id/assets?per_page=100" --paginate --slurp > "$state/pages"
@@ -44,7 +44,7 @@ load_pointer() {
     matches "$sha.catalog.json" "$sha" && available "$path"
 }
 baseline() {
-    local name report
+    local name report pack
     mkdir -p "$state/prior"
     release_id=$(retry api "releases/tags/$tag" --jq .id)
     inventory
@@ -52,6 +52,10 @@ baseline() {
         if load_pointer "$name"; then
             report=$(jq -er '[.assets|keys[]|select(endswith(".preservation.json"))]|select(length==1)|.[0]' "$state/$name")
             retry download_asset "$report" "$state/prior/$report"
+            # The first window catalog predates stored seam attestations.
+            while read -r pack; do
+                retry download_asset "$pack" "$state/prior/$pack"
+            done < <(jq -r '[.tiles[]|select(.seams==null)|.pack]|unique[]' "$state/$name")
             cp "$state/$name" "$state/prior/catalog.json"
             if [[ $name == previous.json ]]; then
                 write_asset "$state/prior/catalog.json" mutable

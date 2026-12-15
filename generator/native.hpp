@@ -181,6 +181,8 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+int roadClass(std::string_view);
+bool island(const J &);
 Roles classify(const J &);
 void visibility(vector<Object *> &, Box);
 vector<Feature> translate(const Object &, J &);

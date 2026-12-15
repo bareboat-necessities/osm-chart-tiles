@@ -4,6 +4,9 @@
     "LandArea",
     "SeaAreaNamedWaterArea",
     "LandRegion",
+    "LandElevation",
+    "Road",
+    "surfaceCharacteristics",
     "LightAllAround",
     "LightSectored",
     "SpanOpening",
@@ -26,6 +29,28 @@
     "verticalClearanceClosed",
     "verticalClearanceOpen"
   ],
+  "policy": {
+    "mapping": 4,
+    "scamin": 6
+  },
+  "bottom": {
+    "mud": 1,
+    "clay": 2,
+    "silt": 3,
+    "sand": 4,
+    "stone": 5,
+    "stones": 5,
+    "gravel": 6,
+    "pebbles": 7,
+    "cobbles": 8,
+    "rock": 9,
+    "rocky": 9,
+    "lava": 11,
+    "coral": 14,
+    "shells": 17,
+    "boulder": 18,
+    "boulders": 18
+  },
   "colors": {
     "amber": 9,
     "black": 2,
@@ -163,6 +188,8 @@
     "ais": "PhysicalAISAidToNavigation",
     "anchor_berth": "AnchorBerth",
     "anchorage": "AnchorageArea",
+    "anchorage_area": "AnchorageArea",
+    "no_anchoring": "RestrictedArea",
     "beacon_cardinal": "CardinalBeacon",
     "beacon_isolated_danger": "IsolatedDangerBeacon",
     "beacon_lateral": "LateralBeacon",
@@ -229,6 +256,7 @@
     "military_area": "MilitaryPracticeArea",
     "mooring": "osea:Mooring",
     "mooring_area": "MooringArea",
+    "mooring_field": "MooringArea",
     "mooring_buoy": "MooringBuoy",
     "navigation_line": "NavigationLine",
     "obstruction": "Obstruction",
@@ -260,6 +288,8 @@
     "rock": "UnderwaterAwashRock",
     "sea_area": "SeaAreaNamedWaterArea",
     "seabed_area": "SeabedArea",
+    "seabed": "SeabedArea",
+    "land_elevation": "LandElevation",
     "seaplane_landing_area": "SeaplaneLandingArea",
     "separation_boundary": "TrafficSeparationSchemeBoundary",
     "separation_crossing": "TrafficSeparationSchemeCrossing",
@@ -285,7 +315,12 @@
     "waterfall": "Waterfall",
     "weed": "WeedKelp",
     "wind_turbine": "WindTurbine",
-    "wreck": "Wreck"
+    "wreck": "Wreck",
+    "airport": "AirportAirfield",
+    "airport_airfield": "AirportAirfield",
+    "airfield": "AirportAirfield",
+    "runway": "Runway",
+    "fortified_structure": "FortifiedStructure"
   },
   "rhythm": {
     "Al": 28,
@@ -323,5 +358,8 @@
     "sphere": 3,
     "square": 19,
     "x-shape": 7
-  }
+  },
+  "landmarkMetres": 3000,
+  "airportMetres": 5000,
+  "caveMetres": 500
 }

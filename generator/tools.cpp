@@ -42,6 +42,7 @@ J catalogue(File file) {
       auto id = content(find(node, "code"));
       if (!names.contains(id))
         continue;
+      result[id] = J::object();
       for (auto item = node->children; item; item = item->next) {
         auto attr = find(item, "attribute");
         if (!attr)
@@ -51,15 +52,34 @@ J catalogue(File file) {
         string name(reinterpret_cast<char *>(ref));
         xmlFree(ref);
         int lo = std::stoi(content(find(item, "lower", true)));
-        if (!lo &&
-            !one(name,
-                 {"waterLevelEffect", "valueOfSounding", "restriction",
-                  "communicationChannel", "categoryOfHarbourFacility",
-                  "categoryOfSmallCraftFacility", "categoryOfRestrictedArea",
-                  "categoryOfShorelineConstruction", "signalPeriod",
-                  "signalGroup", "majorLight", "colour", "valueOfNominalRange",
-                  "topmark", "sectorLimit", "openingBridge", "featureName",
-                  "nameUsage", "scaleMinimum"}))
+        if (!lo && !one(name, {"waterLevelEffect",
+                               "valueOfSounding",
+                               "restriction",
+                               "communicationChannel",
+                               "categoryOfHarbourFacility",
+                               "categoryOfSmallCraftFacility",
+                               "categoryOfRestrictedArea",
+                               "categoryOfShorelineConstruction",
+                               "signalPeriod",
+                               "signalGroup",
+                               "majorLight",
+                               "colour",
+                               "valueOfNominalRange",
+                               "topmark",
+                               "sectorLimit",
+                               "openingBridge",
+                               "featureName",
+                               "nameUsage",
+                               "scaleMinimum",
+                               "function",
+                               "categoryOfAirportAirfield",
+                               "categoryOfFortifiedStructure",
+                               "categoryOfLandRegion",
+                               "categoryOfLandmark",
+                               "categoryOfRoad",
+                               "natureOfSurface",
+                               "categoryOfAnchorage",
+                               "categoryOfMooringArea"}))
           continue;
         auto upper = content(find(item, "upper", true));
         vector<int> vals;
