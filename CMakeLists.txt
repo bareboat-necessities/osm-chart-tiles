@@ -28,7 +28,7 @@ install(FILES oseaConfig.cmake ${CMAKE_CURRENT_BINARY_DIR}/oseaConfigVersion.cma
 option(OSEA_GENERATOR "Build native OSM translation tools" OFF)
 if(BUILD_TESTING AND OSEA_GENERATOR)
   add_executable(reader-tests tests/reader.cpp)
-  target_link_libraries(reader-tests PRIVATE osea)
+  target_link_libraries(reader-tests PRIVATE osea PkgConfig::ZSTD)
   foreach(test integration policy generation publication)
     add_test(NAME ${test} COMMAND bash ${PROJECT_SOURCE_DIR}/tests/${test}.sh
       $<TARGET_FILE:osea-translate> $<TARGET_FILE:osea-inspect>

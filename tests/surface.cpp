@@ -4,7 +4,7 @@
 #include <stdexcept>
 #include <string>
 int main(int argc, char **argv) {
-  if (argc != 6)
+  if (argc != 6 && argc != 7)
     return 1;
   GDALAllRegister();
   auto driver = GDALGetDriverByName("ESRI Shapefile");
@@ -21,7 +21,13 @@ int main(int argc, char **argv) {
          n = std::stod(argv[5]);
   OGR_G_AddPoint_2D(ring, w, s);
   OGR_G_AddPoint_2D(ring, w, n);
-  OGR_G_AddPoint_2D(ring, e, n);
+  if (argc == 7 && std::string(argv[6]) == "spit") {
+    // Precision noding of the lake edge collapses the narrow tip to a line.
+    OGR_G_AddPoint_2D(ring, w + .0000100, s + .0000002);
+    OGR_G_AddPoint_2D(ring, e, s + .0000023);
+  } else {
+    OGR_G_AddPoint_2D(ring, e, n);
+  }
   OGR_G_AddPoint_2D(ring, e, s);
   OGR_G_AddPoint_2D(ring, w, s);
   if (OGR_G_AddGeometryDirectly(polygon, ring) != OGRERR_NONE)

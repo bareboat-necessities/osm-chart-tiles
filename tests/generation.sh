@@ -51,6 +51,10 @@ rows 'any(.[];.id=="r21/DockArea" and [.paths[][0]]==[2,3])'
 printf X >> "$root/b.0.0.route.zst"
 reject "$exe" build "$root/dock" 0 "$root" "$root" "$root/error" 1
 test -s "$root/error/worker-0.failure.txt"
+reject "$exe" group "$root/dock" "$root" "$root" "$root/group-error" 0
+grep -q 'corrupt routed bin' "$root/group-error/worker-0.failure.txt"
+reject "$exe" build "$root/absent-plan" 0 "$root" "$root" "$root/plan-error" 1
+grep -q 'cannot read.*absent-plan' "$root/plan-error/worker-0.failure.txt"
 
 # Exercise the actual PBF admission gate, routing, clipping and reader.
 jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe-v1.json" config/europe-v1.json > "$root/bands"
@@ -100,3 +104,10 @@ SCRIPT
     OSEA_TRANSLATE=./translator REGION=west MEMBERS='["west","east"]' bash tools/worker.sh
     [[ $(cat jobs) == $'west\neast' ]]
 )
+
+# A sub-grid spit collapses to a line after subtracting the lake. Both
+# remaining pieces and the separate island must survive the following union.
+setup '[0,0,0.25,0.25]' .1 .1 .100004 .100004 spit
+window spit spit
+rows 'any(.[]; .id=="0_0/LandArea" and ([.paths[]|select(.[0]==2)]|length)==3)
+      and any(.[]; .id=="0_0/UnsurveyedArea" and (.paths|length)>=2)'

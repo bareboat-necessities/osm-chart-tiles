@@ -18,15 +18,18 @@ int main(int argc, char **argv) try {
     int level = argc > 8 ? std::stoi(argv[8]) : 15;
     check(count >= 1 && count <= 8 && level >= 1 && level <= 22,
           "invalid worker count or zstd level");
-    string key = argv[3];
+    J plan;
     try {
-      build(readJson(argv[2]), key, argv[4], argv[5], argv[6], count, level);
+      plan = readJson(argv[2]);
     } catch (const std::exception &e) {
+      // A single-job invocation knows the worker ID even if the plan is
+      // unreadable. Later failures are reported by the shared builder.
       fs::create_directories(argv[6]);
-      save(File(argv[6]) / ("worker-" + key + ".failure.txt"),
+      save(File(argv[6]) / ("worker-"s + argv[3] + ".failure.txt"),
            string(e.what()));
       throw;
     }
+    build(plan, argv[3], argv[4], argv[5], argv[6], count, level);
   } else if (cmd == "windows" && argc >= 4) {
     vector<string> regions;
     bool bathy = false;

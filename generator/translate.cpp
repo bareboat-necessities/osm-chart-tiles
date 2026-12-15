@@ -335,6 +335,19 @@ struct Area {
   Geo clipped;
   double size;
 };
+// A precision overlay can collapse a narrow spit to a LineString alongside
+// the remaining polygons. Only the disjoint areas belong in the next mask.
+// Preserve all rings and their exact E7 vertices, including interior holes.
+Geo surface(Geo g) {
+  if (type(g.get()) == GEOS_POLYGON || type(g.get()) == GEOS_MULTIPOLYGON)
+    return g;
+  vector<Geo> polygons;
+  each(g.get(), [&](Raw part) {
+    if (type(part) == GEOS_POLYGON)
+      polygons.push_back(clone(part));
+  });
+  return collect(std::move(polygons), GEOS_MULTIPOLYGON);
+}
 Levels compose(const Basemap &map, Box window, Raw frame,
                vector<Object *> &waters, vector<Object *> &islands) {
   vector<Area> wet;
@@ -354,18 +367,21 @@ Levels compose(const Basemap &map, Box window, Raw frame,
     for (auto &w : wet)
       if (w.size < size && intersects(g.get(), w.clipped.get()))
         holes.push_back(clone(w.clipped.get()));
-    if (!holes.empty())
-      g = minus(g.get(), dissolve(std::move(holes)).get());
+    if (!holes.empty()) {
+      auto lakes = surface(dissolve(std::move(holes)));
+      g = surface(minus(g.get(), lakes.get()));
+    }
     dry.push_back(std::move(g));
   }
   vector<Geo> water;
   for (auto &w : wet)
     water.push_back(std::move(w.clipped));
-  auto removed = dissolve(std::move(water)), added = dissolve(std::move(dry));
+  auto removed = surface(dissolve(std::move(water)));
+  auto added = surface(dissolve(std::move(dry)));
   Levels levels;
   vector<Bytes> original;
   for (auto &sheet : map.levels) {
-    auto land = base(sheet, window, frame);
+    auto land = surface(base(sheet, window, frame));
     // Identical base geometry is common inland. Apply complete OSM
     // corrections once without collapsing any distinct representation.
     auto input = wkb(land.get());
@@ -377,7 +393,7 @@ Levels compose(const Basemap &map, Box window, Raw frame,
     }
     original.push_back(std::move(input));
     if (!empty(removed.get()))
-      land = minus(land.get(), removed.get());
+      land = surface(minus(land.get(), removed.get()));
     if (!empty(added.get()))
       land = take(GEOSUnionPrec_r(ctx(), land.get(), added.get(), 1e-7));
     // Precision overlays already yield polygonal E7 output. Avoid a full
@@ -393,7 +409,7 @@ Levels compose(const Basemap &map, Box window, Raw frame,
 }
 Result generate(const Basemap &map, Objects &objects, Box b, double context,
                 const File &out, int level, const File &model = {},
-                const J &lock = J()) {
+                const J &lock = J()) try {
   auto start = Clock::now();
   auto stats = report();
   auto cell = rect(b), frame = boundary(cell.get());
@@ -571,6 +587,8 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       << mappingTime << " encode+verify "
       << seconds(start) - surfaceTime - mappingTime << " s\n";
   return result;
+} catch (const std::exception &e) {
+  throw std::runtime_error("tile " + tileId(b) + ": " + e.what());
 }
 void mergeStats(J &totals, const J &part) {
   for (auto &[key, data] : part.items()) {
@@ -587,7 +605,7 @@ void mergeStats(J &totals, const J &part) {
 
 void build(const J &plan, string job, const File &cache, const File &src,
            const File &out, unsigned workers, int level,
-           std::shared_ptr<Basemap> base) {
+           std::shared_ptr<Basemap> base) try {
   auto start = Clock::now();
   fs::create_directories(out);
   fs::remove(out / ("worker-" + job + ".failure.txt"));
@@ -663,6 +681,10 @@ void build(const J &plan, string job, const File &cache, const File &src,
   save(out / ("worker-" + job + ".json"), serial(manifest));
   std::cout << "verified " << tiles.size() << " cells in " << seconds(start)
             << " s peak " << peak() << " KiB\n";
+} catch (const std::exception &e) {
+  // Grouped workers call build directly, bypassing the single-job CLI.
+  save(out / ("worker-" + job + ".failure.txt"), string(e.what()));
+  throw;
 }
 void windows(const File &cache, const File &out, const vector<string> &regions,
              int level, bool bathy) {
