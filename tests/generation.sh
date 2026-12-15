@@ -53,6 +53,8 @@ reject "$exe" build "$root/dock" 0 "$root" "$root" "$root/error" 1
 test -s "$root/error/worker-0.failure.txt"
 reject "$exe" group "$root/dock" "$root" "$root" "$root/group-error" 0
 grep -q 'corrupt routed bin' "$root/group-error/worker-0.failure.txt"
+reject "$exe" build "$root/absent-plan" 0 "$root" "$root" "$root/plan-error" 1
+grep -q 'cannot read.*absent-plan' "$root/plan-error/worker-0.failure.txt"
 
 # Exercise the actual PBF admission gate, routing, clipping and reader.
 jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe-v1.json" config/europe-v1.json > "$root/bands"
