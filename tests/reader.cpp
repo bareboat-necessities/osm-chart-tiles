@@ -66,18 +66,34 @@ void denseSurface(const Tile &source) {
     check(out.good());
   };
   auto &line = row[9].emplace_back(Json::array({1, 0, 0}));
-  for (int i = 0; i < 500000; ++i) {
-    line.push_back(1);
-    line.push_back(0);
+  // More than three million integers and 8 MiB decoded, with signed
+  // deltas kept inside the tile. The Zstd window stays below 8 MiB.
+  for (int i = 0; i < 1600000; ++i) {
+    line.push_back(i % 2 ? -500 : 500);
+    line.push_back(i % 2 ? -800 : 800);
   }
   write();
-  check(worker::read(tile, {}, [](Feature &&f) {
-          check(f.realEdges.at(0).points.size() == 500001);
-        }).features == 1);
+  auto stats = worker::read(tile, {}, [](Feature &&f) {
+    const auto &points = f.realEdges.at(0).points;
+    check(points.size() == 1600001);
+    check(points[1599999].lonE7 == 500 && points[1599999].latE7 == 800);
+    check(points.back().lonE7 == 0 && points.back().latE7 == 0);
+  });
+  check(stats.features == 1 && stats.decoded > (8u << 20));
+  Limits tight;
+  tight.surfaceBytes = stats.decoded - 1;
+  rejects([&] { worker::read(tile, {}, [](Feature &&) {}, tight); });
   row[2]["metadata"] = std::move(row[9]);
   row[9] = empty;
   write();
   rejects([&] { worker::read(tile, {}, [](Feature &&) {}); });
+  row[2] = Json::object();
+  for (auto bad : {Json(1.5), Json(uint64_t(1) << 32), Json(-2147483649LL),
+                   Json(1800000001), Json::array()}) {
+    row[9] = Json::array({Json::array({1, 0, 0, bad, 0})});
+    write();
+    rejects([&] { worker::read(tile, {}, [](Feature &&) {}); });
+  }
   std::filesystem::remove(tile.file);
 }
 int main(int argc, char **argv) try {

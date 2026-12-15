@@ -214,9 +214,11 @@ struct Pool {
     v.push_back(std::move(strings));
     v.push_back(std::move(rows));
     auto raw = J::to_cbor(v);
-    check(raw.size() <= 8u << 20, "raw section exceeds 8 MiB");
+    const osea::Limits limits;
+    check(raw.size() <= (kind ? limits.blockBytes : limits.surfaceBytes),
+          "raw section exceeds limit: " + std::to_string(raw.size()));
     auto bytes = compress(raw, level);
-    check(bytes.size() <= 8u << 20, "compressed section exceeds 8 MiB");
+    check(bytes.size() <= limits.blockBytes, "compressed section exceeds 8 MiB");
     return {kind, lod, count, scale, b, raw.size(), std::move(bytes)};
   }
 };

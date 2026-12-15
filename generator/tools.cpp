@@ -142,7 +142,8 @@ J measure(const File &src, const File &catalog) {
     for (size_t i = 0; i < u32(24); ++i) {
       size_t p = 28 + 36 * i + 24, offset = u32(p), length = u32(p + 4),
              size = u32(p + 8);
-      check(size <= 8u << 20 && offset + length <= data.size(),
+      check(size <= (i < 5 ? osea::Limits{}.surfaceBytes : osea::Limits{}.blockBytes) &&
+                offset + length <= data.size(),
             "bad benchmark section");
       Bytes raw(size), copy(size);
       check(ZSTD_decompressDCtx(d.get(), raw.data(), size, data.data() + offset,
