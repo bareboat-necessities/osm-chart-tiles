@@ -106,10 +106,13 @@ launch() {
     fi
 }
 preview() {
-    local dir=$1 key
+    local dir=$1 key tag
     # Fetch only the packs intersecting the validation cameras.
     while read -r key; do
-        if [[ ! -f $dir/$key ]]; then retry download_asset "$key" "$dir/$key"; fi
+        if [[ ! -f $dir/$key ]]; then
+            tag=$(jq -r --arg k "$key" '.assets[$k].url | split("/")[-2]' "$dir/catalog.json")
+            retry download_asset "$tag" "$key" "$dir/$key"
+        fi
     done < <(jq -r --slurpfile views config/europe-v1.json '
         [$views[0].regions[].view] as $views |
         [.tiles[] | .bounds as $b | select(any($views[];

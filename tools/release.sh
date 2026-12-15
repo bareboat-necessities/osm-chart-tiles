@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Single trusted writer. Only the two catalog pointers are mutable.
+# Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-tag=tiles-europe-v1
+catalog_tag=tiles-europe-catalog-v1
+evidence_tag=tiles-europe-evidence-v1
 exe=${OSEA_TRANSLATE:-./osea-translate}
 source tools/sources.sh
 api() { gh api "repos/$repo/$1" "${@:2}"; }
@@ -14,155 +15,191 @@ retry() {
     done
     return 1
 }
+# Only the coordinator writes. Cache each paginated inventory independently
+# and refresh just the tags changed by a batch.
 inventory() {
-    retry api "releases/$release_id/assets?per_page=100" --paginate --slurp > "$state/pages"
-    jq 'add | map({key:.name,value:{id,size,digest,state}})|from_entries' "$state/pages" > "$state/assets.tmp"
-    mv "$state/assets.tmp" "$state/assets"
+    local tag=$1 id
+    id=$(<"$state/ids/$tag")
+    retry api "releases/$id/assets?per_page=100" --paginate --slurp |
+        jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"
+    mv "$state/assets.tmp" "$state/assets/$tag"
+}
+open_release() {
+    local tag=$1 mode=$2 title id
+    mkdir -p "$state/ids" "$state/assets"
+    [[ ! -f $state/assets/$tag ]] || return 0
+    if ! id=$(api "releases/tags/$tag" --jq .id); then
+        [[ $mode == create ]] || return 1
+        case $tag in
+            "$catalog_tag") title='European chart catalog' ;;
+            "$evidence_tag") title='European chart sources and preservation reports' ;;
+            tiles-europe-v1-*) title="European chart packs · ${tag#tiles-europe-v1-} · 15° square from southwest corner" ;;
+            *) return 1 ;;
+        esac
+        id=$(api releases -X POST -f tag_name="$tag" -f name="$title" -f target_commitish="$GITHUB_SHA" \
+            -F prerelease=true -f make_latest=false --jq .id \
+            -f body="Community data for evaluation only. Not for navigation. See the [catalog](https://github.com/$repo/releases/tag/$catalog_tag) for coverage. © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OSMSHP 2024.4 • NOAA NCEI ETOPO 2022.")
+    fi
+    [[ $id =~ ^[0-9]+$ ]]
+    echo "$id" > "$state/ids/$tag"
+    inventory "$tag"
 }
 matches() {
-    jq -e --arg name "$1" --arg sha "$2" '.[$name]|.state=="uploaded" and .digest==("sha256:"+$sha)' "$state/assets" >/dev/null
+    jq -e --arg name "$2" --arg sha "$3" '.[$name]|.state=="uploaded" and .digest==("sha256:"+$sha)' "$state/assets/$1" >/dev/null
 }
 download_asset() {
-    local id
-    id=$(jq -er --arg n "$1" '.[$n].id' "$state/assets") || return 1
-    api "releases/assets/$id" -H 'Accept: application/octet-stream' > "$2.part" || return 1
-    matches "$1" "$(hash_file "$2.part")" || return 1
-    mv "$2.part" "$2"
+    local tag=$1 key=$2 path=$3 id
+    id=$(jq -er --arg n "$key" '.[$n].id' "$state/assets/$tag") || return 1
+    api "releases/assets/$id" -H 'Accept: application/octet-stream' > "$path.part" || return 1
+    matches "$tag" "$key" "$(hash_file "$path.part")" || return 1
+    mv "$path.part" "$path"
 }
-available() {
-    jq -e --slurpfile remote "$state/assets" '
-        .assets|to_entries|all(.[]; . as $item|$remote[0][.key]|
-        .state=="uploaded" and .digest==("sha256:"+$item.value.sha256) and .size==$item.value.bytes)' "$1" >/dev/null
+# validate pins every URL to this repository and the exact geographic
+# square before any tag or filename is used in a path or API call.
+references() {
+    local file=$1 sha
+    "$exe" validate "$file"
+    sha=$(hash_file "$file")
+    jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
+        reduce (.assets | to_entries[]) as $a
+          ({($catalog):{($sha+".catalog.json"):{sha256:$sha,bytes:$bytes}}};
+           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes}))' "$file"
 }
-load_pointer() {
-    local entry=$1 path=$state/$1
-    jq -e --arg name "$entry" '.[$name].size>0 and .[$name].size<=33554432' "$state/assets" >/dev/null || return 1
-    retry download_asset "$entry" "$path" || return 1
-    "$exe" validate "$path" || return 1
-    local sha
-    sha=$(hash_file "$path")
-    matches "$sha.catalog.json" "$sha" && available "$path"
+missing() {
+    jq -r --arg tag "$1" --slurpfile remote "$state/assets/$1" '
+        .[$tag]|to_entries[] | . as $a | $remote[0][.key] |
+        select(.state!="uploaded" or .digest!=("sha256:"+$a.value.sha256) or .size!=$a.value.bytes) |
+        $a.key' "$2"
+}
+verify_inventory() {
+    local refs=$1 tag
+    while read -r tag; do
+        open_release "$tag" read
+        missing "$tag" "$refs" > "$state/missing"
+        if [[ -s $state/missing ]]; then
+            echo "Unverified release assets in $tag" >&2
+            cat "$state/missing" >&2
+            return 1
+        fi
+    done < <(jq -r 'keys[]' "$refs")
 }
 baseline() {
-    local name report
+    local report
     mkdir -p "$state/prior"
-    release_id=$(retry api "releases/tags/$tag" --jq .id)
-    inventory
-    for name in catalog.json previous.json; do
-        if load_pointer "$name"; then
-            report=$(jq -er '[.assets|keys[]|select(endswith(".preservation.json"))]|select(length==1)|.[0]' "$state/$name")
-            retry download_asset "$report" "$state/prior/$report"
-            cp "$state/$name" "$state/prior/catalog.json"
-            if [[ $name == previous.json ]]; then
-                write_asset "$state/prior/catalog.json" mutable
-                cp "$state/$name" "$state/catalog.json"
-            fi
-            return 0
-        fi
-    done
-    echo 'No verified generation to extend' >&2
-    return 1
+    open_release "$catalog_tag" read
+    jq -e '."catalog.json".size>0 and ."catalog.json".size<=33554432' "$state/assets/$catalog_tag" >/dev/null
+    retry download_asset "$catalog_tag" catalog.json "$state/catalog.json"
+    references "$state/catalog.json" > "$state/live"
+    verify_inventory "$state/live"
+    report=$(jq -er '.assets|keys|map(select(endswith(".preservation.json")))|select(length==1)|.[0]' "$state/catalog.json")
+    retry download_asset "$evidence_tag" "$report" "$state/prior/$report"
+    cp "$state/catalog.json" "$state/prior/catalog.json"
 }
 write_asset() {
-    local path=$1 kind=$2 key=${1##*/} h args=() pause
+    local tag=$1 path=$2 key=${2##*/} h args=() pause id
     h=$(hash_file "$path")
-    if [[ $kind == mutable ]]; then
-        [[ $key == catalog.json || $key == previous.json ]]
+    if [[ $tag == "$catalog_tag" && $key == catalog.json ]]; then
         args=(--clobber)
     else
         [[ $key == "$h".* ]]
     fi
     for pause in 1 3 8 16; do
-        if matches "$key" "$h"; then return 0; fi
-        if [[ $kind == immutable ]] && jq -e --arg k "$key" 'has($k)' "$state/assets" >/dev/null; then
-            # A failed upload may leave a zero-byte starter. Never replace a finished hash.
-            local id
-            id=$(jq -er --arg k "$key" '.[$k]|select(.state=="starter" and .size==0)|.id' "$state/assets")
+        if matches "$tag" "$key" "$h"; then return 0; fi
+        if [[ $key != catalog.json ]] && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
+            # Never replace a finished immutable upload.
+            id=$(jq -er --arg k "$key" '.[$k]|select(.state=="starter" and .size==0)|.id' "$state/assets/$tag")
             api "releases/assets/$id" --method DELETE
         fi
         gh release upload "$tag" "$path" --repo "$repo" "${args[@]}" || true
         sleep "$pause"
-        inventory
-        if matches "$key" "$h"; then return 0; fi
+        inventory "$tag"
     done
-    echo "Upload verification failed $key" >&2
-    return 1
+    matches "$tag" "$key" "$h" || { echo "Upload verification failed $tag/$key" >&2; return 1; }
+}
+projected_count() {
+    jq --arg tag "$1" --arg catalog "$catalog_tag" --slurpfile next "$state/next" '
+        . + $next[0][$tag] + (if $tag==$catalog then {"catalog.json":1} else {} end) | length' "$state/assets/$1"
 }
 reserve() {
-    local next=$1 immutable=$2 count name id
-    count=$(jq -n --slurpfile live "$state/assets" --slurpfile c "$next" --arg immutable "$immutable" \
-        '($live[0]+$c[0].assets+{($immutable):1,"catalog.json":1,"previous.json":1})|length')
-    if (( count >= 850 )); then
-        # Validate both retained pointers before even constructing a retirement list.
-        load_pointer catalog.json
-        load_pointer previous.json
-        {
-            for name in "$next" "$state/catalog.json" "$state/previous.json"; do
-                jq -r '.assets|keys[]' "$name"
-                echo "$(hash_file "$name").catalog.json"
-            done
-        } | jq -Rn '[inputs]|map({key:.,value:true})|from_entries' > "$state/keep"
-        jq -r --slurpfile keep "$state/keep" 'to_entries[]|select(.key|test("^[a-f0-9]{64}\\.(pack|catalog.json|preservation.json|osm.pbf|preview.png|measurements.json)$"))|select($keep[0][.key]!=true)|.value.id' "$state/assets" > "$state/retire"
+    local tag=$1 count id
+    count=$(projected_count "$tag")
+    if (( count >= 850 )) && [[ -s $state/live ]]; then
+        # Retain both the live snapshot and the entire candidate. Never
+        # retire unrecognized files, nor any assets of another release.
+        jq -r --arg tag "$tag" --slurpfile next "$state/next" --slurpfile live "$state/live" '
+            (($live[0][$tag]//{}) + $next[0][$tag]) as $keep |
+            to_entries | sort_by(.value.id)[] |
+            select(.key | test("^[a-f0-9]{64}\\.(pack|catalog\\.json|preservation\\.json|osm\\.pbf|preview\\.png|measurements\\.json)$")) |
+            select($keep[.key]==null) | .value.id' "$state/assets/$tag" > "$state/retire"
         while read -r id; do
             api "releases/assets/$id" --method DELETE
             count=$((count-1))
             if (( count < 750 )); then break; fi
             sleep 1
         done < "$state/retire"
-        inventory
+        inventory "$tag"
+        count=$(projected_count "$tag")
     fi
-    (( count <= 1000 )) || { echo 'Release capacity exhausted' >&2; return 1; }
+    (( count <= 1000 )) || { echo "Release $tag would need $count assets" >&2; return 1; }
+}
+stage_release() {
+    local tag=$1 dir=$2 key
+    missing "$tag" "$state/next" > "$state/missing"
+    [[ -s $state/missing ]] || return 0
+    while read -r key; do
+        [[ -f $dir/$key && $key == "$(hash_file "$dir/$key")".* ]]
+        if jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then continue; fi
+        gh release upload "$tag" "$dir/$key" --repo "$repo" &
+        if (( $(jobs -pr | wc -l) >= 3 )); then wait -n || true; fi
+    done < "$state/missing"
+    wait
+    inventory "$tag"
+    while read -r key; do write_asset "$tag" "$dir/$key"; done < "$state/missing"
+}
+publish_snapshot() {
+    local dir=$1 next=$1/catalog.json tag
+    references "$next" > "$state/next"
+    jq -r 'keys[]' "$state/next" > "$state/tags"
+    while read -r tag; do
+        open_release "$tag" create
+        reserve "$tag"
+    done < "$state/tags"
+    while read -r tag; do
+        if [[ $tag != "$catalog_tag" ]]; then stage_release "$tag" "$dir"; fi
+    done < "$state/tags"
+    stage_release "$catalog_tag" "$dir"
+    verify_inventory "$state/next"
+    write_asset "$catalog_tag" "$next"
+    retry download_asset "$catalog_tag" catalog.json "$state/check"
+    cmp "$next" "$state/check"
+    cp "$next" "$state/catalog.json"
+    mv "$state/next" "$state/live"
+    echo "Published $(hash_file "$next").catalog.json"
+    jq -r 'to_entries[] | "\(.key)  \(.value | length) immutable assets"' "$state/live"
 }
 promote() {
-    local dir=$1 next=$1/catalog.json h key report
+    local dir=$1 next=$1/catalog.json report unchanged
     "$exe" validate "$next"
-    h=$(hash_file "$next")
     report=$(jq -er '.assets|keys[]|select(endswith(".preservation.json"))' "$next")
-    # Keep a local record of verified unchanged regions across batches. Do
-    # not replace a stable catalog only because source acquisition dates moved.
-    local unchanged
     unchanged=$("$exe" unchanged "$state/catalog.json" "$next")
-    if [[ $unchanged == no ]]; then
-        reserve "$next" "$h.catalog.json"
-        jq -r --slurpfile live "$state/assets" '.assets|to_entries[]|select($live[0][.key].digest!=("sha256:"+.value.sha256))|.key' "$next" > "$state/missing"
-        while read -r key; do
-            [[ -f $dir/$key && $key == "$(hash_file "$dir/$key")".* ]]
-            # Bound concurrency. Each subprocess only writes to GitHub.
-            if jq -e --arg k "$key" 'has($k)' "$state/assets" >/dev/null; then write_asset "$dir/$key" immutable; continue; fi
-            gh release upload "$tag" "$dir/$key" --repo "$repo" &
-            if (( $(jobs -pr | wc -l) >= 3 )); then wait -n || true; fi
-        done < "$state/missing"
-        wait
-        inventory
-        while read -r key; do write_asset "$dir/$key" immutable; done < "$state/missing"
-        available "$next"
-        write_asset "$dir/$h.catalog.json" immutable
-        cp "$state/catalog.json" "$state/previous.json"
-        write_asset "$state/previous.json" mutable
-        write_asset "$next" mutable
-        retry download_asset catalog.json "$state/check"
-        cmp "$next" "$state/check"
-        cp "$next" "$state/catalog.json"
-        echo "Published $h.catalog.json"
-    fi
+    if [[ $unchanged == no ]]; then publish_snapshot "$dir"; fi
     cp "$dir/$report" "$state/prior/"
     cp "$next" "$state/prior/catalog.json"
 }
 install_tiles() {
-    local root=$1 mode=${2:-all} url=https://github.com/$repo/releases/download/$tag entry key h
+    local root=$1 mode=${2:-all} url key h
     mkdir -p "$root"
-    for entry in catalog.json previous.json; do
-        fetch "$url/$entry" "$root/incoming.json" "" 33554432 || continue
-        "$exe" validate "$root/incoming.json" || continue
-        local ok=yes
-        while read -r key; do
-            h=${key%%.*}
-            fetch "$url/$key" "$root/$key" "$h" 134217728 || { ok=no; break; }
-            [[ $(hash_file "$root/$key") == "$h" ]] || { ok=no; break; }
-        done < <(jq -r --arg mode "$mode" '.assets|keys[]|select($mode=="all" or endswith(".pack"))' "$root/incoming.json")
-        if [[ $ok == yes ]] && "${OSEA_INSPECT:-./osea-inspect}" "$root/incoming.json" --verify; then mv "$root/incoming.json" "$root/catalog.json"; return 0; fi
-    done
-    return 1
+    fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
+    "$exe" validate "$root/incoming.json" || return 1
+    jq -r --arg mode "$mode" '.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack"))) |
+        [.key,.value.url,.value.sha256]|@tsv' "$root/incoming.json" > "$root/incoming.tsv" || return 1
+    while IFS=$'\t' read -r key url h; do
+        fetch "$url" "$root/$key" "$h" 134217728 || return 1
+        [[ $(hash_file "$root/$key") == "$h" ]] || return 1
+    done < "$root/incoming.tsv"
+    rm "$root/incoming.tsv"
+    "${OSEA_INSPECT:-./osea-inspect}" "$root/incoming.json" --verify || return 1
+    mv "$root/incoming.json" "$root/catalog.json"
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     [[ $1 == install ]]

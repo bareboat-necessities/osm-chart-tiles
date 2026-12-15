@@ -10,6 +10,12 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 `available` indicates a built window. `empty-nautical` has a verified surface with zero nautical rows. `unbuilt` denotes regions deliberately omitted from the run. `unavailable` is the default outside configured samples. Failed regions produce an error report and cannot replace earlier verified cells. A pending region without earlier tiles is unavailable. None of these states certifies clear water.
 
+### Geographic releases
+
+The entry point is `tiles-europe-catalog-v1/catalog.json` under the repository's GitHub release downloads. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v1-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+
+The tile URL and pack asset URL must both be `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/<area-tag>/<sha256>.pack`. Each pack contains tiles from one square. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Other assets use the same repository and the `tiles-europe-evidence-v1` tag. Installed files share a flat directory keyed by digest.
+
 ### Reuse across releases
 
 A later catalog can keep some tiles of an immutable pack while other tiles move to a different pack. Optional `assets[pack].unused` is the sorted list of maximal unreferenced intervals as `[byteOffset, byteLength]` pairs. An absent field is an empty list. Offsets refer to the original pack. Every byte must belong either to one active interval or to a declared unused interval. The reader rejects overlaps, out-of-bounds slices and undeclared gaps. Never discover tiles by scanning a pack. The catalog is authoritative. A complete download of a retained pack can include superseded bytes.
