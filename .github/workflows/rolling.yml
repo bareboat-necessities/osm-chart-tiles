@@ -11,9 +11,6 @@ on:
         description: Trusted Coastal Europe run ID to resume
         type: string
         required: true
-  push:
-    branches: [main]
-    paths: [.github/workflows/rolling.yml]
 
 permissions:
   actions: write
@@ -31,19 +28,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - name: Build an independent reader for release validation
-        run: |
-          python -m pip install -r requirements.txt
-          sudo apt-get update -qq
-          sudo apt-get install -y libssl-dev nlohmann-json3-dev libzstd-dev fonts-dejavu-core
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-          cmake --build build -j4
+        run: bash tools/native-build.sh
       - name: Start ready regions and publish verified changes
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ inputs.source || '0' }}
-        run: python -u tools/coordinate.py --source "$SOURCE"
+        run: bash tools/coordinate.sh

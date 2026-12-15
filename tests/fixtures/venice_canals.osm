@@ -1,0 +1,85 @@
+<osm version="0.6">
+  <node id="1" lon="0.48" lat="0.02" version="1" />
+  <node id="2" lon="0.48" lat="0.22" version="1" />
+  <node id="3" lon="0.02" lat="0.22" version="1" />
+  <node id="4" lon="0.02" lat="0.02" version="1" />
+  <node id="5" lon="0.48" lat="0.02" version="1" />
+  <way id="1" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <nd ref="3" />
+    <nd ref="4" />
+    <nd ref="1" />
+    <tag k="water" v="lagoon" />
+    <tag k="natural" v="water" />
+    <tag k="name" v="Laguna" />
+  </way>
+  <node id="6" lon="0.42" lat="0.05" version="1" />
+  <node id="7" lon="0.42" lat="0.2" version="1" />
+  <node id="8" lon="0.05" lat="0.2" version="1" />
+  <node id="9" lon="0.05" lat="0.05" version="1" />
+  <node id="10" lon="0.42" lat="0.05" version="1" />
+  <way id="2" version="1">
+    <nd ref="6" />
+    <nd ref="7" />
+    <nd ref="8" />
+    <nd ref="9" />
+    <nd ref="6" />
+    <tag k="place" v="island" />
+    <tag k="name" v="Giudecca" />
+  </way>
+  <node id="11" lon="0.46" lat="0.1" version="1" />
+  <node id="12" lon="0.46" lat="0.12" version="1" />
+  <node id="13" lon="0.03" lat="0.12" version="1" />
+  <node id="14" lon="0.03" lat="0.1" version="1" />
+  <node id="15" lon="0.46" lat="0.1" version="1" />
+  <way id="3" version="1">
+    <nd ref="11" />
+    <nd ref="12" />
+    <nd ref="13" />
+    <nd ref="14" />
+    <nd ref="11" />
+    <tag k="water" v="canal" />
+    <tag k="natural" v="water" />
+  </way>
+  <node id="16" lon="0.16" lat="0.105" version="1" />
+  <node id="17" lon="0.16" lat="0.115" version="1" />
+  <node id="18" lon="0.14" lat="0.115" version="1" />
+  <node id="19" lon="0.14" lat="0.105" version="1" />
+  <node id="20" lon="0.16" lat="0.105" version="1" />
+  <way id="4" version="1">
+    <nd ref="16" />
+    <nd ref="17" />
+    <nd ref="18" />
+    <nd ref="19" />
+    <nd ref="16" />
+    <tag k="place" v="islet" />
+    <tag k="name" v="Piccola" />
+  </way>
+  <node id="21" lon="0.08" lat="0.05" version="1" />
+  <node id="22" lon="0.08" lat="0.09" version="1" />
+  <node id="23" lon="0.06" lat="0.09" version="1" />
+  <node id="24" lon="0.06" lat="0.05" version="1" />
+  <node id="25" lon="0.08" lat="0.05" version="1" />
+  <way id="5" version="1">
+    <nd ref="21" />
+    <nd ref="22" />
+    <nd ref="23" />
+    <nd ref="24" />
+    <nd ref="21" />
+    <tag k="leisure" v="marina" />
+  </way>
+  <node id="26" lon="0.06" lat="0.05" version="1" />
+  <node id="27" lon="0.06" lat="0.08" version="1" />
+  <node id="28" lon="0.04" lat="0.08" version="1" />
+  <node id="29" lon="0.04" lat="0.05" version="1" />
+  <node id="30" lon="0.06" lat="0.05" version="1" />
+  <way id="6" version="1">
+    <nd ref="26" />
+    <nd ref="27" />
+    <nd ref="28" />
+    <nd ref="29" />
+    <nd ref="26" />
+    <tag k="boundary" v="marine_protected_area" />
+  </way>
+</osm>

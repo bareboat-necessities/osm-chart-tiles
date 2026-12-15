@@ -35,12 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.revision }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/download-artifact@v4
         with:
           name: plan
@@ -61,32 +56,27 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - run: |
-          grep -E '^(numpy|shapely|zstandard|cbor2)==' requirements.txt > worker.txt
-          python -m pip install -r worker.txt
       - name: Download recovered dependencies
         if: matrix.recovered != '[]'
         env:
           GH_TOKEN: ${{ github.token }}
           RECOVERED: ${{ matrix.recovered }}
+        run: bash tools/actions.sh recover
+      - name: Verify the plan and build the complete regions
+        env:
+          MEMBERS: ${{ toJSON(matrix.members) }}
         run: |
-          PYTHONPATH=tools python - <<'PY'
-          import json, os
-          from pathlib import Path
-          from coordinate import unpack
-          dest = Path("routed")
-          dest.mkdir(exist_ok=True)
-          for item in json.loads(os.environ["RECOVERED"]):
-              unpack(item, dest)
-          PY
-      - name: Verify the plan and build the complete region
-        run: |
-          python tools/rolling.py plan.json
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
-            PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
+            bash tools/sources.sh surface cache
           fi
           bash tools/native-runtime.sh
-          ./osea-translate build regions.json "$REGION" cache routed out 3
+          if [[ ! -f regions.json ]]; then
+            jq --slurpfile coast config/coast-grid-v1.json -cS -f tools/regions.jq plan.json > regions.json
+            ./osea-translate build regions.json "$REGION" cache routed out 4
+          else
+            mapfile -t jobs < <(jq -r '.[]' <<< "$MEMBERS")
+            ./osea-translate group regions.json cache routed out "${jobs[@]}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: chart-${{ matrix.key }}

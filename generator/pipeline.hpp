@@ -1,0 +1,46 @@
+#pragma once
+#include "native.hpp"
+namespace chart {
+using Names = vector<string>;
+inline J cfg(const string &name) { return readJson(config / (name + ".json")); }
+inline Names keys(const J &obj) {
+  Names result;
+  for (auto &[name, v] : obj.items())
+    result.push_back(name);
+  return result;
+}
+inline string join(const Names &v, const string &sep) {
+  string s;
+  for (auto &n : v) {
+    if (!s.empty())
+      s += sep;
+    s += n;
+  }
+  return s;
+}
+inline void cells(Box b, auto emit) {
+  for (int x = floor(b[0] * 4); x < ceil(b[2] * 4); ++x)
+    for (int y = floor(b[1] * 4); y < ceil(b[3] * 4); ++y)
+      emit(Cell{x, y});
+}
+inline string bytes(const File &file, size_t limit = 128u << 20) {
+  auto n = fs::file_size(file);
+  check(n <= limit, "oversize " + file.string());
+  string data(n, '\0');
+  std::ifstream f(file, std::ios::binary);
+  check(bool(f.read(data.data(), n)), "short " + file.string());
+  return data;
+}
+string signature(const J &);
+void grid(const File &, const File &, bool);
+J schedule(const J &plan, const J &sources, const J &scheduled, size_t count);
+bool planning(const Names &);
+bool publish(const Names &);
+bool inspect(const Names &);
+void seeds(const Names &);
+J validateReports(const J &);
+J seams(Box, const J &);
+void matchSeams(const J &);
+void attest(const osea::Tile &, J &);
+void validateCatalog(const File &);
+} // namespace chart

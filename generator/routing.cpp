@@ -634,8 +634,11 @@ void route(const J &plan, string source, const File &pbf, const File &out) {
         auto it = bins.buffers.find({x, y});
         if (it == bins.buffers.end())
           continue;
-        if (dim(g) > 0 &&
-            !intersects(g, rect(pad(bounds(x, y), ctx, ctx)).get()))
+        auto box = pad(bounds(x, y), ctx, ctx);
+        // Most features, especially buildings, are entirely inside one bin.
+        if ((b[0] < box[0] || b[1] < box[1] || b[2] > box[2] ||
+             b[3] > box[3]) &&
+            dim(g) > 0 && !intersects(g, rect(box).get()))
           continue;
         if (large) {
           // Preserve full context and the global symbol. Temporary clip lines
@@ -689,9 +692,14 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
     auto &expected = meta.at(name).at("files").at(path.filename().string());
     if (expected.is_null())
       continue;
-    check(digest(path) == expected.get<string>(), "corrupt routed bin");
     std::ifstream f(path, std::ios::binary);
-    Bytes data(std::istreambuf_iterator<char>(f), {});
+    Bytes data(fs::file_size(path));
+    check(f.read(reinterpret_cast<char *>(data.data()), data.size()) &&
+              hash(data) == expected.get<string>(),
+          "corrupt routed bin");
+    thread_local std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> decoder(
+        ZSTD_createDCtx(), ZSTD_freeDCtx);
+    Bytes block;
     size_t at = 0;
     while (at < data.size()) {
       size_t size =
@@ -699,8 +707,9 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
       check(!ZSTD_isError(size) && size > 0, "truncated bin");
       auto len = ZSTD_getFrameContentSize(data.data() + at, size);
       check(len <= 65u << 20, "route frame size");
-      Bytes block(len);
-      check(ZSTD_decompress(block.data(), len, data.data() + at, size) == len,
+      block.resize(len);
+      check(ZSTD_decompressDCtx(decoder.get(), block.data(), len,
+                                data.data() + at, size) == len,
             "bad route frame");
       at += size;
       for (size_t p = 0; p < len;) {
@@ -753,5 +762,22 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
     }
   }
   return rows;
+}
+void seeds(const vector<string> &paths) {
+  set<int64_t> ids;
+  size_t n = 0;
+  for (size_t i = 1; i < paths.size(); ++i) {
+    osmium::io::Reader reader(paths[i], osmium::osm_entity_bits::relation);
+    while (auto b = reader.read())
+      for (auto &r : b.select<osmium::Relation>()) {
+        check(++n <= 100000, "subdivide reference window");
+        if (!classify(tags(r)).empty())
+          ids.insert(r.id());
+      }
+    reader.close();
+  }
+  check(ids.size() <= 50000, "subdivide reference expansion");
+  for (auto id : ids)
+    std::cout << "r" << id << "\n";
 }
 } // namespace chart

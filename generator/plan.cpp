@@ -1,0 +1,284 @@
+#include "pipeline.hpp"
+#include <ctime>
+#include <iomanip>
+namespace chart {
+// Original grid signatures use a space after separators, including
+// between array elements. Leave quoted punctuation untouched.
+string signature(const J &p) {
+  auto s = J::array({p, cfg("basemap").at("sha256")}).dump(-1, ' ', true);
+  bool quoted = false, escape = false;
+  string out;
+  for (char ch : s) {
+    out += ch;
+    if (quoted && escape) {
+      escape = false;
+      continue;
+    }
+    if (ch == '\\' && quoted)
+      escape = true;
+    if (ch == '"')
+      quoted = !quoted;
+    if (!quoted && (ch == ',' || ch == ':'))
+      out += ' ';
+  }
+  return hash(out);
+}
+namespace {
+using Work = pair<Cell, Names>;
+auto order(Cell c) {
+  return std::tuple{int(floor(c[0] / 6.)), int(floor(c[1] / 6.)), c};
+}
+void unpack(const J &grid, auto emit) {
+  for (auto &row : grid.at("coverage")) {
+    Names names = row.at(0);
+    check(!names.empty() && std::is_sorted(names.begin(), names.end()) &&
+              std::adjacent_find(names.begin(), names.end()) == names.end(),
+          "bad source group");
+    for (auto &run : row.at(1)) {
+      int y = run.at(0), x = run.at(1), end = run.at(2);
+      check(y >= -360 && y < 360 && -720 <= x && x < end && end <= 720,
+            "invalid coverage");
+      for (; x < end; ++x)
+        emit(Cell{x, y}, names);
+    }
+  }
+}
+J pinned(string pilot, string day) {
+  auto coast = cfg("coast-grid-v1"), inland = cfg("inland-grid-v1"),
+       p = cfg("coast-v1"), ext = cfg("inland-v1");
+  check(coast.at("policySha256") == signature(p) &&
+            inland.at("policySha256") == signature(ext),
+        "regenerate coverage grid");
+  auto urls = coast.at("urls");
+  auto names = keys(urls);
+  auto extra = keys(inland.at("urls"));
+  names.insert(names.end(), extra.begin(), extra.end());
+  urls.update(inland.at("urls"));
+  p["sourceGroups"]["inland"] = ext.at("additionalSources");
+  set<string> configured;
+  for (auto &g : p.at("sourceGroups"))
+    for (auto &name : g)
+      configured.insert(name.get<string>());
+  check(configured.size() == names.size() &&
+            Names(configured.begin(), configured.end()) == keys(urls),
+        "source configuration mismatch");
+  set<Cell> seen;
+  set<string> used;
+  vector<Work> work;
+  auto record = [&](Cell cell, const Names &inputs) {
+    check(seen.insert(cell).second, "duplicate coverage");
+    if (pilot.empty() || std::ranges::find(inputs, pilot) != inputs.end()) {
+      work.emplace_back(cell, inputs);
+      used.insert(inputs.begin(), inputs.end());
+    }
+  };
+  unpack(coast, record);
+  unpack(inland, record);
+  auto required = [&](Cell cell) {
+    check(seen.contains(cell), "missing inland/control window");
+  };
+  for (auto &view : ext.at("windows"))
+    cells(view.get<Box>(), required);
+  auto controls = cfg("europe-v1");
+  for (auto &[name, r] : controls.at("regions").items())
+    if (name != "offshore")
+      cells(r.at("view").get<Box>(), required);
+  check(!work.empty() && (!pilot.empty() || configured == used),
+        "empty plan or missing sources");
+  J result = {{"policy", p},
+              {"indexSha256", coast.at("indexSha256")},
+              {"inlandPolicySha256", inland.at("policySha256")},
+              {"inlandIndexSha256", inland.at("indexSha256")},
+              {"pilot", pilot.empty() ? J(nullptr) : J(pilot)}};
+  for (auto &name : names)
+    if (used.contains(name)) {
+      string url = urls.at(name);
+      check(url.starts_with("https://download.geofabrik.de/") &&
+                url.ends_with("-latest.osm.pbf"),
+            "unexpected upstream");
+      url.replace(url.size() - 14, 6, day);
+      result["sources"][name] = url;
+      result["sourceOrder"].push_back(name);
+    }
+  std::sort(work.begin(), work.end(), [](auto &a, auto &b) {
+    if (a.second.front() != b.second.front())
+      return a.second.front() < b.second.front();
+    return order(a.first) < order(b.first);
+  });
+  size_t workers = p.at("workers");
+  check(workers && workers <= 256, "invalid worker count");
+  size_t limit = pilot.empty() ? (work.size() + workers - 1) / workers : 12;
+  for (size_t i = 0; i < work.size(); i += limit) {
+    set<string> inputs;
+    auto &job = result["jobs"][std::to_string(i / limit)];
+    for (size_t j = i; j < std::min(i + limit, work.size()); ++j) {
+      auto &[c, v] = work[j];
+      inputs.insert(v.begin(), v.end());
+      job["cells"].push_back({c, v});
+    }
+    job["inputs"] = inputs;
+  }
+  check(result.at("jobs").size() <= 256 && used.size() <= 256,
+        "Actions matrix overflow");
+  std::cerr << work.size() << " cells, " << used.size() << " sources\n";
+  return result;
+}
+J regional(J plan) {
+  set<Cell> coast;
+  unpack(cfg("coast-grid-v1"), [&](Cell c, auto &) { coast.insert(c); });
+  map<pair<string, Names>, vector<Cell>> groups;
+  for (auto &job : plan.at("jobs"))
+    for (auto &v : job.at("cells")) {
+      Cell c = v[0];
+      groups[{coast.contains(c) ? "" : "inland-", v[1].get<Names>()}].push_back(
+          c);
+    }
+  auto &jobs = plan["jobs"];
+  jobs = J::object();
+  for (auto &[group, items] : groups) {
+    std::sort(items.begin(), items.end(),
+              [](auto a, auto b) { return order(a) < order(b); });
+    auto &[prefix, names] = group;
+    for (size_t i = 0; i < items.size(); i += 72) {
+      std::ostringstream key;
+      key << prefix << join(names, "+") << "-" << std::setfill('0')
+          << std::setw(3) << i / 72;
+      auto &job = jobs[key.str()];
+      job["inputs"] = names;
+      for (size_t j = i; j < std::min(items.size(), i + 72); ++j)
+        job["cells"].push_back({items[j], names});
+    }
+  }
+  return plan;
+}
+void matrix(const J &plan) {
+  if (auto path = std::getenv("GITHUB_OUTPUT")) {
+    Names heavy = {"northwestern-fed-district",
+                   "england",
+                   "sweden",
+                   "netherlands",
+                   "finland",
+                   "volga-fed-district",
+                   "central-fed-district",
+                   "turkey",
+                   "ukraine",
+                   "nord-est",
+                   "niedersachsen",
+                   "scotland"};
+    auto inputs = keys(plan.at("sources"));
+    std::stable_sort(inputs.begin(), inputs.end(), [&](auto &a, auto &b) {
+      return std::ranges::find(heavy, a) < std::ranges::find(heavy, b);
+    });
+    J workers = J::array();
+    for (auto &[id, v] : plan.at("jobs").items())
+      workers.push_back(
+          {{"id", id},
+           {"pattern",
+            "pbf-@(" + join(v.at("inputs").get<Names>(), "|") + ")"}});
+    std::ofstream f(path, std::ios::app);
+    f << "inputs=" << J(inputs) << "\nworkers=" << workers << "\n";
+    check(bool(f), "write matrix");
+  }
+}
+} // namespace
+bool planning(const Names &a) {
+  if (a[0] == "ready" && a.size() == 5) {
+    std::cout << schedule(readJson(a[1]), readJson(a[2]), readJson(a[3]),
+                          std::stoul(a[4]))
+              << "\n";
+    return true;
+  }
+  if (a[0] == "plan" && (a.size() == 3 || a.size() == 4)) {
+    auto stamp = std::time(nullptr) - 2 * 86400;
+    char day[7];
+    std::strftime(day, sizeof(day), "%y%m%d", std::gmtime(&stamp));
+    auto p = pinned(a.size() == 4 ? a[3] : "", day);
+    matrix(p);
+    save(a[1], serial(p));
+    save(a[2], serial(regional(std::move(p))));
+  } else if (a[0] == "regions" && a.size() == 3) {
+    auto p = readJson(a[1]);
+    string url = *p.at("sources").begin();
+    auto day = url.substr(url.size() - 14, 6);
+    check(day.find_first_not_of("0123456789") == string::npos &&
+              p == pinned("", day),
+          "unexpected producer plan");
+    save(a[2], serial(regional(std::move(p))));
+  } else if (a[0] == "grid" && a.size() == 4) {
+    check(one(a[1], {"coast", "inland"}), "unknown grid");
+    grid(a[2], a[3], a[1] == "inland");
+  } else if (a[0] == "group" && a.size() >= 6) {
+    auto plan = readJson(a[1]);
+    auto base = basemap(a[2]);
+    for (size_t i = 5; i < a.size(); ++i) {
+      check(plan.at("jobs").contains(a[i]), "unplanned group");
+      build(plan, a[i], a[2], a[3], a[4], 4, 15, base);
+    }
+  } else
+    return false;
+  return true;
+}
+} // namespace chart
+namespace chart {
+// First-fit decreasing by cell count. Merge small jobs only if their inputs
+// intersect. Never add an extract dependency to a region's tile manifest.
+J schedule(const J &plan, const J &available, const J &scheduled,
+           size_t count) {
+  struct Group {
+    Names ids;
+    set<string> inputs;
+    size_t cells = 0;
+  };
+  vector<Group> groups;
+  Names ready;
+  auto &jobs = plan.at("jobs");
+  for (auto &[name, w] : jobs.items())
+    if (!scheduled.contains(name) &&
+        std::ranges::all_of(w.at("inputs"), [&](auto &k) {
+          return available.contains("pbf-" + k.template get<string>());
+        }))
+      ready.push_back(name);
+  auto size = [&](auto &name) { return jobs.at(name).at("cells").size(); };
+  std::stable_sort(ready.begin(), ready.end(),
+                   [&](auto &a, auto &b) { return size(a) > size(b); });
+  for (auto &name : ready) {
+    auto names = jobs.at(name).at("inputs").get<Names>();
+    auto it = std::find_if(groups.begin(), groups.end(), [&](auto &g) {
+      if (g.ids.size() >= 8 || g.cells + size(name) > 72)
+        return false;
+      auto common = std::count_if(names.begin(), names.end(), [&](auto &k) {
+        return g.inputs.contains(k);
+      });
+      return common > 0 && g.inputs.size() + names.size() - common <= 4;
+    });
+    if (it == groups.end()) {
+      if (groups.size() >= count)
+        continue;
+      groups.emplace_back();
+      it = groups.end() - 1;
+    }
+    it->inputs.insert(names.begin(), names.end());
+    it->ids.push_back(name);
+    it->cells += size(name);
+  }
+  J matrix = J::array();
+  for (auto &g : groups) {
+    Names main;
+    J extra = J::array();
+    for (auto &key : g.inputs) {
+      auto &item = available.at("pbf-" + key);
+      if (item.contains("recovered"))
+        extra.push_back({{"id", item.at("id")}, {"digest", item.at("digest")}});
+      else
+        main.push_back(key);
+    }
+    matrix.push_back(
+        {{"key", g.ids.front()},
+         {"members", g.ids},
+         {"cells", g.cells},
+         {"pattern", main.empty() ? "" : "pbf-@(" + join(main, "|") + ")"},
+         {"recovered", extra.dump()}});
+  }
+  return matrix;
+}
+} // namespace chart

@@ -201,6 +201,6 @@ struct Result {
 Result encode(Box, const Levels &, const vector<Feature> &, bool, const File &,
               int);
 void build(const J &, string, const File &, const File &, const File &,
-           unsigned, int);
+           unsigned, int, std::shared_ptr<Basemap> = {});
 void windows(const File &, const File &, const vector<string> &, int, bool);
 } // namespace chart

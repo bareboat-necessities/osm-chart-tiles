@@ -16,13 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - run: |
           bash tools/native-build.sh
-          grep -Ev "^(fiona|rasterio|Pillow)==" requirements.txt > build-deps.txt
-          python -m pip install -r build-deps.txt
           ctest --test-dir build --output-on-failure
           cmake --install build --prefix "$RUNNER_TEMP/osea"
           cmake -S tests/consumer -B build/export -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/osea"

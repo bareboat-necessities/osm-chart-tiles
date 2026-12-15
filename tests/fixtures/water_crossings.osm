@@ -1,0 +1,42 @@
+<osm version="0.6">
+  <node id="1" lon="0.48" lat="0.02" version="1" />
+  <node id="2" lon="0.48" lat="0.2" version="1" />
+  <node id="3" lon="0.02" lat="0.2" version="1" />
+  <node id="4" lon="0.02" lat="0.02" version="1" />
+  <node id="5" lon="0.48" lat="0.02" version="1" />
+  <way id="1" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <nd ref="3" />
+    <nd ref="4" />
+    <nd ref="1" />
+    <tag k="natural" v="water" />
+    <tag k="water" v="lake" />
+  </way>
+  <node id="6" lon="0.01" lat="0.1" version="1" />
+  <node id="7" lon="0.49" lat="0.1" version="1" />
+  <way id="2" version="1">
+    <nd ref="6" />
+    <nd ref="7" />
+    <tag k="power" v="cable" />
+    <tag k="layer" v="-1" />
+    <tag k="name" v="Валаам - Ляскеля" />
+  </way>
+  <node id="8" lon="0.03" lat="0.01" version="1" />
+  <node id="9" lon="0.12" lat="0.01" version="1" />
+  <way id="3" version="1">
+    <nd ref="8" />
+    <nd ref="9" />
+    <tag k="power" v="cable" />
+  </way>
+  <node id="10" lon="0.05" lat="0.1" version="1" />
+  <node id="11" lon="0.08" lat="0.1" version="1" />
+  <way id="4" version="1">
+    <nd ref="10" />
+    <nd ref="11" />
+    <tag k="telecom" v="cable" />
+  </way>
+  <node id="12" lon="0.09" lat="0.08" version="1">
+    <tag k="highway" v="ford" />
+  </node>
+</osm>

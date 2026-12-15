@@ -1,0 +1,59 @@
+<osm version="0.6">
+  <node id="1" lon="0.19" lat="0.01" version="1" />
+  <node id="2" lon="0.19" lat="0.19" version="1" />
+  <node id="3" lon="0.01" lat="0.19" version="1" />
+  <node id="4" lon="0.01" lat="0.01" version="1" />
+  <node id="5" lon="0.19" lat="0.01" version="1" />
+  <way id="1" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <nd ref="3" />
+    <nd ref="4" />
+    <nd ref="1" />
+  </way>
+  <node id="6" lon="0.18000000000000002" lat="0.02" version="1" />
+  <node id="7" lon="0.18000000000000002" lat="0.18000000000000002" version="1" />
+  <node id="8" lon="0.02" lat="0.18000000000000002" version="1" />
+  <node id="9" lon="0.02" lat="0.02" version="1" />
+  <node id="10" lon="0.18000000000000002" lat="0.02" version="1" />
+  <way id="2" version="1">
+    <nd ref="6" />
+    <nd ref="7" />
+    <nd ref="8" />
+    <nd ref="9" />
+    <nd ref="6" />
+  </way>
+  <node id="11" lon="0.17" lat="0.03" version="1" />
+  <node id="12" lon="0.17" lat="0.17" version="1" />
+  <node id="13" lon="0.03" lat="0.17" version="1" />
+  <node id="14" lon="0.03" lat="0.03" version="1" />
+  <node id="15" lon="0.17" lat="0.03" version="1" />
+  <way id="3" version="1">
+    <nd ref="11" />
+    <nd ref="12" />
+    <nd ref="13" />
+    <nd ref="14" />
+    <nd ref="11" />
+  </way>
+  <node id="16" lon="0.16" lat="0.04" version="1" />
+  <node id="17" lon="0.16" lat="0.16" version="1" />
+  <node id="18" lon="0.04" lat="0.16" version="1" />
+  <node id="19" lon="0.04" lat="0.04" version="1" />
+  <node id="20" lon="0.16" lat="0.04" version="1" />
+  <way id="4" version="1">
+    <nd ref="16" />
+    <nd ref="17" />
+    <nd ref="18" />
+    <nd ref="19" />
+    <nd ref="16" />
+  </way>
+  <relation id="10" version="1">
+    <member type="way" ref="1" role="outer" />
+    <member type="way" ref="2" role="inner" />
+    <member type="way" ref="3" role="outer" />
+    <member type="way" ref="4" role="inner" />
+    <tag k="type" v="multipolygon" />
+    <tag k="natural" v="water" />
+    <tag k="water" v="lake" />
+  </relation>
+</osm>

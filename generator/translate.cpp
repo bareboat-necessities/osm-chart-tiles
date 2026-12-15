@@ -26,6 +26,7 @@ struct Sheet {
     int id;
   };
   vector<Entry> entries;
+  map<int, vector<size_t>> stripes;
   explicit Sheet(const File &p) : path(p) {
     // The pinned polygon SHX stores record offsets in big-endian 16-bit words.
     auto idx = p;
@@ -52,6 +53,11 @@ struct Sheet {
     check(!entries.empty(), "missing shape index");
     std::sort(entries.begin(), entries.end(),
               [](auto &a, auto &b) { return a.b[0] < b.b[0]; });
+    for (size_t i = 0; i < entries.size(); ++i) {
+      const auto &b = entries[i].b;
+      for (int x = floor(b[0]); x <= floor(b[2]); ++x)
+        stripes[x].push_back(i);
+    }
   }
 };
 Geo cut(Raw src, Box window, Raw frame) {
@@ -76,26 +82,55 @@ Geo cut(Raw src, Box window, Raw frame) {
   return polygonal(g.get());
 }
 Geo base(const Sheet &sheet, Box b, Raw frame) {
-  auto db = openData(sheet.path, GDAL_OF_VECTOR);
+  // Neighbour cells usually intersect the same one-degree sheets. Each
+  // worker owns its GDAL handles and a bounded cache of decoded records.
+  struct Cache {
+    Dataset db{nullptr, GDALClose};
+    map<int, Geo> records;
+    size_t bytes = 0;
+  };
+  (void)ctx(); // initialize GEOS before the per-thread cache
+  thread_local map<File, Cache> caches;
+  auto &cache = caches[sheet.path];
+  auto &db = cache.db;
+  if (!db)
+    db = openData(sheet.path, GDAL_OF_VECTOR);
   auto layer = GDALDatasetGetLayer(db.get(), 0);
   vector<Geo> pieces;
-  for (auto &entry : sheet.entries) {
-    if (entry.b[0] > b[2])
-      break;
-    if (!touches(entry.b, b))
+  for (int x = floor(b[0]); x <= floor(b[2]); ++x) {
+    auto stripe = sheet.stripes.find(x);
+    if (stripe == sheet.stripes.end())
       continue;
-    std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
-        OGR_L_GetFeature(layer, entry.id), OGR_F_Destroy);
-    check(bool(feature), "basemap record");
-    auto geometry = OGR_F_GetGeometryRef(feature.get());
-    check(geometry, "null basemap record");
-    Bytes data(OGR_G_WkbSize(geometry));
-    check(OGR_G_ExportToWkb(geometry, wkbNDR, data.data()) == OGRERR_NONE,
-          "basemap WKB");
-    auto raw = fromWkb(data);
-    auto piece = cut(raw.get(), b, frame);
-    if (!empty(piece.get()))
-      pieces.push_back(std::move(piece));
+    for (auto index : stripe->second) {
+      auto &entry = sheet.entries[index];
+      if (x != int(floor(std::max(entry.b[0], b[0]))))
+        continue;
+      if (entry.b[0] > b[2])
+        break;
+      if (!touches(entry.b, b))
+        continue;
+      auto item = cache.records.find(entry.id);
+      if (item == cache.records.end()) {
+        std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
+            OGR_L_GetFeature(layer, entry.id), OGR_F_Destroy);
+        check(bool(feature), "basemap record");
+        auto geometry = OGR_F_GetGeometryRef(feature.get());
+        check(geometry, "null basemap record");
+        Bytes data(OGR_G_WkbSize(geometry));
+        check(OGR_G_ExportToWkb(geometry, wkbNDR, data.data()) == OGRERR_NONE,
+              "basemap WKB");
+        if (cache.bytes + data.size() > (12u << 20) ||
+            cache.records.size() >= 48) {
+          cache.records.clear();
+          cache.bytes = 0;
+        }
+        cache.bytes += data.size();
+        item = cache.records.emplace(entry.id, fromWkb(data)).first;
+      }
+      auto piece = cut(item->second.get(), b, frame);
+      if (!empty(piece.get()))
+        pieces.push_back(std::move(piece));
+    }
   }
   return dissolve(std::move(pieces));
 }
@@ -246,13 +281,31 @@ Levels compose(const Basemap &map, Box window, Raw frame,
     water.push_back(std::move(w.clipped));
   auto removed = dissolve(std::move(water)), added = dissolve(std::move(dry));
   Levels levels;
+  vector<Bytes> original;
   for (auto &sheet : map.levels) {
     auto land = base(sheet, window, frame);
+    // Identical base geometry is common inland. Apply complete OSM
+    // corrections once without collapsing any distinct representation.
+    auto input = wkb(land.get());
+    auto prev = std::find(original.begin(), original.end(), input);
+    if (prev != original.end()) {
+      levels.push_back(clone(levels[prev - original.begin()].get()));
+      original.push_back({});
+      continue;
+    }
+    original.push_back(std::move(input));
     if (!empty(removed.get()))
       land = minus(land.get(), removed.get());
     if (!empty(added.get()))
       land = take(GEOSUnionPrec_r(ctx(), land.get(), added.get(), 1e-7));
-    levels.push_back(polygonal(land.get()));
+    // Precision overlays already yield polygonal E7 output. Avoid a full
+    // validation and clone here. The clipped partition is validated on write.
+    if ((type(land.get()) == GEOS_POLYGON ||
+         type(land.get()) == GEOS_MULTIPOLYGON) &&
+        GEOSGeom_getPrecision_r(ctx(), land.get()) == 1e-7)
+      levels.push_back(std::move(land));
+    else
+      levels.push_back(polygonal(land.get()));
   }
   return levels;
 }
@@ -422,7 +475,8 @@ void mergeStats(J &totals, const J &part) {
 } // namespace
 
 void build(const J &plan, string job, const File &cache, const File &src,
-           const File &out, unsigned workers, int level) {
+           const File &out, unsigned workers, int level,
+           std::shared_ptr<Basemap> base) {
   auto start = Clock::now();
   fs::create_directories(out);
   fs::remove(out / ("worker-" + job + ".failure.txt"));
@@ -439,7 +493,8 @@ void build(const J &plan, string job, const File &cache, const File &src,
           "source mismatches plan");
     meta[key] = std::move(m);
   }
-  auto base = basemap(cache);
+  if (!base)
+    base = basemap(cache);
   double context = plan.at("policy").at("contextDegrees");
   auto &cells = assignment.at("cells");
   vector<Result> results(cells.size());

@@ -19,10 +19,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           path: source
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
       - run: |
-          python -m pip install -r source/requirements.txt
-          python source/tools/catalogue.py fc.zip > actual.json
-          diff source/config/bindings.json actual.json
+          cd source
+          bash tools/native-build.sh
+          bash tools/bindings.sh ../fc.zip > actual.json
+          diff config/bindings.json actual.json

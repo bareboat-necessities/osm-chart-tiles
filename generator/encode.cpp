@@ -141,6 +141,45 @@ void signatures(J &edges, int lod, Box b, const Paths &land,
     edges.push_back(J::array({lod, a, z, hash(data)}));
   }
 }
+// Fast proof of a partition on the encoded E7 grid. Orient all shells
+// positively and holes negatively. Cancelling every internal directed edge
+// leaves a constant coverage count throughout the cell. The area check fixes
+// that count at one. Different noding falls back to an explicit GEOS overlay.
+bool balanced(const Paths &land, const Paths &water, Box b) {
+  struct Edge {
+    Cell a, b;
+    auto operator<=>(const Edge &) const = default;
+  };
+  vector<Edge> forward, reverse;
+  for (auto paths : {&land, &water})
+    for (auto &row : *paths) {
+      Cell a{row[1], row[2]}, first = a;
+      long double twice = 0;
+      for (size_t j = 3; j < row.size(); j += 2) {
+        Cell z{a[0] + row[j], a[1] + row[j + 1]};
+        twice += int64_t(a[0] - first[0]) * (z[1] - first[1]) -
+                 int64_t(z[0] - first[0]) * (a[1] - first[1]);
+        a = z;
+      }
+      if (a != first || twice == 0)
+        return false;
+      bool flip = (twice < 0) != (row[0] == 3);
+      for (size_t j = 3; j < row.size(); j += 2) {
+        Cell z{a[0] + row[j], a[1] + row[j + 1]};
+        if (!(a[0] == z[0] && (a[0] == e7(b[0]) || a[0] == e7(b[2]))) &&
+            !(a[1] == z[1] && (a[1] == e7(b[1]) || a[1] == e7(b[3])))) {
+          auto &v = ((a < z) != flip) ? forward : reverse;
+          v.push_back({std::min(a, z), std::max(a, z)});
+        }
+        a = z;
+      }
+    }
+  if (forward.size() != reverse.size())
+    return false;
+  std::sort(forward.begin(), forward.end());
+  std::sort(reverse.begin(), reverse.end());
+  return forward == reverse;
+}
 struct Block {
   unsigned kind, lod, count, scale;
   Box bounds;
@@ -202,16 +241,36 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
   check(levels.size() == 5, "missing OSMSHP level");
   for (unsigned i = 0; i < 5; i++) {
     auto &src = levels[i];
+    // Level only occurs in the directory and edge evidence, never in
+    // the frame payload. Reuse verified bytes for identical surfaces.
+    int same = -1;
+    for (unsigned j = 0; j < i; ++j)
+      if (GEOSEqualsExact_r(ctx(), src.get(), levels[j].get(), 0) == 1) {
+        same = j;
+        break;
+      }
+    if (same >= 0) {
+      auto block = sections.at(same);
+      block.lod = i;
+      sections.push_back(std::move(block));
+      for (int k = 0; k < 4; ++k) {
+        J edge = result.edges.at(4 * same + k);
+        edge[0] = i;
+        result.edges.push_back(std::move(edge));
+      }
+      continue;
+    }
     auto dry = polygonal(clip(src.get(), frame.get()).get());
     auto wet = minus(frame.get(), dry.get());
-    check(valid(dry.get()) && valid(wet.get()) &&
-              std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
-                  1e-11 &&
-              area(clip(dry.get(), wet.get()).get()) < 1e-11,
-          "surface partition");
     Paths land, water, edges;
     append(land, dry.get(), 2);
     append(water, wet.get(), 2);
+    check(valid(dry.get()) && valid(wet.get()) &&
+              std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
+                  1e-11 &&
+              (balanced(land, water, b) ||
+               area(clip(dry.get(), wet.get()).get()) < 1e-11),
+          "surface partition");
     if (!empty(src.get()))
       append(edges, clip(boundary(src.get()).get(), frame.get()).get(), 1);
     signatures(result.edges, i, b, land, edges);
@@ -306,5 +365,68 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
                  {"state", "available"},
                  {"reducePattern", deep}};
   return result;
+}
+void attest(const osea::Tile &tile, J &edges) {
+  for (unsigned i = 0; i < 5; ++i) {
+    Paths land, coast;
+    vector<Geo> areas;
+    double total = 0;
+    osea::Query q;
+    q.level = i;
+    q.features = false;
+    osea::read(tile, q, [&](osea::Feature &&f) {
+      check(one(f.type, {"LandArea", "UnsurveyedArea"}), "bad surface");
+      Geo shell;
+      vector<Geo> holes;
+      auto close = [&] {
+        if (!shell)
+          return;
+        vector<GEOSGeometry *> h;
+        for (auto &hole : holes)
+          h.push_back(hole.release());
+        holes.clear();
+        auto g = take(GEOSGeom_createPolygon_r(ctx(), shell.release(), h.data(),
+                                               h.size()));
+        total += area(g.get());
+        areas.push_back(std::move(g));
+      };
+      auto delta = [](auto &p) {
+        vector<int32_t> d{int(p.kind)};
+        int x = 0, y = 0;
+        for (auto &v : p.points) {
+          d.push_back(v.lonE7 - x);
+          d.push_back(v.latE7 - y);
+          x = v.lonE7;
+          y = v.latE7;
+        }
+        return d;
+      };
+      for (auto &p : f.geometry) {
+        if (f.type == "LandArea")
+          land.push_back(delta(p));
+        vector<XY> pts;
+        for (auto &v : p.points)
+          pts.push_back({v.lonE7 / 1e7, v.latE7 / 1e7});
+        check(pts.size() >= 4 && pts.front() == pts.back(),
+              "short surface ring");
+        if (p.kind == osea::Path::exterior) {
+          close();
+          shell = line(pts, true);
+        } else {
+          check(shell && p.kind == osea::Path::hole, "bad surface hole");
+          holes.push_back(line(pts, true));
+        }
+      }
+      close();
+      for (auto &p : f.realEdges)
+        coast.push_back(delta(p));
+    });
+    auto frame = rect(tile.bounds);
+    auto all = dissolve(std::move(areas));
+    check(std::abs(total - area(frame.get())) < 1e-11 &&
+              GEOSEquals_r(ctx(), all.get(), frame.get()) == 1,
+          "surface partition");
+    signatures(edges, i, tile.bounds, land, coast);
+  }
 }
 } // namespace chart

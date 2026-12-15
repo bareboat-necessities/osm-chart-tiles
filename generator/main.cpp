@@ -1,4 +1,4 @@
-#include "native.hpp"
+#include "pipeline.hpp"
 namespace chart {
 File config;
 }
@@ -45,11 +45,17 @@ int main(int argc, char **argv) try {
         out.push_back(r.kind);
       std::cout << out.dump() << "\n";
     }
-  } else
-    throw std::runtime_error(
-        "usage: osea-translate route PLAN SOURCE PBF OUT | build PLAN JOB "
-        "CACHE ROUTED OUT [WORKERS] [LEVEL] | windows CACHE OUT [REGIONS...] "
-        "[--bathymetry]");
+  } else {
+    Names a(argv + 1, argv + argc);
+    if (cmd == "seeds" && argc >= 3)
+      seeds(a);
+    else if (a.empty() || (!planning(a) && !publish(a) && !inspect(a)))
+      throw std::runtime_error(
+          "usage: osea-translate route PLAN SOURCE PBF OUT | build PLAN JOB "
+          "CACHE ROUTED OUT [WORKERS] [LEVEL] | windows CACHE OUT [REGIONS...] "
+          "[--bathymetry] | plan | regions | group | pack | assemble | batch | "
+          "audit | validate | preview | measure | bindings");
+  }
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "osea-translate: " << e.what() << "\n";

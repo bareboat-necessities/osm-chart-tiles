@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="osmium/1.18.0">
+  <node id="1" version="2" lat="0.15" lon="0.06"/>
+  <node id="2" version="2" lat="0.15" lon="0.07">
+    <tag k="waterway" v="fuel"/>
+    <tag k="name" v="Fuel 2"/>
+  </node>
+  <node id="3" version="2" lat="0.15" lon="0.08"/>
+  <way id="10" version="2">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+    <tag k="waterway" v="fairway"/>
+  </way>
+  <relation id="20" version="2">
+    <member type="way" ref="10" role=""/>
+    <tag k="route" v="ferry"/>
+    <tag k="type" v="route"/>
+  </relation>
+</osm>

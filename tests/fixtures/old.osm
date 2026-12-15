@@ -1,0 +1,16 @@
+<osm version="0.6">
+  <node id="1" version="1" lon="0.1" lat="0.15">
+    <tag k="waterway" v="fuel" />
+  </node>
+  <node id="2" version="1" lon="0.15" lat="0.15" />
+  <way id="5" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <tag k="waterway" v="fairway" />
+  </way>
+  <way id="6" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <tag k="route" v="ferry" />
+  </way>
+</osm>

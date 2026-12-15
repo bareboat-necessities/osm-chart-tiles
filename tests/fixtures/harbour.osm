@@ -1,0 +1,151 @@
+<osm version="0.6">
+  <node id="1" version="2" lon="4.25" lat="52.1">
+    <tag k="waterway" v="fuel" />
+    <tag k="man_made" v="pier" />
+    <tag k="fuel:diesel" v="yes" />
+    <tag k="opening_hours" v="24/7" />
+    <tag k="contact:phone" v="sample" />
+    <tag k="access" v="customers" />
+    <tag k="seasonal" v="summer" />
+  </node>
+  <node id="2" version="1" lon="4.249" lat="52.1">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:topmark:shape" v="cylinder" />
+    <tag k="seamark:light:1:sector_start" v="0" />
+    <tag k="seamark:light:1:sector_end" v="180" />
+    <tag k="seamark:light:1:range" v="20" />
+    <tag k="seamark:light:1:character" v="Fl" />
+    <tag k="seamark:light:1:colour" v="red" />
+    <tag k="seamark:light:2:sector_start" v="180" />
+    <tag k="seamark:light:2:sector_end" v="360" />
+    <tag k="seamark:light:2:colour" v="green" />
+    <tag k="seamark:light:2:character" v="Oc" />
+  </node>
+  <node id="3" version="1" lon="4.35" lat="52.15">
+    <tag k="seamark:type" v="unlisted" />
+    <tag k="seamark:future" v="unknown" />
+    <tag k="depth" v="0" />
+    <tag k="lit" v="no" />
+  </node>
+  <node id="4" version="1" lon="4.3" lat="52.1">
+    <tag k="seamark:type" v="small_craft_facility" />
+    <tag k="seamark:small_craft_facility:category" v="fuel_station" />
+  </node>
+  <node id="1000" version="1" lon="4.3" lat="52.05" />
+  <node id="1001" version="1" lon="4.3" lat="52.15" />
+  <node id="1002" version="1" lon="4.2" lat="52.15" />
+  <node id="1003" version="1" lon="4.2" lat="52.05" />
+  <way id="10" version="1">
+    <tag k="leisure" v="marina" />
+    <tag k="vhf" v="16" />
+    <tag k="name" v="West" />
+    <nd ref="1000" />
+    <nd ref="1001" />
+    <nd ref="1002" />
+    <nd ref="1003" />
+    <nd ref="1000" />
+  </way>
+  <node id="1100" version="1" lon="4.46" lat="52.01" />
+  <node id="1101" version="1" lon="4.46" lat="52.23" />
+  <node id="1102" version="1" lon="4.1" lat="52.23" />
+  <node id="1103" version="1" lon="4.1" lat="52.01" />
+  <way id="11" version="1">
+    <nd ref="1100" />
+    <nd ref="1101" />
+    <nd ref="1102" />
+    <nd ref="1103" />
+    <nd ref="1100" />
+  </way>
+  <node id="1200" version="1" lon="4.13" lat="52.02" />
+  <node id="1201" version="1" lon="4.13" lat="52.04" />
+  <node id="1202" version="1" lon="4.12" lat="52.04" />
+  <node id="1203" version="1" lon="4.12" lat="52.02" />
+  <way id="12" version="1">
+    <nd ref="1200" />
+    <nd ref="1201" />
+    <nd ref="1202" />
+    <nd ref="1203" />
+    <nd ref="1200" />
+  </way>
+  <node id="1300" version="1" lon="4.06" lat="52.14" />
+  <node id="1301" version="1" lon="4.06" lat="52.15" />
+  <node id="1302" version="1" lon="4.05" lat="52.15" />
+  <node id="1303" version="1" lon="4.05" lat="52.14" />
+  <way id="13" version="1">
+    <tag k="building" v="yes" />
+    <tag k="waterway" v="boatyard" />
+    <nd ref="1300" />
+    <nd ref="1301" />
+    <nd ref="1302" />
+    <nd ref="1303" />
+    <nd ref="1300" />
+  </way>
+  <node id="1400" version="1" lon="4.1998" lat="52.1" />
+  <node id="1401" version="1" lon="4.1998" lat="52.11" />
+  <node id="1402" version="1" lon="4.1996" lat="52.11" />
+  <node id="1403" version="1" lon="4.1996" lat="52.1" />
+  <way id="14" version="1">
+    <tag k="building" v="warehouse" />
+    <tag k="addr:street" v="hidden" />
+    <nd ref="1400" />
+    <nd ref="1401" />
+    <nd ref="1402" />
+    <nd ref="1403" />
+    <nd ref="1400" />
+  </way>
+  <node id="1500" version="1" lon="4.12" lat="52.1" />
+  <node id="1501" version="1" lon="4.12" lat="52.11" />
+  <node id="1502" version="1" lon="4.11" lat="52.11" />
+  <node id="1503" version="1" lon="4.11" lat="52.1" />
+  <way id="15" version="1">
+    <tag k="building" v="yes" />
+    <nd ref="1500" />
+    <nd ref="1501" />
+    <nd ref="1502" />
+    <nd ref="1503" />
+    <nd ref="1500" />
+  </way>
+  <node id="1600" version="1" lon="4.18" lat="52.1" />
+  <node id="1601" version="1" lon="4.18" lat="52.11" />
+  <node id="1602" version="1" lon="4.17" lat="52.11" />
+  <node id="1603" version="1" lon="4.17" lat="52.1" />
+  <way id="16" version="1">
+    <tag k="boundary" v="marine_protected_area" />
+    <nd ref="1600" />
+    <nd ref="1601" />
+    <nd ref="1602" />
+    <nd ref="1603" />
+    <nd ref="1600" />
+  </way>
+  <node id="17" version="1" lon="4.18" lat="52.18" />
+  <node id="18" version="1" lon="4.29" lat="52.18" />
+  <way id="19" version="1">
+    <tag k="bridge" v="yes" />
+    <tag k="highway" v="primary" />
+    <tag k="maxheight" v="3.6" />
+    <nd ref="17" />
+    <nd ref="18" />
+  </way>
+  <way id="20" version="1">
+    <tag k="bridge" v="yes" />
+    <tag k="maxheight:marine" v="6.5" />
+    <nd ref="17" />
+    <nd ref="18" />
+  </way>
+  <way id="21" version="1">
+    <tag k="waterway" v="river" />
+    <nd ref="17" />
+    <nd ref="9999" />
+  </way>
+  <relation id="11" version="1">
+    <tag k="boundary" v="protected_area" />
+    <tag k="type" v="multipolygon" />
+    <tag k="leisure" v="nature_reserve" />
+    <tag k="anchoring" v="no" />
+    <tag k="authority" v="unit" />
+    <tag k="fishing:conditional" v="no @ (May)" />
+    <member type="way" ref="11" role="outer" />
+    <member type="way" ref="12" role="inner" />
+  </relation>
+</osm>
