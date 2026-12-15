@@ -11,6 +11,7 @@ on:
       - .github/workflows/route.yml
       - .github/workflows/route-batch.yml
       - .github/workflows/rolling.yml
+      - .github/workflows/coordinator.yml
       - .github/workflows/regional.yml
       - config/coast-v1.json
       - config/coast-grid-v1.json
@@ -34,6 +35,7 @@ on:
 permissions:
   contents: read
   actions: read
+# Hold the same lock as manual resumes from catalog selection through publication.
 concurrency:
   group: coast-${{ github.ref }}
   cancel-in-progress: false
@@ -263,6 +265,6 @@ jobs:
     permissions:
       actions: write
       contents: write
-    uses: ./.github/workflows/rolling.yml
+    uses: ./.github/workflows/coordinator.yml
     with:
       source: ${{ format('{0}', github.run_id) }}
