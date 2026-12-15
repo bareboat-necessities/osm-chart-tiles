@@ -1,0 +1,7 @@
+<osm version="0.6">
+  <node id="8001" version="1" lon="4.17" lat="52.14">
+    <tag k="name" v="Capital"/>
+    <tag k="place" v="city"/>
+    <tag k="capital" v="yes"/>
+  </node>
+</osm>

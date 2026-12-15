@@ -2,11 +2,13 @@
 source tests/common.sh
 charts=$5
 setup '[4.01,52.01,4.49,52.24]' 3 51 4.2 53
-window harbour harbour
+window harbour harbour capital
 "$exe" pack "$out" "$root/work" test
 "$exe" bands "$root/work" "$root" "$root/result"
 index=$root/result/catalog.json
 "$charts" "$index" --verify
+"$charts" "$index" --features-only --scale 30000000 --dump |
+    jq -se 'length==1 and .[0].source.name=="Capital"' >/dev/null
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"

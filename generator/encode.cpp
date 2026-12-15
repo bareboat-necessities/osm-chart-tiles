@@ -458,6 +458,15 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
                         "LandRegion", "Lake", "BuiltUpArea"}))
         return;
       unsigned scale = f.attributes.at("scaleMinimum");
+      // Keep a few references when the whole continent fits on screen.
+      // Only the highest-ranked islands and capitals get an Overview
+      // label. General and closer charts retain the regional ladder.
+      if (band == 1 && scale == 4999999 &&
+          (str(f.source, "capital") == "yes" || str(f.source, "place") == "island")) {
+        scale = 50000000;
+        f.attributes["scaleMinimum"] = scale;
+        f.visibilityReason += " continental reference";
+      }
       auto &pool = pools[scale];
       Object o;
       o.tags = std::move(f.source);
