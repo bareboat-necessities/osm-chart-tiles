@@ -286,7 +286,10 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     if (dim(g) == 1 &&
         one(str(t, "waterway"),
             {"river", "canal", "tidal_channel", "fairway", "stream"}))
-      channels.push_back(clone(g));
+      each(g, [&](Raw part) {
+        if (dim(part) == 1)
+          channels.push_back(clone(part));
+      });
     candidates.push_back(&o);
   }
   auto levels = compose(map, window, frame.get(), waters, islands);
@@ -303,7 +306,10 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   auto surfaceTime = seconds(start);
   auto land = levels.back().get();
   auto sea = minus(mask.get(), land);
-  auto lines = collect(std::move(channels));
+  // On GEOS 3.12 a generic GeometryCollection falls back to repeated
+  // topology tests. A MultiLineString lets GEOS index all channel segments
+  // once per padded window without joining disconnected waterways.
+  auto lines = collect(std::move(channels), GEOS_MULTILINESTRING);
   XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
   auto shore = metres(boundary(land).get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
