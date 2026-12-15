@@ -72,8 +72,13 @@ build original
     source tools/actions.sh
     echo '{}' > absent
     [[ $(missing_inputs "$plan" absent) == *'for a (3 dependent regions)' ]]
+    # A final poll may find a producer upload or a recovered extract
+    # after the last round of scheduling.
     echo '{"pbf-a":{"id":17}}' > present
-    [[ -z $(missing_inputs "$plan" present) ]]
+    available_inputs absent present > available
+    [[ -z $(missing_inputs "$plan" available) ]]
+    available_inputs present absent > available
+    [[ -z $(missing_inputs "$plan" available) ]]
     mv originals pages
     bash tools/actions.sh inputs
     for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst b.json b.versions c.json c.versions; do

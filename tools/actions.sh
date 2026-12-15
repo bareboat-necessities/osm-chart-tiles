@@ -50,6 +50,9 @@ dispatch() {
     jq -er '.html_url' <<< "$result" >&2
     jq -er '.workflow_run_id|numbers' <<< "$result"
 }
+available_inputs() {
+    jq -s '.[0]+.[1]' "$1" "$2"
+}
 missing_inputs() {
     jq -r --slurpfile available "$2" '
         .jobs as $jobs | .sources | keys[] as $k |
