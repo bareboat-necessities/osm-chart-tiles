@@ -83,6 +83,22 @@ build original
     [[ -z $(missing_inputs "$plan" available) ]]
     available_inputs present absent > available
     [[ -z $(missing_inputs "$plan" available) ]]
+    # Two slow workers must not occupy all eight retry slots. The other
+    # six have already delivered, one via a concurrent producer rerun.
+    echo '["a","b","c","d","e","f","g","h"]' > batch
+    echo '{"inputs":["a","b","c","d","e","f","g","h","z","x","y","i","j","k","l"]}' > queue
+    jq '(.inputs+["stale"]) | map({key:("retry-1-"+.),value:{}}) | from_entries' queue > failed
+    echo '{}' > attempts
+    [[ $(retry_batch 2 queue failed absent attempts) == "$(cat batch)" ]]
+    [[ $(retry_batch 2 queue failed absent attempts batch) == '[]' ]]
+    jq '.["pbf-a"]={}' failed > listing
+    jq '.[1:6] | map({key:("pbf-"+.),value:{}}) | from_entries' batch > received.json
+    jq 'map({key:.,value:2}) | from_entries' batch > attempts
+    [[ $(retry_batch 2 queue listing received.json attempts batch) == '["z","x","y","i","j","k"]' ]]
+    [[ $(retry_batch 3 queue listing received.json attempts batch) == '[]' ]]
+    [[ $(retry_batch 3 queue listing received.json attempts) == '["g","h"]' ]]
+    echo '["z","x","y","i","j"]' > next-batch
+    [[ $(retry_batch 2 queue listing received.json attempts batch next-batch) == '["k"]' ]]
     mv originals pages
     state=$PWD
     # A detached retry may reuse all of a matching producer's bins and
@@ -184,6 +200,12 @@ jq '.jobs.north.inputs=["z"] | .jobs.east.inputs=["z"] | .sources.z="new"' "$pla
 expect '.done=={} and .missingTiles==3 and .priorityInputs==1 and .inputs==["z","a"]' "$root/work"
 "$exe" remaining "$root/new-plan" "$root/first/catalog.json" > "$root/work"
 expect '.done=={} and .missingTiles==0 and .inputs==["a","z"]' "$root/work"
+# Both sources of a two-cell gap precede an earlier one-cell gap. A
+# second gap depending on z breaks its tie with the other shared input.
+jq '.jobs.north.inputs=["y","z"] | .jobs.east.inputs=["a","z"] |
+    .jobs.west.inputs=["b"] | .sources += {b:"next",y:"next",z:"next"}' "$plan" > "$root/ranked"
+"$exe" remaining "$root/ranked" "$root/subset/catalog.json" > "$root/work"
+expect '.missingTiles==3 and .priorityInputs==3 and .inputs==["z","y","a","b"]' "$root/work"
 "$exe" batch "$plan" "$root/out" "$root/same" "$root/first" west > "$root/delta"
 expect '.reusedTiles==4 and .changedTiles==0' "$root/delta"
 [[ $("$exe" unchanged "$root/first/catalog.json" "$root/same/catalog.json") == yes ]]
