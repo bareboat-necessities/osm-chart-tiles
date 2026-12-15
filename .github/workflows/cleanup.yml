@@ -1,0 +1,82 @@
+name: Clean up failed and cancelled runs
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview eligible runs without deleting them
+        type: boolean
+        default: true
+
+permissions:
+  actions: write
+
+concurrency:
+  group: cleanup-workflow-runs
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Remove runs last updated at least eight hours ago
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        with:
+          script: |
+            const actions = github.rest.actions
+            const dryRun = process.env.DRY_RUN !== 'false'
+            const cutoff = Date.now() - 8 * 60 * 60 * 1000
+            const outcomes = ['failure', 'cancelled']
+            const eligible = run => run.status === 'completed' &&
+              outcomes.includes(run.conclusion) && Date.parse(run.updated_at) <= cutoff
+
+            // Snapshot both lists before deletions can shift the page boundaries.
+            const ids = new Set()
+            for (const status of outcomes) {
+              const query = {
+                ...context.repo, status, per_page: 100,
+                created: '<=' + new Date(cutoff).toISOString().split('.')[0] + 'Z'
+              }
+              for await (const {data} of github.paginate.iterator(actions.listWorkflowRunsForRepo, query)) {
+                for (const run of data) if (eligible(run)) ids.add(run.id)
+              }
+            }
+
+            // A manual resume reads the original Coastal Europe run's artifacts.
+            async function resumeActive() {
+              const query = {...context.repo, workflow_id: 'rolling.yml', branch: 'main', per_page: 100}
+              for await (const {data} of github.paginate.iterator(actions.listWorkflowRuns, query)) {
+                if (data.some(run => run.status !== 'completed')) return true
+              }
+              return false
+            }
+
+            let count = 0
+            for (const run_id of ids) {
+              const target = {...context.repo, run_id}
+              try {
+                // A rerun can change the conclusion and restart the eight-hour window.
+                const {data: run} = await actions.getWorkflowRun(target)
+                if (!eligible(run)) continue
+                if (run.path === '.github/workflows/coast.yml' && run.head_branch === 'main' &&
+                    run.event !== 'pull_request' && await resumeActive()) {
+                  core.info(`Deferring source run ${run_id} while a manual resume is pending or running`)
+                  continue
+                }
+                core.info(`${dryRun ? 'Would delete' : 'Deleting'} ${run_id} (${run.conclusion}, ${run.updated_at})`)
+                if (!dryRun) {
+                  await actions.deleteWorkflowRun(target)
+                  await new Promise(resolve => setTimeout(resolve, 1000))
+                }
+                count++
+              } catch (error) {
+                if (error.status !== 404) throw error
+                core.info(`Run ${run_id} is no longer available`)
+              }
+            }
+            core.info(`${dryRun ? 'Would delete' : 'Deleted'} ${count} workflow runs`)
