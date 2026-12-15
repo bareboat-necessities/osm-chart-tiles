@@ -39,4 +39,17 @@
   <node id="12" lon="0.09" lat="0.08" version="1">
     <tag k="highway" v="ford" />
   </node>
+  <node id="13" lon="0.12" lat="0.11" version="1">
+    <tag k="seamark:type" v="cable_submarine" />
+    <tag k="location" v="underwater" />
+    <tag k="name" v="Ladoga" />
+  </node>
+  <node id="14" lon="0.42" lat="0.11" version="1" />
+  <way id="5" version="1">
+    <nd ref="13" />
+    <nd ref="14" />
+    <tag k="seamark:type" v="cable_submarine" />
+    <tag k="location" v="underwater" />
+    <tag k="power" v="cable" />
+  </way>
 </osm>

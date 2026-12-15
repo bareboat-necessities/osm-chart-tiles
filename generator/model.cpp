@@ -1176,8 +1176,17 @@ void visibility(vector<Object *> &objects, Box cell) {
 vector<Feature> translate(const Object &o, J &rep) {
   auto &t = o.tags;
   vector<Component> parts;
-  for (auto &r : o.roles)
-    components(r.kind, t, parts);
+  const auto &pointRoles = policy.at("pointRoles");
+  for (auto &r : o.roles) {
+    // Some OSM cable ways repeat their seamark tags on individual nodes.
+    // The S-101 CableSubmarine portrayal accepts curves only. Preserve
+    // node geometry and tags without implying a route through the point.
+    auto point = pointRoles.find(r.kind);
+    if (point != pointRoles.end() && dim(o.geometry.get()) == 0)
+      components(point->get_ref<const string &>(), t, parts);
+    else
+      components(r.kind, t, parts);
+  }
   vector<Feature> features;
   bool plain = parts.size() == 1 && parts[0].kind == "Building" &&
                !prefix(t, "seamark:");
