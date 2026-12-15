@@ -63,7 +63,8 @@ jobs:
       inputs: ${{ steps.plan.outputs.inputs }}
       workers: ${{ steps.plan.outputs.workers }}
       pilot: ${{ steps.plan.outputs.pilot }}
-      release: ${{ steps.plan.outputs.pilot == '' && github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) && 'yes' || 'no' }}
+      release: ${{ steps.plan.outputs.release }}
+      offshore: ${{ steps.plan.outputs.offshore }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/cache@v4
@@ -82,11 +83,23 @@ jobs:
         name: Select shoreline cells and assign their owners
         env:
           PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
+          PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
         run: |
           args=()
           if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi
-          ./osea-translate plan plan.json regions.json "${args[@]}"
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
+          if [[ -z "$PILOT" && "$PUBLISH" == true ]]; then
+            env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
+            source tools/release.sh
+            fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" live.json "" 33554432
+            ./osea-translate remaining regions.json live.json > work.json
+            jq -r '"inputs=\(.inputs|tojson)", "offshore=\(.done.offshore!=true)", "release=yes"' work.json >> "$GITHUB_OUTPUT"
+            jq -r '"Current regions: \(.done|length)/\(.regions). Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Priority extracts: \(.priorityInputs) of \(.inputs|length)."' work.json | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            ./osea-translate plan plan.json regions.json "${args[@]}"
+            echo "release=no" >> "$GITHUB_OUTPUT"
+            echo "offshore=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: plan
@@ -121,7 +134,7 @@ jobs:
 
   offshore:
     needs: plan
-    if: needs.plan.outputs.pilot == ''
+    if: needs.plan.outputs.pilot == '' && needs.plan.outputs.offshore == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

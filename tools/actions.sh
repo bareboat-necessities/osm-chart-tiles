@@ -28,7 +28,20 @@ unpack() {
         plan) unzip -pq "$tmp/artifact.zip" plan.json > "$dest/plan.json" ;;
         routed|chart)
             [[ $(sort -u "$tmp/names" | wc -l) == "$(wc -l < "$tmp/names")" ]]
-            unzip -qq "$tmp/artifact.zip" -d "$tmp/files"
+            local -a selected=()
+            if [[ $mode == routed ]]; then
+                # Keep the complete revision journal for overlap resolution.
+                # The native reader verifies the requested bins using the
+                # per-source manifest, including legitimately empty cells.
+                local source=$4
+                jq -r --argjson members "$MEMBERS" --arg src "$source" '
+                    .jobs as $jobs | $members[] as $key | $jobs[$key].cells[] |
+                    select(.[1]|index($src)) | "\($src).\(.[0][0]).\(.[0][1]).route.zst"
+                ' regions.json > "$tmp/bins"
+                mapfile -t selected < <(grep -Fx -f "$tmp/bins" "$tmp/names")
+                selected+=("$source.json" "$source.versions")
+            fi
+            unzip -qq "$tmp/artifact.zip" "${selected[@]}" -d "$tmp/files"
             local path name
             for path in "$tmp/files"/*; do
                 name=${path##*/}
@@ -82,26 +95,18 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
         exit 0
     fi
     [[ $1 == inputs ]]
-    # A European producer exceeds one page of artifacts. Resolve the exact
-    # input set for the group, including extracts routed by retry runs.
+    # The coordinator has already enumerated the producer and retry runs.
+    # Require an exact match between dispatch and planned dependencies.
     jq -er --argjson members "$MEMBERS" '
         .jobs as $jobs |
         [$members[] as $key | $jobs[$key].inputs[]] | unique[] |
         if test("^[a-z0-9_-]+$") then . else error("invalid input key") end
     ' regions.json > "$state/inputs"
-    jq -c '.[]' <<< "$RECOVERED" > "$state/retries"
-    while read -r item; do
-        unpack "$item" routed routed </dev/null
-    done < "$state/retries"
-    artifacts "$SOURCE" > "$state/list"
+    jq -er 'keys[]' <<< "$ROUTED" > "$state/supplied"
+    cmp "$state/inputs" "$state/supplied"
     while read -r key; do
-        if [[ ! -f routed/$key.json ]]; then
-            item=$(jq -ce --arg k "pbf-$key" '.[$k]' "$state/list") || {
-                echo "Missing pbf-$key in run $SOURCE" >&2
-                exit 1
-            }
-            unpack "$item" routed routed </dev/null
-        fi
+        item=$(jq -ce --arg k "$key" '.[$k]' <<< "$ROUTED")
+        unpack "$item" routed routed "$key" </dev/null
         [[ -s routed/$key.json && -f routed/$key.versions ]] || {
             echo "Incomplete routed input $key" >&2
             exit 1

@@ -15,14 +15,21 @@ expect '(.jobs|length)==518 and (.sources|length)==133 and
 jq '.sources.malta="https://example.com/invalid-261101.osm.pbf"' "$plan" > "$root/wrong"
 reject "$exe" regions "$root/wrong" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
-jq '.sources|with_entries(.key="pbf-"+.key|.value={})' "$plan" > "$root/all"
-echo '{}' > "$root/none"
+jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
+echo '{"done":{},"gaps":{}}' > "$root/none"
 "$exe" ready "$regional" "$root/all" "$root/none" 518 > "$root/groups"
 expect 'length<260 and ([.[].members[]]|unique|length)==518 and ([.[].cells]|add)==10478 and
     all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
-echo '{"pbf-malta":{"recovered":true,"id":42,"digest":"x"}}' > "$root/one"
+echo '{"pbf-malta":{"id":42,"digest":"x"}}' > "$root/one"
 "$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"
-expect 'length==1 and (.[0].recovered|fromjson|.[0].id)==42' "$root/groups"
+expect 'length==1 and .[0].artifacts=={malta:{id:42,digest:"x"}}' "$root/groups"
+# The only available slot goes to a two-cell gap ahead of a larger refresh.
+echo '{"jobs":{"refresh":{"inputs":["malta"],"cells":[1,2,3,4]},"gap":{"inputs":["malta"],"cells":[1,2]},"finished":{"inputs":["malta"],"cells":[1,2,3]}}}' > "$root/jobs"
+echo '{"done":{"finished":true},"gaps":{"gap":2}}' > "$root/work"
+"$exe" ready "$root/jobs" "$root/one" "$root/work" 1 > "$root/groups"
+expect 'length==1 and .[0].key=="gap" and .[0].members==["gap","refresh"]' "$root/groups"
+"$exe" ready "$root/jobs" "$root/one" "$root/work" 0 > "$root/groups"
+expect 'length==0' "$root/groups"
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}

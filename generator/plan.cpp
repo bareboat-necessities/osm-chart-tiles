@@ -137,24 +137,72 @@ J regional(J plan) {
   }
   return plan;
 }
+void orderInputs(Names &inputs, const set<string> &priority) {
+  const Names heavy = {
+      "northwestern-fed-district", "england", "sweden", "netherlands",
+      "finland", "volga-fed-district", "central-fed-district", "turkey",
+      "ukraine", "nord-est", "niedersachsen", "scotland"};
+  std::stable_sort(inputs.begin(), inputs.end(), [&](auto &a, auto &b) {
+    if (priority.contains(a) != priority.contains(b))
+      return priority.contains(a);
+    return std::ranges::find(heavy, a) < std::ranges::find(heavy, b);
+  });
+}
+// A plan can have full geographic coverage while still awaiting fresh data.
+// Only exact, complete regions from this plan can be skipped.
+J remaining(const J &plan, const File &catalog) {
+  validateCatalog(catalog);
+  auto live = readJson(catalog);
+  auto identity = hash(serial(plan));
+  const auto &sources = live.at("sources");
+  auto current = [&](const string &key) {
+    return sources.contains(key) && str(sources.at(key), "planSha256") == identity;
+  };
+  map<string, string> owners;
+  for (auto &tile : live.at("tiles"))
+    owners.emplace(str(tile, "id"), str(tile, "region"));
+  J done = J::object(), gaps = J::object();
+  set<string> required, priority;
+  size_t missing = 0;
+  for (auto &[key, job] : plan.at("jobs").items()) {
+    auto region = "coast-" + key;
+    bool complete = current(region);
+    size_t absent = 0;
+    for (auto &entry : job.at("cells")) {
+      Cell c = entry.at(0);
+      auto it = owners.find(tileId(bounds(c[0], c[1])) + ".osea");
+      if (it == owners.end())
+        ++absent;
+      if (complete)
+        check(it != owners.end() && it->second == region,
+              "incomplete published region " + key);
+    }
+    if (complete) {
+      done[key] = true;
+      continue;
+    }
+    if (absent) {
+      gaps[key] = absent;
+      missing += absent;
+    }
+    for (string input : job.at("inputs")) {
+      required.insert(input);
+      if (absent)
+        priority.insert(input);
+    }
+  }
+  if (current("offshore"))
+    done["offshore"] = true;
+  Names inputs(required.begin(), required.end());
+  orderInputs(inputs, priority);
+  return {{"inputs", inputs}, {"done", done}, {"gaps", gaps},
+          {"missingTiles", missing}, {"priorityInputs", priority.size()},
+          {"regions", plan.at("jobs").size() + 1}};
+}
 void matrix(const J &plan) {
   if (auto path = std::getenv("GITHUB_OUTPUT")) {
-    Names heavy = {"northwestern-fed-district",
-                   "england",
-                   "sweden",
-                   "netherlands",
-                   "finland",
-                   "volga-fed-district",
-                   "central-fed-district",
-                   "turkey",
-                   "ukraine",
-                   "nord-est",
-                   "niedersachsen",
-                   "scotland"};
     auto inputs = keys(plan.at("sources"));
-    std::stable_sort(inputs.begin(), inputs.end(), [&](auto &a, auto &b) {
-      return std::ranges::find(heavy, a) < std::ranges::find(heavy, b);
-    });
+    orderInputs(inputs, {});
     J workers = J::array();
     for (auto &[id, v] : plan.at("jobs").items())
       workers.push_back(
@@ -168,6 +216,10 @@ void matrix(const J &plan) {
 }
 } // namespace
 bool planning(const Names &a) {
+  if (a[0] == "remaining" && a.size() == 3) {
+    std::cout << remaining(readJson(a[1]), a[2]) << "\n";
+    return true;
+  }
   if (a[0] == "ready" && a.size() == 5) {
     std::cout << schedule(readJson(a[1]), readJson(a[2]), readJson(a[3]),
                           std::stoul(a[4]))
@@ -208,7 +260,7 @@ bool planning(const Names &a) {
 namespace chart {
 // First-fit decreasing by cell count. Merge small jobs only if their inputs
 // intersect. Never add an extract dependency to a region's tile manifest.
-J schedule(const J &plan, const J &available, const J &scheduled,
+J schedule(const J &plan, const J &available, const J &work,
            size_t count) {
   struct Group {
     Names ids;
@@ -217,6 +269,8 @@ J schedule(const J &plan, const J &available, const J &scheduled,
   };
   vector<Group> groups;
   Names ready;
+  const auto &scheduled = work.at("done");
+  const auto &gaps = work.at("gaps");
   auto &jobs = plan.at("jobs");
   for (auto &[name, w] : jobs.items())
     if (!scheduled.contains(name) &&
@@ -225,8 +279,10 @@ J schedule(const J &plan, const J &available, const J &scheduled,
         }))
       ready.push_back(name);
   auto size = [&](auto &name) { return jobs.at(name).at("cells").size(); };
-  std::stable_sort(ready.begin(), ready.end(),
-                   [&](auto &a, auto &b) { return size(a) > size(b); });
+  std::stable_sort(ready.begin(), ready.end(), [&](auto &a, auto &b) {
+    auto left = gaps.value(a, 0), right = gaps.value(b, 0);
+    return left == right ? size(a) > size(b) : left > right;
+  });
   for (auto &name : ready) {
     auto names = jobs.at(name).at("inputs").get<Names>();
     auto it = std::find_if(groups.begin(), groups.end(), [&](auto &g) {
@@ -249,16 +305,15 @@ J schedule(const J &plan, const J &available, const J &scheduled,
   }
   J matrix = J::array();
   for (auto &g : groups) {
-    J extra = J::array();
+    J files = J::object();
     for (auto &key : g.inputs) {
       auto &item = available.at("pbf-" + key);
-      if (item.contains("recovered"))
-        extra.push_back({{"id", item.at("id")}, {"digest", item.at("digest")}});
+      files[key] = {{"id", item.at("id")}, {"digest", item.at("digest")}};
     }
     matrix.push_back({{"key", g.ids.front()},
                       {"members", g.ids},
                       {"cells", g.cells},
-                      {"recovered", extra.dump()}});
+                      {"artifacts", files}});
   }
   return matrix;
 }

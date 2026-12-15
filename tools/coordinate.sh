@@ -17,8 +17,8 @@ unpack "$(jq -ce .plan "$listing")" "$inbox" plan
 "$exe" regions "$inbox/plan.json" "$plan"
 identity=$(hash_file "$plan")
 baseline
-jq --arg h "$identity" '.sources|to_entries|map(select(.value.planSha256==$h)|
-    {key:(.key|ltrimstr("coast-")),value:true})|from_entries' "$state/prior/catalog.json" > "$state/scheduled"
+"$exe" remaining "$plan" "$state/prior/catalog.json" > "$state/scheduled"
+jq -r '"Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Pending inputs: \(.inputs|length)."' "$state/scheduled" | tee -a "$GITHUB_STEP_SUMMARY"
 echo '{}' > "$state/recovered"
 echo '{}' > "$state/attempts"
 touch "$state/waiting"
@@ -39,7 +39,7 @@ collect_retries() {
         if complete "$run"; then finished=yes; fi
         artifacts "$run" > "$state/retry-artifacts"
         update_json "$state/recovered" --slurpfile files "$state/retry-artifacts" \
-            '.+($files[0]|with_entries(select(.key|startswith("pbf-"))|.value.recovered=true))'
+            '.+($files[0]|with_entries(select(.key|startswith("pbf-"))))'
         if [[ $finished == yes ]]; then rm "$f"; fi
     done
 }
@@ -97,12 +97,12 @@ launch() {
     if [[ $matrix != '[]' ]]; then
         run=$(dispatch regional "$(jq -cn --arg src "$SOURCE" --arg rev "$GITHUB_SHA" --arg work "$matrix" '{source:$src,revision:$rev,workers:$work}')")
         echo "$matrix" > "$state/active/$run"
-        update_json "$state/scheduled" --argjson m "$matrix" '.+([$m[].members[]|{key:.,value:true}]|from_entries)'
+        update_json "$state/scheduled" --argjson m "$matrix" '.done+=([$m[].members[]|{key:.,value:true}]|from_entries)'
     fi
-    if jq -e '."chart-offshore"' "$listing" >/dev/null && ! jq -e .offshore "$state/scheduled" >/dev/null; then
+    if jq -e '."chart-offshore"' "$listing" >/dev/null && ! jq -e .done.offshore "$state/scheduled" >/dev/null; then
         unpack "$(jq -c '."chart-offshore"' "$listing")" "$inbox" chart
         echo offshore >> "$state/waiting"
-        update_json "$state/scheduled" '.offshore=true'
+        update_json "$state/scheduled" '.done.offshore=true'
     fi
 }
 preview() {
@@ -167,7 +167,7 @@ while (( SECONDS < end )); do
         exit "$failed"
     fi
     active=("$state"/active/* "$state"/retry/*)
-    echo "Scheduled $(jq length "$state/scheduled") regions. Active runs ${#active[@]}. Held $(wc -l < "$state/waiting")."
+    echo "Scheduled $(jq '.done|length' "$state/scheduled") regions. Active runs ${#active[@]}. Held $(wc -l < "$state/waiting")."
     if (( ${#active[@]} == 0 )) && { jq -e '."routing-finished"' "$listing" >/dev/null || complete "$SOURCE"; }; then
         if [[ $last == yes ]]; then break; fi
         last=yes
@@ -181,7 +181,8 @@ done
 # Include late uploads from both the producer and any outstanding retries.
 collect_retries
 available_inputs "$state/recovered" "$listing" > "$state/available"
-missing_inputs "$plan" "$state/available"
+jq --slurpfile work "$state/scheduled" '.sources |= with_entries(select(.key as $k | $work[0].inputs | index($k)))' "$plan" > "$state/requested"
+missing_inputs "$state/requested" "$state/available"
 jq -n --slurpfile jobs "$plan" --slurpfile current "$state/prior/catalog.json" --arg h "$identity" '
     ([$jobs[0].jobs|keys[]|"coast-"+.]+["offshore"])-[$current[0].sources|to_entries[]|select(.value.planSha256==$h)|.key]' |
     tee -a "$GITHUB_STEP_SUMMARY"

@@ -33,7 +33,7 @@ inline string bytes(const File &file, size_t limit = 128u << 20) {
 }
 string signature(const J &);
 void grid(const File &, const File &, bool);
-J schedule(const J &plan, const J &sources, const J &scheduled, size_t count);
+J schedule(const J &plan, const J &sources, const J &work, size_t count);
 bool planning(const Names &);
 bool publish(const Names &);
 bool inspect(const Names &);
