@@ -76,7 +76,7 @@ GitHub [release limits](https://docs.github.com/en/repositories/releasing-projec
 
 [The second hosted build](https://github.com/bareboat-necessities/osm-chart-tiles/actions/runs/49383602738) processed 45,732,389 input OSM bytes in a combined 62.24 s of regional work, with peak RSS 1,604,792 KiB. The downloaded pack matched the local build byte for byte. All 60 decoded surface partitions, 10 shared edges and 677 directed links passed the audit. Unfiltered first and warm passes took 82.61 and 80.32 ms, versus 12.73 and 7.62 ms at 1:500,000. Peak reader RSS was 17,560 KiB.
 
-The [fixed release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-v1) had 18 assets after two generations. The second reused six frozen snapshots. Its [immutable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/6e5859f20ca0511275dfe84585391ed44cfe0ba99e3e6f299759ecdd4a5af920.catalog.json) matched the stable catalog. With a simulated unreadable stable catalog, a fresh pack-only installation retrieved the live previous catalog and validated all twelve prior tiles.
+The original preview had 18 assets after two generations. The second reused six frozen snapshots. Its immutable catalog matched the stable catalog. With a simulated unreadable stable catalog, a fresh pack-only installation retrieved the live previous catalog and validated all twelve prior tiles.
 
 ## Limits of this evaluation
 

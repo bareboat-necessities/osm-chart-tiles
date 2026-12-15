@@ -182,13 +182,16 @@ gh() {
         *) return 1 ;;
     esac
 }
-expect '([.tiles[].url|split("/")[-2]]|unique)==["tiles-europe-v1-n0-e0","tiles-europe-v1-n0-w15"]' "$root/first/catalog.json"
+[[ $catalog_tag == tiles-europe-build-v2 ]]
+expect 'all(.assets|to_entries[]|select(.key|endswith(".preservation.json"));
+    .value.url|contains("/tiles-europe-build-v2/"))' "$root/first/catalog.json"
+expect '([.tiles[].url|split("/")[-2]]|unique)==["tiles-europe-build-v2-e0","tiles-europe-build-v2-w15"]' "$root/first/catalog.json"
 "$exe" repack "$root/first" "$root/regrouped"
 "$exe" audit "$root/regrouped"
 [[ $("$exe" unchanged "$root/first/catalog.json" "$root/regrouped/catalog.json") == yes ]]
 publish_snapshot "$root/regrouped"
-[[ $(find "$remote/$catalog_tag" -type f | wc -l) == 2 ]]
-[[ $(find "$remote/$evidence_tag" -name '*.preservation.json' | wc -l) == 1 ]]
+[[ $(find "$remote/$catalog_tag" -name '*catalog.json' | wc -l) == 2 ]]
+[[ $(find "$remote/$build_tag" -name '*.preservation.json' | wc -l) == 1 ]]
 [[ $(find "$remote" -name '*.pack' | wc -l) == 2 ]]
 cmp "$remote/$catalog_tag/catalog.json" "$root/first/catalog.json"
 state=$root/restart
@@ -209,7 +212,7 @@ install_tiles "$root/cache"
 "$exe" audit "$root/cache"
 install_tiles "$root/packs" packs
 [[ -z $(find "$root/packs" -name '*.preservation.json') ]]
-echo 'broken' > "$(find "$remote/tiles-europe-v1-n0-w15" -name '*.pack' -print -quit)"
+echo 'broken' > "$(find "$remote/tiles-europe-build-v2-w15" -name '*.pack' -print -quit)"
 reject install_tiles "$root/broken"
 [[ ! -e $root/broken/catalog.json ]]
 printf '{' > "$remote/$catalog_tag/catalog.json"
@@ -220,8 +223,8 @@ cmp "$root/cache/catalog.json" "$root/next/catalog.json"
 
 # A thousand unrelated assets in one area block that area alone.
 cp "$state/live" "$state/next"
-east=tiles-europe-v1-n0-e0
-west=tiles-europe-v1-n0-w15
+east=tiles-europe-build-v2-e0
+west=tiles-europe-build-v2-w15
 jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$state/assets/$east"
 [[ $(projected_count "$east") -gt 1000 && $(projected_count "$west") == 1 ]]
 # Model an inventory that remains full after a refresh.
@@ -231,7 +234,9 @@ jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$st
 mkdir "$root/invalid"
 cp "$root/first/"*.{pack,preservation.json} "$root/invalid/"
 for change in '.mapping=3' '.scamin=5' '.bindingIndex="stale"' 'del(.sourceOrder)' \
-              '(.assets[].url) |= sub("tiles-europe-v1-n0-e0"; "tiles-europe-v1")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-v2-e0"; "tiles-europe-v1-n0-e0")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-v2-e0"; "tiles-europe-v2-n0-e0")' \
+              '(.assets[].url) |= sub("tiles-europe-build-v2/"; "tiles-europe-evidence-v1/")' \
               '.tiles[0].url="https://example.org"' 'del(.sourceInventory)' 'del(.tiles[0].seams)'; do
     jq -cS "del(.generation) | $change" "$root/first/catalog.json" > "$root/body"
     jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/invalid/catalog.json"
