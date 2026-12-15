@@ -648,16 +648,10 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
 }
 void route(const J &plan, string source, const File &pbf, const File &out) {
   fs::create_directories(out);
-  int who = 0;
-  if (plan.contains("sourceOrder")) {
-    auto &order = plan.at("sourceOrder");
-    auto it = std::find(order.begin(), order.end(), source);
-    check(it != order.end(), "missing source ordinal");
-    who = it - order.begin();
-  } else
-    for (auto &[name, v] : plan.at("sources").items())
-      if (name < source)
-        ++who;
+  const auto &order = plan.at("sourceOrder");
+  auto it = std::find(order.begin(), order.end(), source);
+  check(it != order.end(), "missing source ordinal");
+  int who = it - order.begin();
   string url = plan.at("sources").at(source);
   double ctx = plan["policy"]["contextDegrees"];
   Bins bins{out, source, {}};

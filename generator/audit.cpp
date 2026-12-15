@@ -8,12 +8,10 @@ J validateReports(const J &reports) {
       if (reason != "unrelated")
         n += v.get<int64_t>();
     check(r.at("candidates") == n, "unaccounted candidates " + region);
-    if (r.contains("mappedSource")) {
-      auto keys = r.at("mappedSource");
-      for (auto &[k, v] : r.at("unmappedPreserved").items())
-        add(keys, k, v.get<int64_t>());
-      check(keys == r.at("preserved"), "unaccounted source keys " + region);
-    }
+    auto keys = r.at("mappedSource");
+    for (auto &[k, v] : r.at("unmappedPreserved").items())
+      add(keys, k, v.get<int64_t>());
+    check(keys == r.at("preserved"), "unaccounted source keys " + region);
     add(result, "retained", r.at("retained"));
     add(result, "candidates", n);
     add(result, "missingReferences",
@@ -97,10 +95,8 @@ J audit(File root) {
     osea::verify(t);
     J edges = J::array();
     attest(t, edges);
-    auto sig = seams(t.bounds, edges);
-    check(!rows.at(i).contains("seams") || rows.at(i).at("seams") == sig,
+    check(rows.at(i).at("seams") == seams(t.bounds, edges),
           "surface evidence mismatch");
-    rows.at(i)["seams"] = sig;
     osea::Query q;
     q.surfaces = false;
     auto s = osea::read(t, q, [&](osea::Feature &&f) {
@@ -132,7 +128,6 @@ J audit(File root) {
     check(s.features == rows.at(i).at("features"), "wrong feature count");
     add(result["counts"], "fragments", s.features);
   }
-  matchSeams(rows);
   for (auto &[id, role, to] : links) {
     if (role == "AdditionalInformation")
       check(information.contains(to), "missing contact");
@@ -170,8 +165,6 @@ J compare(const J &a, const J &b) {
          {"candidateFamilies", "families", "mapped", "mappedSource",
           "unmappedPreserved", "preserved", "unknown", "missingMandatory",
           "rejections", "excluded"}) {
-      if (!r.contains(field) || !prev.contains(field))
-        continue;
       auto counts = r.at(field);
       for (auto &[key, v] : prev.at(field).items())
         add(counts, key, -v.get<int64_t>());

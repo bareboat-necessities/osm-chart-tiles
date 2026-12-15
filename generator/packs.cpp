@@ -107,13 +107,6 @@ struct Product {
       Box b = bounds(c[0], c[1]);
       auto id = tileId(b) + ".osea";
       check(t.at("id") == id && t.at("region") == key, "window tile identity");
-      if (!t.contains("seams")) {
-        J edges = J::array();
-        attest({src / id, 0, t.at("length"), t.at("sha256"), id, b,
-                t.at("display")},
-               edges);
-        t["seams"] = seams(b, edges);
-      }
       append(t, b, key);
     });
     check(i == r.at("tiles").size(), "extra window tiles");
@@ -157,12 +150,6 @@ struct Product {
     old = readJson(prior / "catalog.json");
     for (auto k : {"schema", "extensions", "format", "basemap", "grid"})
       check(old.at(k) == cat.at(k), "incompatible baseline");
-    check(old.at("mapping") >= 2 && old.at("mapping") <= cat.at("mapping"),
-          "incompatible mapping baseline");
-    if (!old.contains("sourceOrder"))
-      old["sourceOrder"] = J::array();
-    if (!old.contains("sourceInventory"))
-      old["sourceInventory"] = J::object();
     auto &order = old.at("sourceOrder");
     check(order.size() <= cat.at("sourceOrder").size() &&
               std::equal(order.begin(), order.end(),
@@ -183,16 +170,6 @@ struct Product {
         kept.insert(region);
         check(!cat.at("sources").contains(region),
               "partial replacement " + region);
-        if (!t.contains("seams")) {
-          osea::Tile slice{
-              prior / str(t, "pack"), t.at("offset"), t.at("length"),
-              t.at("sha256"),         t.at("id"),     t.at("bounds"),
-              t.at("display")};
-          osea::verify(slice);
-          J edges = J::array();
-          attest(slice, edges);
-          t["seams"] = seams(slice.bounds, edges);
-        }
         cat["tiles"].push_back(t);
       }
     auto &inventory = cat["sourceInventory"];
@@ -212,9 +189,6 @@ struct Product {
         cat[k][key] = old.at(k).at(key);
       reports[key] = std::move(before.at(key));
       auto &s = cat["sources"][key];
-      for (auto k : {"mapping", "scamin", "bindingIndex"})
-        if (old.at(k) != cat.at(k) && !s.contains(k))
-          s[k] = old.at(k);
       if (key == "offshore")
         cat["bathymetry"] = old.at("bathymetry");
       if (s.contains("inputs"))
@@ -241,22 +215,12 @@ struct Product {
   void coastal(const J &plan, const Names &jobs, const string &prior,
                bool rolling) {
     identity = hash(serial(plan));
-    if (plan.contains("translationSha256")) {
-      auto controls = cfg("europe-v1");
-      check(plan.at("translationSha256") ==
-                    digest(config / "translation.json") &&
-                plan.at("bindingIndex") == cat.at("bindingIndex") &&
-                plan.at("roadMetres") == controls.at("roadMetres") &&
-                plan.at("shoreMetres") == controls.at("shoreMetres"),
-            "unverified mapping policy");
-    } else if (plan.contains("inlandIndexSha256")) {
-      // A rolling resume can receive earlier chart workers. Do not attribute
-      // the current translator's bindings or visibility to those tiles.
-      cat["mapping"] = 3;
-      cat["scamin"] = 5;
-      cat["bindingIndex"] =
-          "03ebaca6138af300a1d1f6ee4f6f0462f6f7e3c2af20f24d7fd0a8e709ee7a94";
-    }
+    auto controls = cfg("europe-v1");
+    check(plan.at("translationSha256") == digest(config / "translation.json") &&
+              plan.at("bindingIndex") == cat.at("bindingIndex") &&
+              plan.at("roadMetres") == controls.at("roadMetres") &&
+              plan.at("shoreMetres") == controls.at("shoreMetres"),
+          "unverified mapping policy");
     cat["profile"] = "European coasts and inland waterways community preview. "
                      "Not for navigation. Final S-101 FC verification pending.";
     cat["thematicCoverage"] =
@@ -268,10 +232,8 @@ struct Product {
     cat["coastalPolicy"] = plan.at("policy");
     cat["extractIndexSha256"] = plan.at("indexSha256");
     cat["pilot"] = plan.at("pilot");
-    cat["sourceOrder"] = plan.value("sourceOrder", keys(plan.at("sources")));
-    for (auto k : {"inlandIndexSha256", "inlandPolicySha256"})
-      if (plan.contains(k))
-        cat[k] = plan.at(k);
+    for (auto k : {"sourceOrder", "inlandIndexSha256", "inlandPolicySha256"})
+      cat[k] = plan.at(k);
     check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");
     set<string> pending{"offshore"};
     for (auto &j : keys(plan.at("jobs")))
@@ -318,7 +280,6 @@ struct Product {
       return std::tie(a.at("region"), a.at("id")) <
              std::tie(b.at("region"), b.at("id"));
     });
-    matchSeams(tiles);
     map<string, const J *> previous;
     for (auto &t : old.at("tiles"))
       previous.emplace(t.at("id").get<string>(), &t);
@@ -398,6 +359,15 @@ void validateCatalog(const File &path) {
   auto raw = bytes(path, 32u << 20);
   auto c = osea::Catalog::open(path);
   auto m = J::parse(raw);
+  check(m.at("mapping") == policy.at("policy").at("mapping") &&
+            m.at("scamin") == policy.at("policy").at("scamin") &&
+            m.at("bindingIndex") == digest(config / "bindings.json"),
+        "unsupported catalog policy");
+  if (m.contains("coastalPolicy"))
+    check(m.at("sourceOrder").is_array() && !m.at("sourceOrder").empty() &&
+              m.at("sourceInventory").is_object(),
+          "missing source inventory");
+  matchSeams(m.at("tiles"));
   auto field = "\"generation\":\"" + str(m, "generation") + "\",";
   auto pos = raw.find(field);
   check(pos != string::npos &&

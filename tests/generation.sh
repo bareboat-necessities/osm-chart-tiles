@@ -5,8 +5,8 @@ regional=$root/regions.json
 "$exe" plan "$plan" "$regional"
 "$exe" regions "$plan" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
-jq --slurpfile coast config/coast-grid-v1.json -cS -f tools/regions.jq "$plan" > "$root/old"
-cmp "$regional" "$root/old"
+jq 'del(.translationSha256,.bindingIndex,.roadMetres,.shoreMetres)' "$plan" > "$root/incomplete"
+reject "$exe" regions "$root/incomplete" "$root/checked.json"
 expect '(.jobs|length)==518 and (.sources|length)==133 and
   ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==10478 and ($owners|length)==10478 and
   all([[30.36,59.93],[31.6,60.75],[28.18,59.3],[35.4,61.7],[37.62,55.75],[49.1,55.79],
@@ -22,12 +22,14 @@ expect 'length<260 and ([.[].members[]]|unique|length)==518 and ([.[].cells]|add
     all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
 echo '{"pbf-malta":{"recovered":true,"id":42,"digest":"x"}}' > "$root/one"
 "$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"
-expect 'length==1 and .[0].pattern=="" and (.[0].recovered|fromjson|.[0].id)==42' "$root/groups"
+expect 'length==1 and (.[0].recovered|fromjson|.[0].id)==42' "$root/groups"
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
-{"policy":{"contextDegrees":0.06},"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}
+{"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}
 EOF
 pbf original a
+jq 'del(.sourceOrder)' "$plan" > "$root/no-order"
+reject "$exe" route "$root/no-order" a "$root/a.osm.pbf" "$root"
 "$exe" route "$plan" a "$root/a.osm.pbf" "$root"
 for mode in moved removed; do
     pbf "$mode" b
@@ -87,22 +89,15 @@ rows 'INDEX(.[];.id) as $m |
     $m["n25/LandArea"].owner and $m["n25/LandArea"].attributes.featureName[0].name=="Peñón" and
     $m["n26/IslandGroup"].attributes.scaleMinimum>1000000 and $m["n27/RestrictedArea"].attributes.restriction==[1]'
 
-# An active producer can have a single-job binary and no regions.json.
-# All members of a grouped dispatch still need individual manifests.
+# Workers require a verified grouped plan. Never synthesize a missing one.
 (
-    mkdir -p "$root/old-producer"
-    cp "$plan" "$root/old-producer/plan.json"
-    ln -s "$PWD/config" "$PWD/tools" "$root/old-producer/"
-    cd "$root/old-producer"
-    cat > translator <<'SCRIPT'
-#!/usr/bin/env bash
-set -eu
-[[ $1 == build && -s $2 && $7 == 4 ]]
-echo "$3" >> jobs
-SCRIPT
-    chmod +x translator
-    OSEA_TRANSLATE=./translator REGION=west MEMBERS='["west","east"]' bash tools/worker.sh
-    [[ $(cat jobs) == $'west\neast' ]]
+    mkdir "$root/worker"
+    ln -s "$PWD/tools" "$root/worker/tools"
+    ln -s "$exe" "$root/worker/osea-translate"
+    cd "$root/worker" || exit
+    export MEMBERS='["west","east"]'
+    reject bash tools/worker.sh
+    [[ ! -e regions.json ]]
 )
 
 # A sub-grid spit collapses to a line after subtracting the lake. Both

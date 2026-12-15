@@ -44,7 +44,7 @@ load_pointer() {
     matches "$sha.catalog.json" "$sha" && available "$path"
 }
 baseline() {
-    local name report pack
+    local name report
     mkdir -p "$state/prior"
     release_id=$(retry api "releases/tags/$tag" --jq .id)
     inventory
@@ -52,10 +52,6 @@ baseline() {
         if load_pointer "$name"; then
             report=$(jq -er '[.assets|keys[]|select(endswith(".preservation.json"))]|select(length==1)|.[0]' "$state/$name")
             retry download_asset "$report" "$state/prior/$report"
-            # The first window catalog predates stored seam attestations.
-            while read -r pack; do
-                retry download_asset "$pack" "$state/prior/$pack"
-            done < <(jq -r '[.tiles[]|select(.seams==null)|.pack]|unique[]' "$state/$name")
             cp "$state/$name" "$state/prior/catalog.json"
             if [[ $name == previous.json ]]; then
                 write_asset "$state/prior/catalog.json" mutable
