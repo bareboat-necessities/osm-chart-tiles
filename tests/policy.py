@@ -208,6 +208,24 @@ class Policy(unittest.TestCase):
             )
         )
 
+    def test_disconnected_channel_crossings(self):
+        # Dry basemap and no water polygon. Only actual channel crossings
+        # should supply the missing marine context for these three bridges.
+        rows, _ = self.generate(
+            [
+                ([(0.02, 0.1), (0.08, 0.1)], {"waterway": "river"}),
+                ([(0.14, 0.1), (0.2, 0.1)], {"waterway": "canal"}),
+                ([(0.05, 0.08), (0.05, 0.12)], {"bridge": "yes"}),
+                ([(0.11, 0.08), (0.11, 0.12)], {"bridge": "yes"}),
+                ([(0.17, 0.08), (0.17, 0.12)], {"bridge": "yes"}),
+            ],
+            land=(-1, -1, 1, 1),
+        )
+        self.assertEqual(
+            {r["id"] for r in rows if r["type"] == "Bridge"},
+            {"w3/Bridge", "w5/Bridge"},
+        )
+
     def test_water_crossings(self):
         rows, _ = self.generate(
             [

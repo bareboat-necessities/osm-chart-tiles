@@ -79,7 +79,7 @@ The [fixed release](https://github.com/bareboat-necessities/osm-chart-tiles/rele
 
 ## Limits of this evaluation
 
-* The plan exercises ten windows. It does not generate continent-wide coverage. The current SQLite ingestion streams each regional source, then keeps admitted geometry and context in memory. A 125,000-candidate guard bounds jobs. Continental builds need regional extraction with complete referenced members, shared neighboring context, a common snapshot and controlled partition assignment. No claim is made that the full continental database fits GitHub Releases.
+* The plan exercises ten windows. It does not generate continent-wide coverage. The original SQLite ingestion streamed each regional source, then kept admitted geometry and context in memory. A 125,000-candidate guard bounded those jobs. Continental builds need regional extraction with complete referenced members, shared neighboring context, a common snapshot and controlled partition assignment. No claim is made that the full continental database fits GitHub Releases.
 * The converter rejected 67 candidates with missing references, including long ferry routes, the Pelagos sanctuary and some German waterways. Missing geometry is reported, never closed at an extract edge. Adjacent windows with overlapping destination tiles must be built as one region with all inputs.
 * The final S-101 FC and DCEG are outstanding. A number of objects lack mandatory official values such as ferry categories, soundings or surrounding depths. The community representation identifies omissions and preserves the original source without guessing.
 * SCAMIN is precomputed per regional context. Different independent input windows do not share a continental spatial index. There is no incremental update of dependent geometries. Regenerate a whole affected region. Geometry neighborhoods outside available data can be incomplete.
@@ -116,3 +116,8 @@ These counts compare identities. They cannot establish the accuracy of every coo
 
 The 10–20 minute continental target is unverified. It depends on upstream throughput, Actions scheduling, worker resources, shared-edge checks and release staging. None of these local measurements represents a Raspberry Pi.
 
+## Channel intersection performance on the runner library
+
+The first production build at `2033061` exposed a difference between GEOS versions. With the Ubuntu 24.04 GEOS 3.12.1 libraries, an untyped collection of channels made the intersection predicate expensive even for a point unrelated to any channel. GEOS can prepare a segment index when it receives those same lines as a MultiLineString.
+
+Local amd64 replay using those Ubuntu libraries, the two cached Helsinki cells, three threads and Zstandard 19 took 15.59 seconds for the build stage with typed channels. The previous build exceeded a 240-second time limit with other work running on the same host. This is a timeout observation, not a precise speed ratio. Both new tiles matched the baseline built on GEOS 3.13.1 byte for byte. The four Malta cells were identical before and after on 3.12.1. All five test suites passed on both versions. The timings exclude extraction and downloads.
