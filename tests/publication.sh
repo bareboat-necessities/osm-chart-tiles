@@ -103,6 +103,7 @@ build original
 )
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
+"$exe" batch "$plan" "$root/out" "$root/subset" - west
 # The build can start with a partial set, but it cannot remove a published
 # chart even if it recovers more cells elsewhere.
 jq '{sourceCellCount:(.tiles|length),sourceRegions:(.tiles|map({key:.id,value:.region})|from_entries)}' \
@@ -118,7 +119,6 @@ jq '.sourceCellCount+=1' "$root/public" > "$root/bad-public"
 reject check_coverage "$root/bad-public" "$root/first/catalog.json"
 "$exe" remaining "$plan" "$root/first/catalog.json" > "$root/work"
 expect '.missingTiles==0 and .inputs==[] and (.done|length)==3' "$root/work"
-"$exe" batch "$plan" "$root/out" "$root/subset" - west
 "$exe" remaining "$plan" "$root/subset/catalog.json" > "$root/work"
 expect '.missingTiles==3 and .gaps=={east:1,north:2} and .done=={west:true} and .inputs==["a"]' "$root/work"
 # A new source day refreshes covered regions too. Missing areas come first.
