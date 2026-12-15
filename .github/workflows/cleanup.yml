@@ -1,0 +1,113 @@
+name: Clean up failed and cancelled runs
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview eligible runs without deleting them
+        type: boolean
+        default: true
+
+permissions:
+  actions: read
+
+jobs:
+  scan:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      batches: ${{ steps.scan.outputs.result }}
+    steps:
+      - name: Find completed runs last updated at least eight hours ago
+        id: scan
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        with:
+          script: |
+            const cutoff = Date.now() - 8 * 60 * 60 * 1000
+            const history = new Set()
+            const sources = new Set()
+            // Snapshot both lists before deletions can shift the page boundaries.
+            for (const status of ['failure', 'cancelled']) {
+              const query = {
+                ...context.repo, status, per_page: 100,
+                created: '<=' + new Date(cutoff).toISOString().slice(0, 19) + 'Z'
+              }
+              for await (const {data} of github.paginate.iterator(github.rest.actions.listWorkflowRunsForRepo, query)) {
+                for (const run of data) {
+                  if (run.status !== 'completed' || run.conclusion !== status ||
+                      !(Date.parse(run.updated_at) <= cutoff)) continue
+                  const source = run.path === '.github/workflows/coast.yml' &&
+                    run.head_branch === 'main' && run.event !== 'pull_request'
+                  const batch = source ? sources : history
+                  batch.add(run.id)
+                  core.info(`Eligible run ${run.id} (${status}, ${run.updated_at})`)
+                }
+              }
+            }
+            core.info(`Found ${history.size} ordinary runs and ${sources.size} coastal sources`)
+            if (process.env.DRY_RUN !== 'false') return []
+            const batches = []
+            if (history.size) batches.push({source: false, ids: [...history]})
+            if (sources.size) batches.push({source: true, ids: [...sources]})
+            return batches
+
+  cleanup:
+    name: ${{ matrix.source && 'Clean up coastal source runs' || 'Clean up other workflow runs' }}
+    needs: scan
+    if: needs.scan.outputs.batches != '[]'
+    permissions:
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.scan.outputs.batches) }}
+    # Only source deletion needs the lock shared by coast.yml and rolling.yml.
+    # Queue behind publishers without replacing an already pending release.
+    concurrency:
+      group: ${{ matrix.source && format('coast-{0}', github.ref) || 'cleanup-workflow-runs' }}
+      queue: max
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Recheck and delete eligible runs
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          RUN_IDS: ${{ toJSON(matrix.ids) }}
+          SOURCE_BATCH: ${{ matrix.source }}
+        with:
+          script: |
+            const actions = github.rest.actions
+            // The lock excludes running resumes. Also defer to any waiting resume.
+            if (process.env.SOURCE_BATCH === 'true') {
+              const query = {...context.repo, workflow_id: 'rolling.yml', branch: 'main', per_page: 100}
+              for await (const {data} of github.paginate.iterator(actions.listWorkflowRuns, query)) {
+                if (data.some(run => run.status !== 'completed')) {
+                  core.info('Deferring source deletion while a manual resume is pending')
+                  return
+                }
+              }
+            }
+
+            const cutoff = Date.now() - 8 * 60 * 60 * 1000
+            let count = 0
+            for (const run_id of JSON.parse(process.env.RUN_IDS)) {
+              const target = {...context.repo, run_id}
+              try {
+                // A rerun can change the conclusion and restart the eight-hour window.
+                const {data: run} = await actions.getWorkflowRun(target)
+                if (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion) ||
+                    !(Date.parse(run.updated_at) <= cutoff)) continue
+                core.info(`Deleting ${run_id} (${run.conclusion}, ${run.updated_at})`)
+                await actions.deleteWorkflowRun(target)
+                count++
+                await new Promise(resolve => setTimeout(resolve, 1000))
+              } catch (error) {
+                if (error.status !== 404) throw error
+                core.info(`Run ${run_id} is no longer available`)
+              }
+            }
+            core.info(`Deleted ${count} workflow runs`)
