@@ -73,7 +73,12 @@ window cables water_crossings
 rows '([.[]|select(.type=="osea:CableCrossing")]|length)==3 and
     ([.[]|select(.type=="osea:CableCrossing" and .source.power)]|length==2 and
     (map(.id)|unique|length)==1 and all(.[];.source.layer=="-1" and .source.name=="Валаам - Ляскеля")) and
-    any(.[];.type=="osea:Ford") and all(.[];.type!="CableSubmarine" and .type!="CableOverhead")'
+    any(.[];.type=="osea:Ford") and all(.[];.type!="CableOverhead") and
+    ([.[]|select(.type=="CableSubmarine")]|length==2 and
+      all(.[];.id=="w5/CableSubmarine" and .paths[0][0]==1)) and
+    ([.[]|select(.id|startswith("n13/"))]|length==1 and
+      .[0].type=="osea:SubmarineCablePoint" and .[0].paths==[[0,1200000,1100000]] and
+      .[0].attributes.featureName[0].name=="Ladoga" and .[0].source["seamark:type"]=="cable_submarine")'
 setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
 rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and
