@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<osm version="0.6" generator="osmium/1.18.0">
+  <node id="1" version="2" lat="0.15" lon="0.23"/>
+  <node id="2" version="2" lat="0.15" lon="0.25">
+    <tag k="name" v="former fuel dock"/>
+  </node>
+  <node id="3" version="2" lat="0.15" lon="0.27"/>
+  <way id="10" version="2">
+    <nd ref="1"/>
+    <nd ref="2"/>
+    <nd ref="3"/>
+  </way>
+  <relation id="20" version="2">
+    <member type="way" ref="10" role=""/>
+  </relation>
+</osm>

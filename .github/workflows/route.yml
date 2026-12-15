@@ -35,7 +35,7 @@ jobs:
     if: inputs.sources != '[]'
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 20
       matrix:
         source: ${{ fromJSON(inputs.sources) }}
     runs-on: ${{ inputs.attempt == 2 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -66,14 +66,7 @@ jobs:
       - name: Download the assigned PBF
         id: download
         continue-on-error: ${{ inputs.attempt < 3 }}
-        run: |
-          PYTHONPATH=tools python - <<'PY'
-          import json,os
-          from pathlib import Path
-          from sources import fetch
-          url=json.loads(Path('plan.json').read_bytes())['sources'][os.environ['SOURCE']]
-          fetch(dict(url=url,bytes=5<<30),Path('region.osm.pbf'),True)
-          PY
+        run: bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
       - name: Schedule only failed downloads on fresh runners
         if: always() && steps.download.outcome == 'failure'
         run: |
@@ -116,8 +109,6 @@ jobs:
           merge-multiple: true
       - id: collect
         run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          from pathlib import Path
-          print("retry="+json.dumps(sorted(f.stem for f in Path("failed").glob("*.retry"))))
-          PY
+          mkdir -p failed
+          files=$(find failed -type f -name '*.retry' -printf '%f\n' | sed 's/\.retry$//' | jq -Rsc 'split("\n")|map(select(length>0))|sort')
+          echo "retry=$files" >> "$GITHUB_OUTPUT"

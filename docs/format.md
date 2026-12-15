@@ -18,7 +18,7 @@ Previous prerelease readers require contiguous active slices. Upgrade before usi
 
 ## Tile header and block directory
 
-The fixed header is 28 bytes, encoded by Python struct format `<4sHH4iI`.
+The fixed header is 28 bytes, using the little-endian layout `<4sHH4iI`.
 
 | Offset | Type | Field |
 |---|---|---|

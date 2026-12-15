@@ -13,35 +13,71 @@
 
 namespace chart {
 namespace {
-// Sparse pages keep 64-bit OSM ids out of the coordinate array. Binary
-// search stays within a 4K id page. No dependent way mutates this index.
+// Pack the ordered regional stream in fixed blocks (10 bytes per node)
+// without capacity growth or a heap allocation for every sparse ID page.
+// The small unordered fixture/overlap path elects revisions before indexing.
 struct Locations {
-  struct Entry {
-    uint16_t id;
-    int32_t lon, lat;
+  struct Block {
+    uint16_t id[65536];
+    int32_t lon[65536], lat[65536];
   };
-  std::unordered_map<uint64_t, vector<Entry>> pages;
+  struct Page {
+    uint32_t begin = 0, end = 0;
+  };
+  bool sorted;
+  uint32_t count = 0;
+  uint64_t last = 0;
+  std::unordered_map<uint64_t, Page> pages;
+  vector<std::unique_ptr<Block>> blocks;
+  std::unordered_map<uint64_t, osmium::Location> sparse;
+  explicit Locations(bool ordered) : sorted(ordered) {}
   void add(uint64_t id, osmium::Location loc) {
-    auto &p = pages[id >> 12];
-    p.push_back({uint16_t(id & 4095), loc.x(), loc.y()});
-  }
-  void finish() {
-    for (auto &[k, p] : pages)
-      if (!std::is_sorted(p.begin(), p.end(),
-                          [](auto a, auto b) { return a.id < b.id; }))
-        std::stable_sort(p.begin(), p.end(),
-                         [](auto a, auto b) { return a.id < b.id; });
+    if (!sorted) {
+      sparse.emplace(id, loc);
+      return;
+    }
+    if (id <= last || count == UINT32_MAX)
+      throw std::runtime_error("invalid sorted node stream");
+    last = id;
+    auto &page = pages[id >> 12];
+    if (!page.end)
+      page.begin = count;
+    uint16_t slot = count;
+    if (!slot)
+      blocks.push_back(std::make_unique_for_overwrite<Block>());
+    auto &block = *blocks.back();
+    block.id[slot] = id & 4095;
+    block.lon[slot] = loc.x();
+    block.lat[slot] = loc.y();
+    page.end = ++count;
   }
   bool get(uint64_t id, XY &pos) const {
+    if (!sorted) {
+      auto i = sparse.find(id);
+      if (i == sparse.end())
+        return false;
+      pos = {i->second.lon(), i->second.lat()};
+      return true;
+    }
     auto p = pages.find(id >> 12);
     if (p == pages.end())
       return false;
-    auto &v = p->second;
-    auto i = std::lower_bound(v.begin(), v.end(), id & 4095,
-                              [](auto e, auto n) { return e.id < n; });
-    if (i == v.end() || i->id != (id & 4095))
+    auto [a, z] = p->second;
+    uint16_t target = id & 4095;
+    while (a < z) {
+      auto i = a + (z - a) / 2;
+      if (blocks[i >> 16]->id[uint16_t(i)] < target)
+        a = i + 1;
+      else
+        z = i;
+    }
+    if (a == p->second.end)
       return false;
-    pos = {i->lon / 1e7, i->lat / 1e7};
+    auto &block = *blocks[a >> 16];
+    uint16_t slot = a;
+    if (block.id[slot] != target)
+      return false;
+    pos = {block.lon[slot] / 1e7, block.lat[slot] / 1e7};
     return true;
   }
 };
@@ -86,6 +122,12 @@ bool candidateKey(const osmium::TagList &tags) {
       "bridge:movable",
       "boundary",
       "historic",
+      "cave",
+      "grotto",
+      "cave:entrance",
+      "aeroway",
+      "castle_type",
+      "fortification_type",
       "maritime",
       "marine",
       "sport",
@@ -93,6 +135,20 @@ bool candidateKey(const osmium::TagList &tags) {
       "mooring",
       "berth",
       "anchorage",
+      "no_anchoring",
+      "anchoring:conditional",
+      "anchorage:conditional",
+      "mooring:conditional",
+      "seabed",
+      "bottom",
+      "seabed:surface",
+      "ele",
+      "landform",
+      "mooring_area",
+      "mooring_field",
+      "protection_title",
+      "protected_area",
+      "beach",
       "anchoring",
       "motorboat:conditional",
       "boat:conditional",
@@ -135,7 +191,8 @@ bool candidateKey(const osmium::TagList &tags) {
         k.starts_with("vhf:") || k.starts_with("harbour:") ||
         k.starts_with("waterway:"))
       return true;
-    if (k == "highway" && std::string_view(t.value()) == "ford")
+    if (k == "highway" &&
+        (std::string_view(t.value()) == "ford" || roadClass(t.value())))
       return true;
   }
   return false;
@@ -357,7 +414,7 @@ struct Bins {
 
 J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
          bool sorted, const vector<Box> &windows, std::ostream *journal) {
-  Locations locations;
+  Locations locations(sorted);
   Relations rel;
   J result = {{"counts", J::object()}, {"rejected", J::object()}};
   auto &counts = result["counts"];
@@ -444,6 +501,10 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   });
   for (auto id : seeds)
     rel.mark(id);
+  counts["relations"] = rel.relations.size();
+  std::erase_if(rel.relations,
+                [&](auto &r) { return !rel.visited.contains(r.first); });
+  rel.visited.clear();
   uint64_t nodes = 0, ways = 0, located = 0, admitted = 0;
   // The cheap gate only avoids building dictionaries for irrelevant tags.
   // Revision tombstones are recorded even when tags or location changed.
@@ -491,7 +552,8 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
       return;
     J t;
     bool building = w.tags().has_key("building");
-    if (select && !building) {
+    bool deferred = building || w.tags().has_key("highway");
+    if (select && !deferred) {
       t = tags(w);
       select = !classify(t).empty();
     }
@@ -519,7 +581,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
       rel.ways[w.positive_id()] = line(pts);
     if (!select || !wanted(b))
       return;
-    if (building) {
+    if (deferred) {
       t = tags(w);
       if (classify(t).empty())
         return;
@@ -527,8 +589,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     bool closed = pts.size() > 3 && w.nodes().is_closed() &&
                   str(t, "area") != "no" && !t.contains("highway") &&
                   !t.contains("route") &&
-                  (str(t, "natural") != "coastline" ||
-                   one(str(t, "place"), {"islet", "island"}));
+                  (str(t, "natural") != "coastline" || island(t));
     auto g = closed ? polygon(pts) : line(pts);
     if (closed && !valid(g.get())) {
       // Retain nautical lines without inferring water or land from damaged
@@ -550,16 +611,12 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
         check(!waysStarted, "node after way");
         onNode(o, i);
       } else {
-        if (!waysStarted) {
-          locations.finish();
-          waysStarted = true;
-        }
+        waysStarted = true;
         onWay(o, i);
       }
     });
   } else {
     read(node, onNode);
-    locations.finish();
     read(way, onWay);
   }
   for (auto [id, v] : versions)
@@ -585,7 +642,6 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     }
   counts["nodes"] = nodes;
   counts["ways"] = ways;
-  counts["relations"] = rel.relations.size();
   counts["locatedWays"] = located;
   counts["classified"] = admitted;
   return result;
@@ -634,8 +690,11 @@ void route(const J &plan, string source, const File &pbf, const File &out) {
         auto it = bins.buffers.find({x, y});
         if (it == bins.buffers.end())
           continue;
-        if (dim(g) > 0 &&
-            !intersects(g, rect(pad(bounds(x, y), ctx, ctx)).get()))
+        auto box = pad(bounds(x, y), ctx, ctx);
+        // Most features, especially buildings, are entirely inside one bin.
+        if ((b[0] < box[0] || b[1] < box[1] || b[2] > box[2] ||
+             b[3] > box[3]) &&
+            dim(g) > 0 && !intersects(g, rect(box).get()))
           continue;
         if (large) {
           // Preserve full context and the global symbol. Temporary clip lines
@@ -689,9 +748,14 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
     auto &expected = meta.at(name).at("files").at(path.filename().string());
     if (expected.is_null())
       continue;
-    check(digest(path) == expected.get<string>(), "corrupt routed bin");
     std::ifstream f(path, std::ios::binary);
-    Bytes data(std::istreambuf_iterator<char>(f), {});
+    Bytes data(fs::file_size(path));
+    check(f.read(reinterpret_cast<char *>(data.data()), data.size()) &&
+              hash(data) == expected.get<string>(),
+          "corrupt routed bin");
+    thread_local std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> decoder(
+        ZSTD_createDCtx(), ZSTD_freeDCtx);
+    Bytes block;
     size_t at = 0;
     while (at < data.size()) {
       size_t size =
@@ -699,8 +763,9 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
       check(!ZSTD_isError(size) && size > 0, "truncated bin");
       auto len = ZSTD_getFrameContentSize(data.data() + at, size);
       check(len <= 65u << 20, "route frame size");
-      Bytes block(len);
-      check(ZSTD_decompress(block.data(), len, data.data() + at, size) == len,
+      block.resize(len);
+      check(ZSTD_decompressDCtx(decoder.get(), block.data(), len,
+                                data.data() + at, size) == len,
             "bad route frame");
       at += size;
       for (size_t p = 0; p < len;) {
@@ -753,5 +818,22 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
     }
   }
   return rows;
+}
+void seeds(const vector<string> &paths) {
+  set<int64_t> ids;
+  size_t n = 0;
+  for (size_t i = 1; i < paths.size(); ++i) {
+    osmium::io::Reader reader(paths[i], osmium::osm_entity_bits::relation);
+    while (auto b = reader.read())
+      for (auto &r : b.select<osmium::Relation>()) {
+        check(++n <= 100000, "subdivide reference window");
+        if (!classify(tags(r)).empty())
+          ids.insert(r.id());
+      }
+    reader.close();
+  }
+  check(ids.size() <= 50000, "subdivide reference expansion");
+  for (auto id : ids)
+    std::cout << "r" << id << "\n";
 }
 } // namespace chart

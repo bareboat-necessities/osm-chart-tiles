@@ -1,0 +1,39 @@
+<osm version="0.6">
+  <node id="1" lon="0.05" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name" v="Ладожское озеро" />
+    <tag k="name:ru" v="Ладожское озеро" />
+    <tag k="name:en" v="Lake Ladoga" />
+    <tag k="name:fi" v="Laatokka" />
+  </node>
+  <node id="2" lon="0.09" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name:el" v="Κέρκυρα" />
+  </node>
+  <node id="3" lon="0.13" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name:sr-Latn" v="Šabac" />
+  </node>
+  <node id="4" lon="0.16999999999999998" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name:uk" v="Київ" />
+  </node>
+  <node id="5" lon="0.21000000000000002" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name:pl" v="Gdańsk" />
+  </node>
+  <node id="6" lon="0.25" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name" v="Göteborg" />
+  </node>
+  <node id="7" lon="0.29" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name" v="Åland" />
+  </node>
+  <node id="8" lon="0.33" lat="0.145" version="1">
+    <tag k="place" v="city" />
+    <tag k="name" v="Venezia" />
+    <tag k="name:it" v="Venezia" />
+    <tag k="name:en" v="Venice" />
+  </node>
+</osm>

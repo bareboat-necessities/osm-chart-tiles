@@ -19,7 +19,7 @@ Run the steps in the README to regenerate the evidence. These numbers describe a
 
 46,938,916 bytes of generator input from OSM, 790,809,140 bytes of global basemap archives and the optional 60 arc-second ETOPO file produced 12 tiles. All 12 replayed byte for byte from the source snapshots. The regional processing stages totaled 91.41 s, excluding transfers, archive installation and shared input verification. Peak generator RSS was 1,567,108 KiB, including mapped file pages.
 
-Before ingestion, the reference filter streamed 158,863,819 bytes of city PBFs. Timings exclude this separate acquisition step. Together with targeted relation snapshots, the additional members reduced missing-reference rejections from 187 to 67 and raised admissions from 4,916 to 5,019 without changing the 13,159 candidates. In Stockholm 98 more ferry routes, two land features and a named water area were retained. Eleven buildings fell outside the shoreline band after the island corrections. Run `python tools/compare.py BEFORE.preservation.json AFTER.preservation.json` to review per-region, per-class and per-key changes. Inspect the locked source dates before attributing changes to mapping policy. Examples recovered include the Rialto Bridge, Canale della Giudecca, Mirower Kanal, Port de Cap d’Ail and the Vallisaari nature reserve.
+Before ingestion, the reference filter streamed 158,863,819 bytes of city PBFs. Timings exclude this separate acquisition step. Together with targeted relation snapshots, the additional members reduced missing-reference rejections from 187 to 67 and raised admissions from 4,916 to 5,019 without changing the 13,159 candidates. In Stockholm 98 more ferry routes, two land features and a named water area were retained. Eleven buildings fell outside the shoreline band after the island corrections. Run `osea-translate compare BEFORE.preservation.json AFTER.preservation.json` to review per-region, per-class and per-key changes. Inspect the locked source dates before attributing changes to mapping policy. Examples recovered include the Rialto Bridge, Canale della Giudecca, Mirower Kanal, Port de Cap d’Ail and the Vallisaari nature reserve.
 
 The independent decoded audit checked 60 partitions, 10 shared edges across levels, 5,348 semantic features with 5,382 fragments, 677 directed links, 19 embedded information records and 4,917 unique owned anchors. The fixture tests exercise cancellation, corrupt blocks, complex attributes, explicit unknowns, source preservation, shoreline distance, half-open ownership, nested holes, clearance semantics and interrupted catalog updates. Native amd64 and arm64 hosted tests include an external consumer of the CMake installation. No physical Raspberry Pi measurements were made.
 
@@ -29,7 +29,7 @@ An additional check of the full Venetian Lagoon relation, beyond the published c
 
 All 228 sections were independently recompressed from identical uncompressed CBOR bytes. 6,520,266 raw bytes became 2,876,295 bytes including headers and indexes, a 2.27× reduction. No trained dictionary was used.
 
-| Zstd level | Frame bytes | Encode s | Median decode ms | Python decoder context | Largest window |
+| Zstd level | Frame bytes | Encode s | Median decode ms | Historical decoder context | Largest window |
 |---|---:|---:|---:|---:|---:|
 | 15 | 2,919,664 | 0.36 | 9.70 | 95,968 B | 594,828 B |
 | 19 | 2,867,751 | 1.38 | 10.02 | 95,968 B | 594,828 B |

@@ -1,0 +1,7 @@
+<osm version="0.6">
+  <relation id="55" version="2">
+    <member type="way" ref="5" role="outer" />
+    <tag k="type" v="multipolygon" />
+    <tag k="boundary" v="marine_protected_area" />
+  </relation>
+</osm>

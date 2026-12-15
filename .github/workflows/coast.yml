@@ -4,7 +4,7 @@ on:
     - cron: '17 4 3 * *'
   push:
     branches: [main]
-    paths: [config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
+    paths: [config/europe-v1.json, config/bindings.json, config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
   pull_request:
     paths:
       - .github/workflows/coast.yml
@@ -13,9 +13,7 @@ on:
       - .github/workflows/regional.yml
       - config/coast-v1.json
       - config/coast-grid-v1.json
-      - tools/*.py
       - config/*.json
-      - requirements.txt
       - src/**
       - include/**
       - generator/**
@@ -67,34 +65,33 @@ jobs:
       release: ${{ steps.plan.outputs.pilot == '' && github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) && 'yes' || 'no' }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/cache@v4
         with:
           path: |
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - run: |
-          python -m pip install -r requirements.txt
+      - name: Build once while preparing the shared surface cache
+        run: |
+          bash tools/sources.sh surface cache &
+          surface=$!
           bash tools/native-build.sh
-          ctest --test-dir build --output-on-failure -j4
+          wait "$surface"
       - id: plan
         name: Select shoreline cells and assign their owners
         env:
-          PILOT: ${{ github.event_name == 'pull_request' && 'malta' || inputs.extract }}
+          PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
         run: |
           args=()
-          if [[ -n "$PILOT" ]]; then args=(--pilot "$PILOT"); fi
-          python tools/coast_plan.py cache plan.json "${args[@]}"
+          if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi
+          ./osea-translate plan plan.json regions.json "${args[@]}"
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: plan
           path: |
             plan.json
+            regions.json
             osea-inspect
             osea-translate
           overwrite: true
@@ -107,8 +104,8 @@ jobs:
       sources: ${{ needs.plan.outputs.inputs }}
       attempt: 1
   retry:
-    needs: [extract, arm-tools]
-    if: needs.extract.outputs.retry != '[]'
+    needs: [plan, extract, arm-tools]
+    if: needs.plan.outputs.release != 'yes' && needs.extract.outputs.retry != '[]'
     uses: ./.github/workflows/route.yml
     with:
       sources: ${{ needs.extract.outputs.retry }}
@@ -128,10 +125,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -143,10 +136,10 @@ jobs:
           name: plan
       - run: bash tools/native-runtime.sh
       - run: |
-          python -m pip install -r requirements.txt
           mkdir -p out
-          python tools/sources.py cache offshore --bathymetry --refresh
-          python tools/snapshot.py freeze cache out
+          sudo apt-get update -qq
+          sudo apt-get install -y osmium-tool
+          bash tools/sources.sh freeze cache out offshore --bathymetry --refresh
           ./osea-translate windows cache out offshore --bathymetry
       - uses: actions/upload-artifact@v4
         with:
@@ -170,10 +163,6 @@ jobs:
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/download-artifact@v4
         with:
           name: plan
@@ -189,14 +178,13 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - name: Build and audit tiles on three cores
+      - name: Build and audit tiles on four cores
         run: |
           bash tools/native-runtime.sh
-          python -m pip install -r requirements.txt
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
-            PYTHONPATH=tools python -c 'from sources import basemap,Path; basemap(Path("cache"))'
+            bash tools/sources.sh surface cache
           fi
-          ./osea-translate build plan.json ${{ matrix.id }} cache routed out 3
+          ./osea-translate build plan.json ${{ matrix.id }} cache routed out 4
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -215,10 +203,6 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/download-artifact@v4
         with:
           name: plan
@@ -229,12 +213,14 @@ jobs:
           merge-multiple: true
       - name: Reject missing tiles, inconsistent sources and mismatched seams
         run: |
-          python -m pip install -r requirements.txt
-          chmod +x osea-inspect
-          python tools/coast_assemble.py plan.json out product --consume
+          bash tools/native-runtime.sh
+          ./osea-translate assemble plan.json out product
           ./osea-inspect product/catalog.json --verify
-          python tools/preview.py ./osea-inspect product/catalog.json product/preview.png
-          PYTHONPATH=tools python -c 'from evidence import seal,Path; seal(Path("product"), ["preview.png"])'
+          if [[ "$(jq -r .pilot plan.json)" == islas-baleares ]]; then
+            bash tests/balearic.sh product/catalog.json
+          fi
+          ./osea-translate preview product/catalog.json product/preview.png
+          ./osea-translate seal product preview.png
           cp osea-inspect product/
       - uses: actions/upload-artifact@v4
         with:

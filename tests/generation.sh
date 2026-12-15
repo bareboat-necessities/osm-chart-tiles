@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+source tests/common.sh
+plan=$root/plan.json
+regional=$root/regions.json
+"$exe" plan "$plan" "$regional"
+"$exe" regions "$plan" "$root/checked.json"
+cmp "$regional" "$root/checked.json"
+jq --slurpfile coast config/coast-grid-v1.json -cS -f tools/regions.jq "$plan" > "$root/old"
+cmp "$regional" "$root/old"
+expect '(.jobs|length)==518 and (.sources|length)==133 and
+  ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==10478 and ($owners|length)==10478 and
+  all([[30.36,59.93],[31.6,60.75],[28.18,59.3],[35.4,61.7],[37.62,55.75],[49.1,55.79],
+       [19.05,47.50],[6.96,50.94],[-9.14,38.7],[24.96,60.15],[1.31,51.12],[12.34,45.43],
+       [30.74,46.48]][];map(.*4|floor) as $key|$owners|index([$key])))' "$regional"
+jq '.sources.malta="https://example.com/invalid-261101.osm.pbf"' "$plan" > "$root/wrong"
+reject "$exe" regions "$root/wrong" "$root/checked.json"
+cmp "$regional" "$root/checked.json"
+jq '.sources|with_entries(.key="pbf-"+.key|.value={})' "$plan" > "$root/all"
+echo '{}' > "$root/none"
+"$exe" ready "$regional" "$root/all" "$root/none" 518 > "$root/groups"
+expect 'length<260 and ([.[].members[]]|unique|length)==518 and ([.[].cells]|add)==10478 and
+    all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
+echo '{"pbf-malta":{"recovered":true,"id":42,"digest":"x"}}' > "$root/one"
+"$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"
+expect 'length==1 and .[0].pattern=="" and (.[0].recovered|fromjson|.[0].id)==42' "$root/groups"
+setup '[0,0,0.5,0.25]' -1 -1 1 0.125
+cat > "$plan" <<'EOF'
+{"policy":{"contextDegrees":0.06},"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}
+EOF
+pbf original a
+"$exe" route "$plan" a "$root/a.osm.pbf" "$root"
+for mode in moved removed; do
+    pbf "$mode" b
+    "$exe" route "$plan" b "$root/b.osm.pbf" "$root"
+    "$exe" build "$plan" 0 "$root" "$root" "$root/out" 2
+    dump "$root/out"
+    if [[ $mode == moved ]]; then
+        rows '[.[]|select(.origin!=null and .origin!=[])]|
+            (map(.id|split("/")[0])|unique)==["n2","r20","w10"] and
+            all(.[];.origin[0]==2 and .anchor[0]<2000000)'
+    else
+        rows 'all(.[];.origin==null or .origin==[])'
+    fi
+done
+pbf nested_dock b
+jq '.jobs["0"].inputs=["b"]|.jobs["0"].cells=[[[0,0],["b"]]]' "$plan" > "$root/dock"
+"$exe" route "$root/dock" b "$root/b.osm.pbf" "$root"
+"$exe" group "$root/dock" "$root" "$root" "$root/dock-out" 0
+dump "$root/dock-out"
+rows 'any(.[];.id=="r21/DockArea" and [.paths[][0]]==[2,3])'
+printf X >> "$root/b.0.0.route.zst"
+reject "$exe" build "$root/dock" 0 "$root" "$root" "$root/error" 1
+test -s "$root/error/worker-0.failure.txt"
+
+# Exercise the actual PBF admission gate, routing, clipping and reader.
+jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe-v1.json" config/europe-v1.json > "$root/bands"
+mv "$root/bands" "$OSEA_CONFIG/europe-v1.json"
+pbf coastal_context a
+jq '.jobs["0"].inputs=["a"] | .jobs["0"].cells[][1]=["a"]' "$plan" > "$root/context"
+"$exe" route "$root/context" a "$root/a.osm.pbf" "$root"
+"$exe" build "$root/context" 0 "$root" "$root" "$root/coastal" 2
+dump "$root/coastal"
+rows 'INDEX(.[];.id) as $m |
+    $m["w1/Building"].source=={"building":"house"} and ($m["w2/Building"]|not) and
+    $m["w3/Road"].attributes.categoryOfRoad==2 and ($m["w4/Road"]|not) and
+    ([$m["w3/Road"].paths[0][2,4]]|sort|.[0]>1231700 and .[0]<1232100 and .[1]>1267900 and .[1]<1268300) and
+    ([.[]|select(.id=="w5/Road")]|length==2 and (map(select(.owner))|length)==1) and
+    $m["w6/Runway"] and ($m["w7/RestrictedArea"].edges|length)>0 and
+    $m["w7/RestrictedArea"].attributes.restriction==[null] and
+    $m["n11/LandElevation"].attributes.elevation==353.6 and ($m["n12/LandElevation"]|not) and
+    $m["n28/LandElevation"].attributes.elevation== -2.1 and
+    $m["n13/LandRegion"].attributes.featureName[0].name=="Platja" and
+    $m["n13/LandRegion"].attributes.natureOfSurface==[4] and ($m["n13/SeabedArea"]|not) and
+    $m["n14/LandRegion"].attributes.categoryOfLandRegion==[18] and ($m["n15/LandRegion"]|not) and
+    $m["n16/Landmark"].attributes.function==[20] and
+    $m["n17/FortifiedStructure"].attributes.categoryOfFortifiedStructure==1 and
+    $m["n18/FortifiedStructure"].attributes.categoryOfFortifiedStructure==2 and
+    $m["n19/AirportAirfield"] and $m["n20/AnchorageArea"].attributes.categoryOfAnchorage==[7] and
+    ([$m["n20/SeabedArea"].attributes.surfaceCharacteristics[].natureOfSurface]==[1,4]) and
+    $m["n21/MooringArea"] and ($m["n22/AnchorageArea"]|not) and
+    $m["n22/RestrictedArea"].attributes.restriction==[1] and $m["n23/RestrictedArea"].attributes.restriction==[null] and
+    $m["n24/SeaAreaNamedWaterArea"].attributes.featureName[0].name=="Estany" and
+    $m["n25/LandArea"].owner and $m["n25/LandArea"].attributes.featureName[0].name=="Peñón" and
+    $m["n26/IslandGroup"].attributes.scaleMinimum>1000000 and $m["n27/RestrictedArea"].attributes.restriction==[1]'
+
+# An active producer can have a single-job binary and no regions.json.
+# All members of a grouped dispatch still need individual manifests.
+(
+    mkdir -p "$root/old-producer"
+    cp "$plan" "$root/old-producer/plan.json"
+    ln -s "$PWD/config" "$PWD/tools" "$root/old-producer/"
+    cd "$root/old-producer"
+    cat > translator <<'SCRIPT'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == build && -s $2 && $7 == 4 ]]
+echo "$3" >> jobs
+SCRIPT
+    chmod +x translator
+    OSEA_TRANSLATE=./translator REGION=west MEMBERS='["west","east"]' bash tools/worker.sh
+    [[ $(cat jobs) == $'west\neast' ]]
+)

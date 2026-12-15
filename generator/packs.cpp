@@ -1,0 +1,489 @@
+#include "pipeline.hpp"
+namespace chart {
+namespace {
+const string baseURL = "https://github.com/bareboat-necessities/"
+                       "osm-chart-tiles/releases/download/tiles-europe-v1/";
+constexpr size_t maxPack = 96u << 20;
+
+void put(const File &out, J &catalog, const string &key, const string &data) {
+  auto h = hash(data);
+  check(key.starts_with(h + ".") && File(key).filename() == key &&
+            data.size() <= 128u << 20,
+        "bad immutable asset " + key);
+  save(out / key, data);
+  catalog["assets"][key] = {
+      {"url", baseURL + key}, {"bytes", data.size()}, {"sha256", h}};
+}
+void finish(const File &out, J &catalog) {
+  catalog.erase("generation");
+  catalog["generation"] = hash(serial(catalog));
+  auto raw = serial(catalog);
+  check(raw.size() <= 32u << 20, "catalog too large");
+  auto file = out / (hash(raw) + ".catalog.json");
+  save(file, raw);
+  validateCatalog(file);
+  save(out / "catalog.json", raw);
+}
+J templateCatalog() {
+  auto region = cfg("europe-v1");
+  auto rev = std::getenv("GITHUB_SHA");
+  return {
+      {"format", 1},
+      {"schema", 1},
+      {"generatorRevision", rev ? J(rev) : J(nullptr)},
+      {"extensions", 1},
+      {"scamin", policy.at("policy").at("scamin")},
+      {"mapping", policy.at("policy").at("mapping")},
+      {"grid", region.at("step")},
+      {"basemap", cfg("basemap")},
+      {"attribution",
+       "© OpenStreetMap contributors, ODbL 1.0 "
+       "https://www.openstreetmap.org/copyright • OpenSeaMap • OpenCPN OSMSHP"},
+      {"availability", J::object()},
+      {"tiles", J::array()},
+      {"assets", J::object()},
+      {"sources", J::object()},
+      {"compression", {{"codec", "zstd"}, {"maxWindow", 8 << 20}}},
+      {"profile", "Community regional preview. Not for navigation. Final S-101 "
+                  "2.1.0 FC verification pending."},
+      {"outside", "unavailable"},
+      {"thematicCoverage",
+       "sources[region].view is the OSM sample window. Surface-only elsewhere "
+       "within each tile. Crossing objects may extend beyond samples."},
+      {"targetFC", "2.1.0"},
+      {"fcVerified", false},
+      {"bindingIndex", digest(config / "bindings.json")},
+      {"regions", region.at("regions")}};
+}
+struct Product {
+  File src, out;
+  J cat = templateCatalog(), reports = J::object();
+  J old = {
+      {"tiles", J::array()}, {"sources", J::object()}, {"assets", J::object()}};
+  set<string> ids;
+  string identity;
+  Product(File input, File dest) : src(input), out(dest) {
+    fs::create_directories(out);
+  }
+  void append(J &t, Box box, const string &key) {
+    string id = tileId(box) + ".osea";
+    check(t.at("id") == id && t.at("bounds") == J(box) &&
+              t.at("state") == "available" && ids.insert(id).second,
+          "duplicate or unplanned tile " + id);
+    auto &state = cat["availability"][key];
+    if (t.at("features") != 0)
+      state = "available";
+    else if (state.is_null())
+      state = "empty-nautical";
+    t["region"] = key;
+    cat["tiles"].push_back(std::move(t));
+  }
+  void window(const string &key) {
+    auto r = readJson(src / (key + ".region.json"));
+    auto spec = cfg("europe-v1").at("regions").at(key);
+    check(r.at("region") == key && r.at("step") == cat.at("grid") &&
+              r.at("sources").at("view") == spec.at("view"),
+          "window identity");
+    cat["regions"][key] = spec;
+    if (r.at("bathymetry") == true)
+      cat["bathymetry"] = cfg("etopo");
+    auto &meta = cat["sources"][key] = r.at("sources");
+    if (!identity.empty())
+      meta["planSha256"] = identity;
+    for (auto &v : meta.at("inputs"))
+      if (v.contains("snapshot")) {
+        string name = v.at("snapshot");
+        check(name.size() == 72 && name.ends_with(".osm.pbf") &&
+                  File(name).filename() == name,
+              "bad snapshot name");
+        put(out, cat, name, bytes(src / name));
+      }
+    auto &report = reports[key] = readJson(src / (key + ".report.json"));
+    report.erase("seconds");
+    report.erase("peakKiB");
+    size_t i = 0;
+    cells(spec.at("view").get<Box>(), [&](Cell c) {
+      auto &t = r.at("tiles").at(i++);
+      Box b = bounds(c[0], c[1]);
+      auto id = tileId(b) + ".osea";
+      check(t.at("id") == id && t.at("region") == key, "window tile identity");
+      if (!t.contains("seams")) {
+        J edges = J::array();
+        attest({src / id, 0, t.at("length"), t.at("sha256"), id, b,
+                t.at("display")},
+               edges);
+        t["seams"] = seams(b, edges);
+      }
+      append(t, b, key);
+    });
+    check(i == r.at("tiles").size(), "extra window tiles");
+  }
+  void worker(const J &plan, const string &job) {
+    auto &work = plan.at("jobs").at(job);
+    string key = "coast-" + job;
+    auto w = readJson(src / ("worker-" + job + ".json"));
+    check(w.at("plan") == identity && w.at("job") == job &&
+              J(keys(w.at("sources"))) == work.at("inputs"),
+          "wrong worker " + job);
+    for (auto &[name, meta] : w.at("sources").items()) {
+      auto &slot = cat["sourceInventory"][name];
+      check((slot.is_null() || slot == meta) &&
+                meta.at("url") == plan.at("sources").at(name) &&
+                !str(meta, "date").empty() && str(meta, "sha256").size() == 64,
+            "inconsistent source " + name);
+      slot = meta;
+    }
+    cat["sources"][key] = {{"inputKeys", work.at("inputs")},
+                           {"planSha256", identity}};
+    reports[key] = std::move(w.at("report"));
+    size_t n = work.at("cells").size();
+    auto &edges = w.at("edges");
+    check(n && w.at("tiles").size() == n && edges.size() == 20 * n,
+          "incomplete worker");
+    for (size_t i = 0; i < n; ++i) {
+      auto &t = w.at("tiles").at(i);
+      auto &entry = work.at("cells").at(i);
+      Cell c = entry.at(0);
+      Box b = bounds(c[0], c[1]);
+      check(entry.at(1) == t.at("inputs"), "unplanned input");
+      auto start = edges.begin() + 20 * i;
+      t["seams"] = seams(b, J(start, start + 20));
+      cat["regions"][key]["tiles"].push_back(t.at("id"));
+      append(t, b, key);
+    }
+  }
+  void retain(const File &prior) {
+    validateCatalog(prior / "catalog.json");
+    old = readJson(prior / "catalog.json");
+    for (auto k : {"schema", "extensions", "format", "basemap", "grid"})
+      check(old.at(k) == cat.at(k), "incompatible baseline");
+    check(old.at("mapping") >= 2 && old.at("mapping") <= cat.at("mapping"),
+          "incompatible mapping baseline");
+    if (!old.contains("sourceOrder"))
+      old["sourceOrder"] = J::array();
+    if (!old.contains("sourceInventory"))
+      old["sourceInventory"] = J::object();
+    auto &order = old.at("sourceOrder");
+    check(order.size() <= cat.at("sourceOrder").size() &&
+              std::equal(order.begin(), order.end(),
+                         cat.at("sourceOrder").begin()),
+          "source ordinal change");
+    J before;
+    for (auto &[name, a] : old.at("assets").items())
+      if (name.ends_with(".preservation.json")) {
+        check(before.is_null() && digest(prior / name) == str(a, "sha256"),
+              "bad retained report");
+        before = readJson(prior / name);
+      }
+    check(keys(before) == keys(old.at("sources")), "missing retained evidence");
+    set<string> kept;
+    for (auto &t : old.at("tiles"))
+      if (!ids.contains(str(t, "id"))) {
+        string region = t.at("region");
+        kept.insert(region);
+        check(!cat.at("sources").contains(region),
+              "partial replacement " + region);
+        if (!t.contains("seams")) {
+          osea::Tile slice{
+              prior / str(t, "pack"), t.at("offset"), t.at("length"),
+              t.at("sha256"),         t.at("id"),     t.at("bounds"),
+              t.at("display")};
+          osea::verify(slice);
+          J edges = J::array();
+          attest(slice, edges);
+          t["seams"] = seams(slice.bounds, edges);
+        }
+        cat["tiles"].push_back(t);
+      }
+    auto &inventory = cat["sourceInventory"];
+    for (auto &[name, prev] : old.at("sourceInventory").items()) {
+      if (!inventory.contains(name))
+        continue;
+      auto &m = inventory.at(name);
+      check(m.at("date") >= prev.at("date") &&
+                (m.at("url") != prev.at("url") ||
+                 (m.at("sha256") == prev.at("sha256") &&
+                  m.at("bytes") == prev.at("bytes") &&
+                  m.at("date") == prev.at("date"))),
+            "source regression " + name);
+    }
+    for (auto &key : kept) {
+      for (auto k : {"sources", "regions", "availability"})
+        cat[k][key] = old.at(k).at(key);
+      reports[key] = std::move(before.at(key));
+      auto &s = cat["sources"][key];
+      for (auto k : {"mapping", "scamin", "bindingIndex"})
+        if (old.at(k) != cat.at(k) && !s.contains(k))
+          s[k] = old.at(k);
+      if (key == "offshore")
+        cat["bathymetry"] = old.at("bathymetry");
+      if (s.contains("inputs"))
+        for (auto &item : s.at("inputs"))
+          if (item.contains("snapshot")) {
+            auto name = str(item, "snapshot");
+            cat["assets"][name] = old.at("assets").at(name);
+          }
+      if (s.contains("inputKeys"))
+        for (string name : s.at("inputKeys")) {
+          auto &prev = old.at("sourceInventory").at(name);
+          if (!inventory.contains(name))
+            inventory[name] = prev;
+          auto &rev = s["revisions"];
+          if (!rev.contains(name) && inventory[name] != prev)
+            rev[name] = prev;
+          if (rev.contains(name) && rev.at(name) == inventory[name])
+            rev.erase(name);
+          if (rev.empty())
+            s.erase("revisions");
+        }
+    }
+  }
+  void coastal(const J &plan, const Names &jobs, const string &prior,
+               bool rolling) {
+    identity = hash(serial(plan));
+    if (plan.contains("translationSha256")) {
+      auto controls = cfg("europe-v1");
+      check(plan.at("translationSha256") ==
+                    digest(config / "translation.json") &&
+                plan.at("bindingIndex") == cat.at("bindingIndex") &&
+                plan.at("roadMetres") == controls.at("roadMetres") &&
+                plan.at("shoreMetres") == controls.at("shoreMetres"),
+            "unverified mapping policy");
+    } else if (plan.contains("inlandIndexSha256")) {
+      // A rolling resume can receive earlier chart workers. Do not attribute
+      // the current translator's bindings or visibility to those tiles.
+      cat["mapping"] = 3;
+      cat["scamin"] = 5;
+      cat["bindingIndex"] =
+          "03ebaca6138af300a1d1f6ee4f6f0462f6f7e3c2af20f24d7fd0a8e709ee7a94";
+    }
+    cat["profile"] = "European coasts and inland waterways community preview. "
+                     "Not for navigation. Final S-101 FC verification pending.";
+    cat["thematicCoverage"] =
+        "Full cells with OSM input limited to listed Geofabrik extracts. "
+        "Consult tile.inputs, sourceOrder and sourceInventory. Empty areas do "
+        "not imply safe water.";
+    cat["regions"] = J::object();
+    cat["sourceInventory"] = J::object();
+    cat["coastalPolicy"] = plan.at("policy");
+    cat["extractIndexSha256"] = plan.at("indexSha256");
+    cat["pilot"] = plan.at("pilot");
+    cat["sourceOrder"] = plan.value("sourceOrder", keys(plan.at("sources")));
+    for (auto k : {"inlandIndexSha256", "inlandPolicySha256"})
+      if (plan.contains(k))
+        cat[k] = plan.at(k);
+    check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");
+    set<string> pending{"offshore"};
+    for (auto &j : keys(plan.at("jobs")))
+      pending.insert("coast-" + j);
+    for (auto &job : jobs) {
+      if (job == "offshore")
+        window(job);
+      else
+        worker(plan, job);
+    }
+    check(!ids.empty(), "no incoming cells");
+    if (prior != "-")
+      retain(prior);
+    set<string> dates;
+    for (auto &[key, s] : cat.at("sources").items())
+      if (str(s, "planSha256") == identity) {
+        pending.erase(key);
+        check(!s.contains("revisions") || s.at("revisions").empty(),
+              "inconsistent revision");
+        if (s.contains("inputKeys"))
+          for (string name : s.at("inputKeys")) {
+            auto &meta = cat.at("sourceInventory").at(name);
+            check(meta.at("url") == plan.at("sources").at(name),
+                  "wrong source revision");
+            dates.insert(meta.at("date").get<string>());
+          }
+      }
+    check(dates.size() <= 1, "mixed replication timestamps");
+    if (rolling)
+      cat["progress"] = {{"planSha256", identity},
+                         {"complete", pending.empty()},
+                         {"pending", pending},
+                         {"expected", plan.at("jobs").size() + 1}};
+    else
+      check(keys(cat.at("sourceInventory")) == keys(plan.at("sources")),
+            "incomplete inventory");
+  }
+  size_t pack() {
+    check(!ids.empty() && keys(reports) == keys(cat.at("sources")),
+          "incomplete reports");
+    validateReports(reports);
+    auto &tiles = cat.at("tiles");
+    std::sort(tiles.begin(), tiles.end(), [](const J &a, const J &b) {
+      return std::tie(a.at("region"), a.at("id")) <
+             std::tie(b.at("region"), b.at("id"));
+    });
+    matchSeams(tiles);
+    map<string, const J *> previous;
+    for (auto &t : old.at("tiles"))
+      previous.emplace(t.at("id").get<string>(), &t);
+    map<string, map<size_t, size_t>> shared;
+    size_t changed = 0;
+    string buf;
+    vector<J *> pending;
+    auto flush = [&] {
+      if (buf.empty())
+        return;
+      auto name = hash(buf) + ".pack";
+      put(out, cat, name, buf);
+      for (auto t : pending) {
+        (*t)["pack"] = name;
+        (*t)["url"] = baseURL + name;
+      }
+      buf.clear();
+      pending.clear();
+    };
+    for (auto &t : tiles) {
+      string id = t.at("id");
+      size_t length = t.at("length");
+      auto it = previous.find(id);
+      if (it != previous.end() && it->second->at("sha256") == t.at("sha256") &&
+          it->second->at("length") == length) {
+        if (ids.contains(id))
+          check(fs::file_size(src / id) == length &&
+                    digest(src / id) == str(t, "sha256"),
+                "bad repeated tile " + id);
+        auto &p = *it->second;
+        for (auto k : {"offset", "url", "pack"})
+          t[k] = p.at(k);
+        shared[str(t, "pack")].emplace(t.at("offset").get<size_t>(), length);
+        continue;
+      }
+      check(length > 0 && length <= maxPack, "invalid tile length");
+      if (buf.size() + length > maxPack)
+        flush();
+      auto path = src / id;
+      check(fs::file_size(path) == length, "wrong tile size " + id);
+      osea::verify({path, 0, length, t.at("sha256"), id, t.at("bounds"),
+                    t.at("display")});
+      t["offset"] = buf.size();
+      pending.push_back(&t);
+      buf += bytes(path, maxPack);
+      ++changed;
+    }
+    flush();
+    for (auto &[name, ranges] : shared) {
+      auto &asset = cat["assets"][name] = old.at("assets").at(name);
+      asset.erase("unused");
+      size_t end = 0;
+      auto gap = [&](size_t pos) {
+        check(pos >= end, "overlapping slices");
+        if (pos > end)
+          asset["unused"].push_back({end, pos - end});
+      };
+      for (auto &[offset, length] : ranges) {
+        gap(offset);
+        end = offset + length;
+      }
+      gap(asset.at("bytes"));
+    }
+    auto report = serial(reports);
+    put(out, cat, hash(report) + ".preservation.json", report);
+    finish(out, cat);
+    std::cout << J{{"changedTiles", changed},
+                   {"reusedTiles", tiles.size() - changed},
+                   {"tiles", tiles.size()},
+                   {"assets", cat.at("assets").size()}}
+              << "\n";
+    return changed;
+  }
+};
+} // namespace
+void validateCatalog(const File &path) {
+  auto raw = bytes(path, 32u << 20);
+  auto c = osea::Catalog::open(path);
+  auto m = J::parse(raw);
+  auto field = "\"generation\":\"" + str(m, "generation") + "\",";
+  auto pos = raw.find(field);
+  check(pos != string::npos &&
+            hash(raw.erase(pos, field.size())) == str(m, "generation"),
+        "invalid generation");
+  for (auto &[name, a] : m.at("assets").items()) {
+    auto h = str(a, "sha256");
+    check(h.size() == 64 &&
+              h.find_first_not_of("0123456789abcdef") == string::npos &&
+              File(name).filename() == name && name.starts_with(h + ".") &&
+              str(a, "url") == baseURL + name && a.at("bytes") > 0 &&
+              a.at("bytes") <= 128u << 20,
+          "bad asset " + name);
+  }
+  for (auto &t : m.at("tiles"))
+    check(str(t, "url") == baseURL + str(t, "pack") &&
+              t.at("state") == "available" &&
+              m.at("sources").contains(str(t, "region")),
+          "bad tile reference");
+}
+// Exclude timestamps, upstream packaging, transport offsets and measurements
+// only. A change in portrayal, coverage, attribution or tile bytes is material.
+J content(J c) {
+  for (auto k : {"generation", "sources", "sourceInventory", "assets",
+                 "generatorRevision", "extractIndexSha256", "progress"})
+    c.erase(k);
+  for (auto &r : c.at("regions"))
+    r.erase("inputs");
+  for (auto &t : c.at("tiles"))
+    for (auto k : {"offset", "url", "pack"})
+      t.erase(k);
+  return c;
+}
+bool publish(const Names &a) {
+  if (a[0] == "unchanged" && a.size() == 3) {
+    auto before = readJson(a[1]), after = readJson(a[2]);
+    bool complete = after.contains("progress") &&
+                    after.at("progress").value("complete", false) &&
+                    !(before.contains("progress") &&
+                      before.at("progress").value("complete", false));
+    std::cout << (!complete && content(std::move(before)) ==
+                                   content(std::move(after))
+                      ? "yes"
+                      : "no")
+              << "\n";
+    return true;
+  }
+  if (a[0] == "pack" && a.size() >= 3) {
+    Product p(a[1], a[2]);
+    for (auto &k : keys(p.cat.at("regions"))) {
+      if (a.size() == 3 || std::find(a.begin() + 3, a.end(), k) != a.end())
+        p.window(k);
+      else
+        p.cat["availability"][k] = "unbuilt";
+    }
+    p.pack();
+  } else if (a[0] == "assemble" && a.size() == 4) {
+    auto plan = readJson(a[1]);
+    Names jobs = keys(plan.at("jobs"));
+    if (plan.at("pilot").is_null())
+      jobs.push_back("offshore");
+    Product p(a[2], a[3]);
+    p.coastal(plan, jobs, "-", false);
+    p.pack();
+  } else if (a[0] == "batch" && a.size() >= 6) {
+    Product p(a[2], a[3]);
+    p.coastal(readJson(a[1]), Names(a.begin() + 5, a.end()), a[4], true);
+    p.pack();
+  } else if (a[0] == "validate" && a.size() == 2)
+    validateCatalog(a[1]);
+  else if (a[0] == "seal" && a.size() >= 3) {
+    File out = a[1];
+    auto path = out / "catalog.json";
+    validateCatalog(path);
+    auto old = out / (digest(path) + ".catalog.json");
+    auto c = readJson(path);
+    for (size_t i = 2; i < a.size(); ++i) {
+      check(File(a[i]).filename() == a[i], "invalid attachment");
+      auto data = bytes(out / a[i]);
+      put(out, c, hash(data) + "." + a[i], data);
+    }
+    finish(out, c);
+    if (old != out / (digest(path) + ".catalog.json"))
+      fs::remove(old);
+  } else
+    return false;
+  return true;
+}
+} // namespace chart

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+source tests/common.sh
+"$exe" classify <<'EOF' | jq -se '
+  .[0]==["osea:Mooring"] and .[1]==["MooringBuoy"] and .[2]==["Dolphin"] and
+  .[3]==["Pile"] and .[4]==["Bollard"] and .[5]==["HarbourFacility"] and
+  (.[6]|index("SmallCraftFacility")|not) and .[7]==["SmallCraftFacility"] and
+  (.[8]|index("Daymark")|not) and (.[9]|index("Daymark")) and
+  (.[10]|index("osea:Nautical")) and (.[11]|index("Wreck")) and
+  (.[12]|index("CableSubmarine")) and (.[13]|index("RescueStation")) and
+  (.[14]|index("SmallCraftFacility")) and (.[15]|index("osea:IntertidalArea")) and
+  (.[16]|index("Landmark")) and (.[17]|index("LandRegion")) and (.[18]|index("LateralBuoy"))'
+{"seamark:type":"mooring"}
+{"seamark:type":"mooring","seamark:mooring:category":"buoy"}
+{"seamark:type":"mooring","seamark:mooring:category":"deviation_dolphin"}
+{"seamark:type":"mooring","seamark:mooring:category":"pile"}
+{"seamark:type":"mooring","seamark:mooring:category":"bollard"}
+{"amenity":"ferry_terminal","ferry":"yes"}
+{"amenity":"fuel","fuel:diesel":"yes"}
+{"amenity":"fuel","boat":"yes"}
+{"seamark:type":"buoy_lateral","seamark:topmark:shape":"cylinder"}
+{"seamark:type":"daymark"}
+{"seamark:type":"future-class","building":"yes"}
+{"historic":"wreck"}
+{"location":"underwater","power":"cable"}
+{"emergency":"marine_rescue"}
+{"shop":"chandlery"}
+{"natural":"wetland","wetland":"tidalflat"}
+{"man_made":"tower"}
+{"natural":"cape"}
+{"seamark:buoy_lateral:category":"port"}
+EOF
+setup '[0,0,0.5,0.25]' -1 -1 1 0.125
+for order in 'old new' 'new old'; do
+    window revisions $order
+    rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="w5/Fairway" and .[0].paths[0][1:3]==[1100000,1600000]'
+done
+window cities geographic_names
+rows '[.[]|select(.type=="LandRegion")]|length==8 and
+  all(.[];.attributes.scaleMinimum>500000 and .attributes.featureName[0].nameUsage==1 and
+  ([.source|to_entries[]|select(.key|startswith("name"))|.value]|unique)==([.attributes.featureName[].name]|unique)) and
+  any(.[];.source.name=="Ладожское озеро" and .attributes.featureName[0].language=="rus")'
+window approach approach_across_boundary
+rows 'INDEX(.[];.id) as $m | $m["n2/CardinalBuoy"].attributes.scaleMinimum>=45000 and
+    $m["n1/LateralBuoy"].attributes.scaleMinimum>$m["n2/CardinalBuoy"].attributes.scaleMinimum and
+    ([.[]|select(.id|startswith("n1/"))|.attributes.scaleMinimum]|unique|length)==1 and
+    all(.[]|select(.type=="ShorelineConstruction");.attributes.scaleMinimum<22000)'
+window shoreline waterfront_and_restrictions
+rows 'INDEX(.[];.id) as $m | $m["w1/osea:Nautical"] and ($m["w2/Building"]|not) and
+    ([3,4,5]|map($m["w\(.)/Building"].attributes.scaleMinimum))==[7999,29999,59999] and
+    $m["w6/RestrictedArea"].attributes.restriction==[3,7,27] and
+    $m["w6/RestrictedArea"].attributes.categoryOfRestrictedArea==[4] and
+    any(.[];.type=="Bridge" and .attributes.openingBridge==false) and all(.[];.type!="SpanFixed")'
+window venice venice_canals
+rows '[.[]|select(.id=="w2/LandArea")]|length==2 and (map(select(.owner))|length)==1 and .[0].attributes.scaleMinimum>100000'
+# Even/odd ray crossings over the decoded polygon rings, including holes.
+rows 'def inside($x;$y): ([.[]|select(.type=="LandArea" and (.id|contains("_")))|.paths[] as $p|
+    range(3;($p|length);2) as $i| $p[$i-2] as $a | $p[$i-1] as $b | $p[$i] as $c | $p[$i+1] as $d |
+    select((($b>$y)!=($d>$y)) and ($x<($c - $a)*($y - $b)/($d - $b)+$a))]|length%2==1);
+    inside(1500000;1100000) and inside(700000;600000) and (inside(2500000;1100000)|not) and (inside(400000;750000)|not)'
+window nested nested_water
+rows '[.[]|select(.id|startswith("r10/"))]|length==1 and ([.[0].paths[][0]]==[2,3,2,3])'
+setup '[0,0,0.5,0.25]' -1 -1 1 1
+window wet inside_water
+rows '([.[]|select(.id|startswith("n"))|.id|split("/")[0]]|unique|length)==13 and
+    any(.[];.type=="UnderwaterAwashRock" and .attributes.valueOfSounding==0 and .attributes.waterLevelEffect==3) and
+    all(.[]|select(.source["seamark:rock:depth"]=="6 ft");.attributes.valueOfSounding==null) and
+    ([.[]|select(.type=="osea:FuelLocation")]|length)==1 and ([.[]|select(.type=="SmallCraftFacility")]|length)==1 and
+    all(.[]|select(.type=="UnsurveyedArea");.attributes["osea:reducePattern"]==false)'
+expect '.unknown["seamark:light:colour=purple"]>=1' "$out/test.report.json"
+window bridges disconnected_channel_crossings
+rows '[.[]|select(.type=="Bridge")|.id]|sort==["w3/Bridge","w5/Bridge"]'
+window cables water_crossings
+rows '([.[]|select(.type=="osea:CableCrossing")]|length)==3 and
+    ([.[]|select(.type=="osea:CableCrossing" and .source.power)]|length==2 and
+    (map(.id)|unique|length)==1 and all(.[];.source.layer=="-1" and .source.name=="Валаам - Ляскеля")) and
+    any(.[];.type=="osea:Ford") and all(.[];.type!="CableSubmarine" and .type!="CableOverhead")'
+setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
+window anchors anchor
+rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and
+    ([.[]|select(.id=="w2/River")]|length==2 and (map(select(.owner))|length)==1 and all(.[];.anchor[0]==0))'
+setup '[1,1,1.25,1.25]' -1 -1 1 0.125
+[[ $("$exe" seeds "$fixture/source.osm") == r55 ]]
+window refs source larger
+rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="r55/RestrictedArea"'

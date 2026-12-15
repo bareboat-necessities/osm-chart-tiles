@@ -1,0 +1,69 @@
+<osm version="0.6">
+  <node id="1" lon="0.47" lat="0.02" version="1" />
+  <node id="2" lon="0.47" lat="0.23" version="1" />
+  <node id="3" lon="0.02" lat="0.23" version="1" />
+  <node id="4" lon="0.02" lat="0.02" version="1" />
+  <node id="5" lon="0.47" lat="0.02" version="1" />
+  <way id="1" version="1">
+    <nd ref="1" />
+    <nd ref="2" />
+    <nd ref="3" />
+    <nd ref="4" />
+    <nd ref="1" />
+    <tag k="natural" v="water" />
+    <tag k="water" v="lake" />
+    <tag k="name" v="Lake" />
+  </way>
+  <node id="6" lon="0.11" lat="0.1" version="1">
+    <tag k="natural" v="stone" />
+  </node>
+  <node id="7" lon="0.12" lat="0.1" version="1">
+    <tag k="historic" v="wreck" />
+  </node>
+  <node id="8" lon="0.13" lat="0.1" version="1">
+    <tag k="natural" v="rock" />
+  </node>
+  <node id="9" lon="0.14" lat="0.1" version="1">
+    <tag k="waterway" v="fairway" />
+  </node>
+  <node id="10" lon="0.15" lat="0.1" version="1">
+    <tag k="seamark:type" v="rock" />
+    <tag k="seamark:rock:depth" v="0" />
+    <tag k="seamark:rock:water_level" v="submerged" />
+  </node>
+  <node id="11" lon="0.16" lat="0.1" version="1">
+    <tag k="amenity" v="fuel" />
+  </node>
+  <node id="12" lon="0.16999999999999998" lat="0.1" version="1">
+    <tag k="leisure" v="fishing" />
+  </node>
+  <node id="13" lon="0.18" lat="0.1" version="1">
+    <tag k="ford" v="yes" />
+  </node>
+  <node id="14" lon="0.19" lat="0.1" version="1">
+    <tag k="whitewater" v="put_in;egress" />
+  </node>
+  <node id="15" lon="0.2" lat="0.1" version="1">
+    <tag k="waterway" v="fuel" />
+  </node>
+  <node id="16" lon="0.21000000000000002" lat="0.1" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="17" lon="0.22" lat="0.1" version="1">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:light:colour" v="purple" />
+  </node>
+  <node id="18" lon="0.22999999999999998" lat="0.1" version="1">
+    <tag k="seamark:type" v="rock" />
+    <tag k="seamark:rock:depth" v="6 ft" />
+  </node>
+  <node id="19" lon="0.01" lat="0.01" version="1">
+    <tag k="natural" v="stone" />
+  </node>
+  <node id="20" lon="0.01" lat="0.01" version="1">
+    <tag k="amenity" v="fuel" />
+  </node>
+  <node id="21" lon="0.17" lat="0.1" version="1">
+    <tag k="amenity" v="bench" />
+  </node>
+</osm>

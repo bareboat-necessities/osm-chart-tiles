@@ -1,0 +1,144 @@
+<osm version="0.6">
+  <node id="1" lon="0.251" lat="0.15" version="1">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:light:range" v="18" />
+  </node>
+  <node id="2" lon="0.249" lat="0.15" version="1">
+    <tag k="seamark:type" v="buoy_cardinal" />
+  </node>
+  <node id="3" lon="0.248" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="4" lon="0.248001" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="5" lon="0.248002" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="6" lon="0.248003" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="7" lon="0.248004" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="8" lon="0.248005" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="9" lon="0.248006" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="10" lon="0.248007" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="11" lon="0.248008" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="12" lon="0.248009" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="13" lon="0.24801" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="14" lon="0.248011" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="15" lon="0.248012" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="16" lon="0.248013" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="17" lon="0.24801399999999998" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="18" lon="0.24801499999999999" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="19" lon="0.248016" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="20" lon="0.248017" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="21" lon="0.248018" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="22" lon="0.248019" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="23" lon="0.24802" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="24" lon="0.248021" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="25" lon="0.248022" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="26" lon="0.248023" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="27" lon="0.248024" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="28" lon="0.248025" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="29" lon="0.248026" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="30" lon="0.248027" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="31" lon="0.248028" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="32" lon="0.248029" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="33" lon="0.24803" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="34" lon="0.248031" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="35" lon="0.248032" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="36" lon="0.248033" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="37" lon="0.248034" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="38" lon="0.248035" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="39" lon="0.248036" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="40" lon="0.248037" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="41" lon="0.248038" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="42" lon="0.248039" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="43" lon="0.24804" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="44" lon="0.248041" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="45" lon="0.24804199999999998" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="46" lon="0.24804299999999999" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+  <node id="47" lon="0.248044" lat="0.15" version="1">
+    <tag k="man_made" v="pier" />
+  </node>
+</osm>

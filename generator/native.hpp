@@ -181,6 +181,8 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+int roadClass(std::string_view);
+bool island(const J &);
 Roles classify(const J &);
 void visibility(vector<Object *> &, Box);
 vector<Feature> translate(const Object &, J &);
@@ -201,6 +203,6 @@ struct Result {
 Result encode(Box, const Levels &, const vector<Feature> &, bool, const File &,
               int);
 void build(const J &, string, const File &, const File &, const File &,
-           unsigned, int);
+           unsigned, int, std::shared_ptr<Basemap> = {});
 void windows(const File &, const File &, const vector<string> &, int, bool);
 } // namespace chart
