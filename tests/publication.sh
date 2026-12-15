@@ -103,6 +103,19 @@ build original
 )
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
+# The build can start with a partial set, but it cannot remove a published
+# chart even if it recovers more cells elsewhere.
+jq '{sourceCellCount:(.tiles|length),sourceRegions:(.tiles|map({key:.id,value:.region})|from_entries)}' \
+    "$root/subset/catalog.json" > "$root/public"
+check_coverage "$root/public" "$root/first/catalog.json"
+check_coverage "$root/public" "$root/subset/catalog.json"
+jq 'del(.tiles[0])' "$root/subset/catalog.json" > "$root/no-cells"
+reject check_coverage "$root/public" "$root/no-cells"
+jq --slurpfile a "$root/subset/catalog.json" '.tiles |= map(select(.id!=$a[0].tiles[0].id))' \
+    "$root/first/catalog.json" > "$root/other"
+reject check_coverage "$root/public" "$root/other"
+jq '.sourceCellCount+=1' "$root/public" > "$root/bad-public"
+reject check_coverage "$root/bad-public" "$root/first/catalog.json"
 "$exe" remaining "$plan" "$root/first/catalog.json" > "$root/work"
 expect '.missingTiles==0 and .inputs==[] and (.done|length)==3' "$root/work"
 "$exe" batch "$plan" "$root/out" "$root/subset" - west

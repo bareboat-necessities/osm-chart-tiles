@@ -91,6 +91,21 @@ verify_inventory() {
         fi
     done < <(jq -r 'keys[]' "$refs")
 }
+# A rebuild can recover a large number of cells while still missing whole
+# regions. Check identities against the public catalog before fetching packs.
+check_coverage() {
+    jq -e --slurpfile public "$1" '
+        .tiles | INDEX(.id) as $input |
+        $public[0] | .sourceRegions as $regions |
+        if ($regions|type)!="object" or ($regions|length)!=.sourceCellCount then
+            error("Missing published cell inventory")
+        else
+            [$regions|keys[]|select($input[.]==null)] as $missing |
+            if ($missing|length)>0 then
+                error("Keeping the live catalog. Missing \($missing|length) published cells including \($missing[0])")
+            else true end
+        end' "$2" >/dev/null
+}
 baseline() {
     local report
     mkdir -p "$state/prior"

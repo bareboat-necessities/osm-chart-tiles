@@ -66,7 +66,7 @@ Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tile
 | `tiles-europe-v2-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
 | `tiles-europe-v2-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
 
-Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. It builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. It checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
 
 ## Download and inspect
 
