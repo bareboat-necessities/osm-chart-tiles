@@ -19,6 +19,11 @@ concurrency:
 jobs:
   publish:
     if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    # Hold this separate lock while reading a completed source run. Ordinary
+    # producers share only the workflow-level lock above.
+    concurrency:
+      group: coast-resume-${{ github.ref }}
+      queue: max
     uses: ./.github/workflows/coordinator.yml
     with:
       source: ${{ inputs.source }}
