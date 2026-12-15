@@ -22,13 +22,15 @@ build original
     mkdir "$root/worker"
     ln -s "$PWD/tools" "$root/worker/"
     cd "$root/worker"
-    zip -q -j a.zip "$root/a.json" "$root/a.versions" "$root/"*.route.zst
+    echo unrelated > a.9.9.route.zst
+    zip -q -j a.zip a.9.9.route.zst "$root/a.json" "$root/a.versions" "$root/"*.route.zst
     for k in b c; do
         echo '{}' > "$k.json"
         touch "$k.versions"
         zip -q "$k.zip" "$k.json" "$k.versions"
     done
-    echo '{"jobs":{"west":{"inputs":["a","b"]},"east":{"inputs":["b","c"]}}}' > regions.json
+    jq '{jobs:{west:{inputs:["a","b"],cells:(.jobs.west.cells+.jobs.north.cells)},
+               east:{inputs:["a","b","c"],cells:.jobs.east.cells}}}' "$plan" > regions.json
     jq -cn --arg a "$(hash_file a.zip)" --arg b "$(hash_file b.zip)" '
         [{artifacts:[{id:17,name:"pbf-a",expired:false,digest:("sha256:"+$a)}]},
          {artifacts:[{id:18,name:"pbf-b",expired:false,digest:("sha256:"+$b)}]}]' > pages
@@ -46,8 +48,7 @@ build original
     }
     export -f gh
     unset state
-    export SOURCE=42 MEMBERS='["west","east"]' RECOVERED
-    RECOVERED=$(jq -cn --arg h "$(hash_file c.zip)" '[{id:19,digest:("sha256:"+$h)}]')
+    export MEMBERS='["west","east"]' ROUTED
     # Retry only failed downloads in this batch, even if outputs from
     # earlier attempts or unrelated sources are present on other pages.
     export GITHUB_RUN_ID=42 ATTEMPT=3 SOURCES='["slovenia","south-fed-district","a","b"]'
@@ -80,19 +81,39 @@ build original
     available_inputs present absent > available
     [[ -z $(missing_inputs "$plan" available) ]]
     mv originals pages
+    state=$PWD
+    artifacts 42 > producer
+    jq -n --arg h "$(hash_file c.zip)" '{"pbf-c":{id:19,digest:("sha256:"+$h)}}' > retries
+    available_inputs retries producer > available
+    echo '{"done":{},"gaps":{}}' > work
+    ROUTED=$("$exe" ready regions.json available work 1 | jq -ce '.[0].artifacts')
+    rm pages  # workers must never list the producer again
     bash tools/actions.sh inputs
     for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst b.json b.versions c.json c.versions; do
         cmp "$file" "routed/${file##*/}"
     done
+    [[ ! -e routed/a.9.9.route.zst ]]
     mv routed good
     printf x >> b.zip
     reject bash tools/actions.sh inputs
     mv routed damaged
-    echo '[]' > pages
+    ROUTED=$(jq -c 'del(.b)' <<< "$ROUTED")
     reject bash tools/actions.sh inputs
+    [[ ! -e routed ]]
 )
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
+"$exe" remaining "$plan" "$root/first/catalog.json" > "$root/work"
+expect '.missingTiles==0 and .inputs==[] and (.done|length)==3' "$root/work"
+"$exe" batch "$plan" "$root/out" "$root/subset" - west
+"$exe" remaining "$plan" "$root/subset/catalog.json" > "$root/work"
+expect '.missingTiles==3 and .gaps=={east:1,north:2} and .done=={west:true} and .inputs==["a"]' "$root/work"
+# A new source day refreshes covered regions too. Missing areas come first.
+jq '.jobs.north.inputs=["z"] | .jobs.east.inputs=["z"] | .sources.z="new"' "$plan" > "$root/new-plan"
+"$exe" remaining "$root/new-plan" "$root/subset/catalog.json" > "$root/work"
+expect '.done=={} and .missingTiles==3 and .priorityInputs==1 and .inputs==["z","a"]' "$root/work"
+"$exe" remaining "$root/new-plan" "$root/first/catalog.json" > "$root/work"
+expect '.done=={} and .missingTiles==0 and .inputs==["a","z"]' "$root/work"
 "$exe" batch "$plan" "$root/out" "$root/same" "$root/first" west > "$root/delta"
 expect '.reusedTiles==4 and .changedTiles==0' "$root/delta"
 [[ $("$exe" unchanged "$root/first/catalog.json" "$root/same/catalog.json") == yes ]]

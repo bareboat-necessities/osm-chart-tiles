@@ -56,7 +56,7 @@ int main(int argc, char **argv) try {
       throw std::runtime_error(
           "usage: osea-translate route PLAN SOURCE PBF OUT | build PLAN JOB "
           "CACHE ROUTED OUT [WORKERS] [LEVEL] | windows CACHE OUT [REGIONS...] "
-          "[--bathymetry] | plan | regions | group | pack | assemble | batch | "
+          "[--bathymetry] | plan | regions | remaining REGIONS CATALOG | ready | group | pack | assemble | batch | "
           "audit | validate | preview | measure | bindings");
   }
   return 0;

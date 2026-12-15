@@ -1,0 +1,27 @@
+name: Coordinate regional publication
+on:
+  workflow_call:
+    inputs:
+      source:
+        type: string
+        required: true
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  coordinate:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build an independent reader for release validation
+        run: bash tools/native-build.sh
+      - name: Start ready regions and publish verified changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+        run: bash tools/coordinate.sh

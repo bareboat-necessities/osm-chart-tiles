@@ -51,8 +51,7 @@ jobs:
       - name: Download and verify all regional inputs
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ inputs.source }}
-          RECOVERED: ${{ matrix.recovered }}
+          ROUTED: ${{ toJSON(matrix.artifacts) }}
         run: bash tools/actions.sh inputs
       - name: Verify the plan and build the complete regions
         run: |
