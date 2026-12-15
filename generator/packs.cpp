@@ -2,17 +2,31 @@
 namespace chart {
 namespace {
 const string baseURL = "https://github.com/bareboat-necessities/"
-                       "osm-chart-tiles/releases/download/tiles-europe-v1/";
+                       "osm-chart-tiles/releases/download/";
+const string evidence = "tiles-europe-evidence-v1";
+
+string area(Box b) {
+  auto band = [](double value, char negative, char positive) {
+    const int origin = 15 * int(std::floor(value / 15));
+    return string(1, origin < 0 ? negative : positive) +
+           std::to_string(std::abs(origin));
+  };
+  return "tiles-europe-v1-" + band(b[1], 's', 'n') + "-" + band(b[0], 'w', 'e');
+}
+string url(const string &tag, const string &name) {
+  return baseURL + tag + "/" + name;
+}
 constexpr size_t maxPack = 96u << 20;
 
-void put(const File &out, J &catalog, const string &key, const string &data) {
+void put(const File &out, J &catalog, const string &key, const string &data,
+         const string &tag = evidence) {
   auto h = hash(data);
   check(key.starts_with(h + ".") && File(key).filename() == key &&
             data.size() <= 128u << 20,
         "bad immutable asset " + key);
   save(out / key, data);
   catalog["assets"][key] = {
-      {"url", baseURL + key}, {"bytes", data.size()}, {"sha256", h}};
+      {"url", url(tag, key)}, {"bytes", data.size()}, {"sha256", h}};
 }
 void finish(const File &out, J &catalog) {
   catalog.erase("generation");
@@ -54,6 +68,42 @@ J templateCatalog() {
       {"fcVerified", false},
       {"bindingIndex", digest(config / "bindings.json")},
       {"regions", region.at("regions")}};
+}
+// Bound the ordinary download size while still admitting a single large
+// tile up to the format limit. Group pointers, leaving catalog order intact.
+void packTiles(const File &out, J &cat, const vector<J *> &changed, auto read) {
+  map<string, vector<J *>> groups;
+  for (auto t : changed)
+    groups[area(t->at("bounds"))].push_back(t);
+  for (auto &[tag, group] : groups) {
+    string buf;
+    vector<J *> pending;
+    auto flush = [&] {
+      if (buf.empty())
+        return;
+      auto name = hash(buf) + ".pack";
+      put(out, cat, name, buf, tag);
+      for (auto t : pending) {
+        (*t)["pack"] = name;
+        (*t)["url"] = url(tag, name);
+      }
+      buf.clear();
+      pending.clear();
+    };
+    for (auto t : group) {
+      size_t length = t->at("length");
+      check(length > 0 && length <= maxPack, "invalid tile length");
+      if (buf.size() + length > (32u << 20))
+        flush();
+      auto data = read(*t, length);
+      check(data.size() == length && hash(data) == str(*t, "sha256"),
+            "bad tile bytes " + str(*t, "id"));
+      (*t)["offset"] = buf.size();
+      pending.push_back(t);
+      buf += data;
+    }
+    flush();
+  }
 }
 struct Product {
   File src, out;
@@ -284,21 +334,7 @@ struct Product {
     for (auto &t : old.at("tiles"))
       previous.emplace(t.at("id").get<string>(), &t);
     map<string, map<size_t, size_t>> shared;
-    size_t changed = 0;
-    string buf;
-    vector<J *> pending;
-    auto flush = [&] {
-      if (buf.empty())
-        return;
-      auto name = hash(buf) + ".pack";
-      put(out, cat, name, buf);
-      for (auto t : pending) {
-        (*t)["pack"] = name;
-        (*t)["url"] = baseURL + name;
-      }
-      buf.clear();
-      pending.clear();
-    };
+    vector<J *> changed;
     for (auto &t : tiles) {
       string id = t.at("id");
       size_t length = t.at("length");
@@ -315,19 +351,15 @@ struct Product {
         shared[str(t, "pack")].emplace(t.at("offset").get<size_t>(), length);
         continue;
       }
-      check(length > 0 && length <= maxPack, "invalid tile length");
-      if (buf.size() + length > maxPack)
-        flush();
+      changed.push_back(&t);
+    }
+    packTiles(out, cat, changed, [&](const J &t, size_t length) {
+      auto id = str(t, "id");
       auto path = src / id;
-      check(fs::file_size(path) == length, "wrong tile size " + id);
       osea::verify({path, 0, length, t.at("sha256"), id, t.at("bounds"),
                     t.at("display")});
-      t["offset"] = buf.size();
-      pending.push_back(&t);
-      buf += bytes(path, maxPack);
-      ++changed;
-    }
-    flush();
+      return bytes(path, maxPack);
+    });
     for (auto &[name, ranges] : shared) {
       auto &asset = cat["assets"][name] = old.at("assets").at(name);
       asset.erase("unused");
@@ -346,18 +378,17 @@ struct Product {
     auto report = serial(reports);
     put(out, cat, hash(report) + ".preservation.json", report);
     finish(out, cat);
-    std::cout << J{{"changedTiles", changed},
-                   {"reusedTiles", tiles.size() - changed},
+    std::cout << J{{"changedTiles", changed.size()},
+                   {"reusedTiles", tiles.size() - changed.size()},
                    {"tiles", tiles.size()},
                    {"assets", cat.at("assets").size()}}
               << "\n";
-    return changed;
+    return changed.size();
   }
 };
-} // namespace
-void validateCatalog(const File &path) {
+J localIndex(const File &path) {
   auto raw = bytes(path, 32u << 20);
-  auto c = osea::Catalog::open(path);
+  osea::Catalog::open(path);
   auto m = J::parse(raw);
   check(m.at("mapping") == policy.at("policy").at("mapping") &&
             m.at("scamin") == policy.at("policy").at("scamin") &&
@@ -377,16 +408,67 @@ void validateCatalog(const File &path) {
     auto h = str(a, "sha256");
     check(h.size() == 64 &&
               h.find_first_not_of("0123456789abcdef") == string::npos &&
-              File(name).filename() == name && name.starts_with(h + ".") &&
-              str(a, "url") == baseURL + name && a.at("bytes") > 0 &&
-              a.at("bytes") <= 128u << 20,
+              name.starts_with(h + ".") &&
+              one(name.substr(65), {"pack", "preservation.json", "preview.png",
+                                    "measurements.json", "osm.pbf"}) &&
+              a.at("bytes") > 0 && a.at("bytes") <= 128u << 20,
           "bad asset " + name);
   }
-  for (auto &t : m.at("tiles"))
-    check(str(t, "url") == baseURL + str(t, "pack") &&
+  return m;
+}
+// Repack a verified local dataset without consulting any network locations.
+void repack(const File &src, const File &out) {
+  auto cat = localIndex(src / "catalog.json");
+  fs::create_directories(out);
+  J assets = std::move(cat.at("assets"));
+  cat["assets"] = J::object();
+  for (auto &[name, a] : assets.items()) {
+    auto path = src / name;
+    check(fs::file_size(path) == a.at("bytes") &&
+              digest(path) == str(a, "sha256"),
+          "bad source asset " + name);
+    if (!name.ends_with(".pack"))
+      put(out, cat, name, bytes(path));
+  }
+  vector<J *> tiles;
+  for (auto &t : cat.at("tiles"))
+    tiles.push_back(&t);
+  packTiles(out, cat, tiles, [&](const J &t, size_t length) {
+    std::ifstream input(src / str(t, "pack"), std::ios::binary);
+    string data(length, '\0');
+    input.seekg(t.at("offset").get<std::streamoff>());
+    check(bool(input.read(data.data(), length)), "short source pack");
+    return data;
+  });
+  finish(out, cat);
+  // Read back the new offsets through the independent index. Each input
+  // slice already passed the decoder at generation time.
+  for (auto &tile : osea::Catalog::open(out / "catalog.json").tiles) {
+    std::ifstream input(tile.file, std::ios::binary);
+    string data(tile.length, '\0');
+    input.seekg(tile.offset);
+    check(bool(input.read(data.data(), tile.length)) && hash(data) == tile.sha256,
+          "repacked slice mismatch " + tile.id);
+  }
+}
+} // namespace
+void validateCatalog(const File &path) {
+  auto m = localIndex(path);
+  set<string> packs;
+  for (auto &t : m.at("tiles")) {
+    const auto &name = str(t, "pack");
+    auto expected = url(area(t.at("bounds")), name);
+    check(str(t, "url") == expected &&
+              str(m.at("assets").at(name), "url") == expected &&
               t.at("state") == "available" &&
               m.at("sources").contains(str(t, "region")),
           "bad tile reference");
+    packs.insert(name);
+  }
+  for (auto &[name, a] : m.at("assets").items())
+    check(name.ends_with(".pack") ? packs.contains(name)
+                                  : str(a, "url") == url(evidence, name),
+          "bad asset location " + name);
 }
 // Exclude timestamps, upstream packaging, transport offsets and measurements
 // only. A change in portrayal, coverage, attribution or tile bytes is material.
@@ -436,7 +518,9 @@ bool publish(const Names &a) {
     Product p(a[2], a[3]);
     p.coastal(readJson(a[1]), Names(a.begin() + 5, a.end()), a[4], true);
     p.pack();
-  } else if (a[0] == "validate" && a.size() == 2)
+  } else if (a[0] == "repack" && a.size() == 3)
+    repack(a[1], a[2]);
+  else if (a[0] == "validate" && a.size() == 2)
     validateCatalog(a[1]);
   else if (a[0] == "seal" && a.size() >= 3) {
     File out = a[1];

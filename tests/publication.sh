@@ -9,7 +9,7 @@ jq -c --arg translation "$(hash_file "$OSEA_CONFIG/translation.json")" \
          sourceOrder:["a"],inlandPolicySha256:"fixture",inlandIndexSha256:"fixture"}
 ' > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sources":{"a":"test"},"indexSha256":"fixture","pilot":null,
-"jobs":{"west":{"inputs":["a"],"cells":[[[0,0],["a"]]]},"east":{"inputs":["a"],"cells":[[[1,0],["a"]]]},"north":{"inputs":["a"],"cells":[[[0,1],["a"]]]}}}
+"jobs":{"west":{"inputs":["a"],"cells":[[[0,0],["a"]]]},"east":{"inputs":["a"],"cells":[[[1,0],["a"]]]},"north":{"inputs":["a"],"cells":[[[0,1],["a"]],[[-1,0],["a"]]]}}}
 EOF
 build() {
     pbf "$1" a
@@ -94,7 +94,7 @@ build original
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
 "$exe" batch "$plan" "$root/out" "$root/same" "$root/first" west > "$root/delta"
-expect '.reusedTiles==3 and .changedTiles==0' "$root/delta"
+expect '.reusedTiles==4 and .changedTiles==0' "$root/delta"
 [[ $("$exe" unchanged "$root/first/catalog.json" "$root/same/catalog.json") == yes ]]
 [[ -z $(find "$root/same" -name '*.pack') ]]
 cp "$root/out/worker-west.json" "$root/good"
@@ -113,51 +113,105 @@ reject "$exe" batch "$plan" "$root/out" "$root/bad" "$root/first" west
 sed -i 's/"a":"test"/"a":"next"/' "$plan"
 build rename
 "$exe" batch "$plan" "$root/out" "$root/next" "$root/first" east > "$root/delta"
-expect '.reusedTiles==2 and .changedTiles==1' "$root/delta"
+expect '.reusedTiles==3 and .changedTiles==1' "$root/delta"
 expect 'any(.assets[];has("unused")) and (.sources["coast-west"].revisions.a.url=="test")' "$root/next/catalog.json"
-# Exercise real release ordering against a local inventory with server digests.
+# Use the real publisher with tag-scoped paginated API responses.
 state=$root/state
 remote=$root/remote
 mkdir -p "$state/prior" "$remote"
-cp "$root/first"/* "$remote/"
-cp "$root/first/catalog.json" "$state/"
-inventory() {
-    (cd "$remote"; sha256sum * | while read -r h name; do echo "$name $h $(stat -c%s "$name")"; done) |
-        jq -Rn '[inputs|split(" ")|{key:.[0],value:{state:"uploaded",digest:("sha256:"+.[1]),size:(.[2]|tonumber)}}]|from_entries' > "$state/assets"
-}
-gh() {
-    [[ $1 == release && $2 == upload && $3 == "$tag" ]]
-    local file=$4 key=${4##*/}
-    if [[ -e $remote/$key ]]; then [[ ${7:-} == --clobber && $key =~ ^(catalog|previous).json$ ]]; fi
-    cp "$file" "$remote/"
-    echo "$key" >> "$root/uploads"
-}
-download_asset() { cp "$remote/$1" "$2"; }
+export GITHUB_SHA=fixture
 sleep() { :; }
-inventory
+gh() {
+    local tag key name value id path
+    if [[ $1 == release && $2 == upload ]]; then
+        tag=$3
+        key=${4##*/}
+        if [[ -e $remote/$tag/$key ]]; then
+            [[ ${7:-} == --clobber && $tag == "$catalog_tag" && $key == catalog.json ]] || return 1
+        fi
+        cp "$4" "$remote/$tag/" || return 1
+        echo "$tag/$key" >> "$root/uploads"
+        return
+    fi
+    [[ $1 == api ]] || return 1
+    path=${2#repos/"$repo"/}
+    case $path in
+        releases/tags/*)
+            tag=${path##*/}
+            [[ -e $remote/$tag ]] || return 1
+            stat -c%i "$remote/$tag" ;;
+        releases)
+            for value in "$@"; do
+                if [[ $value == tag_name=* ]]; then tag=${value#tag_name=}; fi
+            done
+            mkdir "$remote/$tag" && stat -c%i "$remote/$tag" ;;
+        releases/assets/*)
+            id=${path##*/}
+            name=$(find "$remote" -type f -inum "$id")
+            if [[ $3 == --method && $4 == DELETE ]]; then rm "$name"; else cat "$name"; fi ;;
+        releases/*/assets?per_page=100)
+            [[ $3 == --paginate && $4 == --slurp ]] || return 1
+            id=${path#releases/}
+            tag=$(find "$remote" -type d -inum "${id%%/*}")
+            for name in "$tag"/*; do
+                [[ -f $name ]] || continue
+                echo "${name##*/} $(hash_file "$name") $(stat -c'%s %i' "$name")"
+            done | jq -Rn '[inputs|split(" ")|{name:.[0],state:"uploaded",digest:("sha256:"+.[1]),
+                size:(.[2]|tonumber),id:(.[3]|tonumber)}] | [ .[:1], .[1:] ]' ;;
+        *) return 1 ;;
+    esac
+}
+expect '([.tiles[].url|split("/")[-2]]|unique)==["tiles-europe-v1-n0-e0","tiles-europe-v1-n0-w15"]' "$root/first/catalog.json"
+"$exe" repack "$root/first" "$root/regrouped"
+"$exe" audit "$root/regrouped"
+[[ $("$exe" unchanged "$root/first/catalog.json" "$root/regrouped/catalog.json") == yes ]]
+publish_snapshot "$root/regrouped"
+[[ $(find "$remote/$catalog_tag" -type f | wc -l) == 2 ]]
+[[ $(find "$remote/$evidence_tag" -name '*.preservation.json' | wc -l) == 1 ]]
+[[ $(find "$remote" -name '*.pack' | wc -l) == 2 ]]
+cmp "$remote/$catalog_tag/catalog.json" "$root/first/catalog.json"
+state=$root/restart
+baseline
+rm "$root/uploads"
 promote "$root/same"
 [[ ! -e $root/uploads ]]
 promote "$root/next"
 [[ $(grep -c '\.pack$' "$root/uploads") == 1 ]]
-[[ $(tail -2 "$root/uploads") == $'previous.json\ncatalog.json' ]]
-cmp "$remote/previous.json" "$root/first/catalog.json"
-cmp "$remote/catalog.json" "$root/next/catalog.json"
-"$exe" audit "$remote"
-# Interrupted pointer replacement must fall back without exposing damaged data.
-printf '{' > "$remote/catalog.json"
-fetch() { cp "$remote/${1##*/}" "$2"; }
+[[ $(tail -1 "$root/uploads") == "$catalog_tag/catalog.json" ]]
+cmp "$remote/$catalog_tag/catalog.json" "$root/next/catalog.json"
+fetch() {
+    local path=${1#https://github.com/"$repo"/releases/download/}
+    echo "$path" >> "$remote/fetches"
+    cp "$remote/$path" "$2"
+}
 install_tiles "$root/cache"
-cmp "$root/cache/catalog.json" "$remote/previous.json"
-"$reader" "$root/cache/catalog.json" --verify
-echo 'broken' > "$(echo "$root/first"/*.pack | sed 's@/first/@/remote/@')"
+"$exe" audit "$root/cache"
+install_tiles "$root/packs" packs
+[[ -z $(find "$root/packs" -name '*.preservation.json') ]]
+echo 'broken' > "$(find "$remote/tiles-europe-v1-n0-w15" -name '*.pack' -print -quit)"
 reject install_tiles "$root/broken"
 [[ ! -e $root/broken/catalog.json ]]
+printf '{' > "$remote/$catalog_tag/catalog.json"
+rm "$remote/fetches"
+reject install_tiles "$root/cache"
+[[ $(cat "$remote/fetches") == "$catalog_tag/catalog.json" ]]
+cmp "$root/cache/catalog.json" "$root/next/catalog.json"
+
+# A thousand unrelated assets in one area block that area alone.
+cp "$state/live" "$state/next"
+east=tiles-europe-v1-n0-e0
+west=tiles-europe-v1-n0-w15
+jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$state/assets/$east"
+[[ $(projected_count "$east") -gt 1000 && $(projected_count "$west") == 1 ]]
+# Model an inventory that remains full after a refresh.
+( inventory() { :; }; reject reserve "$east"; reserve "$west" )
 
 # A valid generation digest cannot authorize an obsolete policy or missing evidence.
 mkdir "$root/invalid"
 cp "$root/first/"*.{pack,preservation.json} "$root/invalid/"
 for change in '.mapping=3' '.scamin=5' '.bindingIndex="stale"' 'del(.sourceOrder)' \
-              'del(.sourceInventory)' 'del(.tiles[0].seams)'; do
+              '(.assets[].url) |= sub("tiles-europe-v1-n0-e0"; "tiles-europe-v1")' \
+              '.tiles[0].url="https://example.org"' 'del(.sourceInventory)' 'del(.tiles[0].seams)'; do
     jq -cS "del(.generation) | $change" "$root/first/catalog.json" > "$root/body"
     jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/invalid/catalog.json"
     reject "$exe" validate "$root/invalid/catalog.json"

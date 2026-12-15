@@ -4,7 +4,7 @@ on:
     - cron: '17 4 3 * *'
   push:
     branches: [main]
-    paths: [config/europe-v1.json, config/bindings.json, config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**]
+    paths: [config/europe-v1.json, config/bindings.json, config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**, '!generator/packs.cpp']
   pull_request:
     paths:
       - .github/workflows/coast.yml

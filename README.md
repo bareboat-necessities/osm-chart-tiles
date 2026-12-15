@@ -4,11 +4,11 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 **Evaluation data only. Unsafe for navigation.** This is a custom, S-101-modelled format. Coverage is partial, model bindings are provisional, and the data have no hydrographic authority. The signed final 2.1.0 Feature Catalogue still needs independent verification.
 
-[European prerelease](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-v1) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
+[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v1) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) lists actual published coverage. The original prerelease covers only twelve tiles in ten [validation windows](config/europe-v1.json). The [coastal workflow](.github/workflows/coast.yml) publishes verified regions throughout each build. A failed or pending region keeps its previously published tiles. On the first build, cells without a verified version remain unavailable.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json) lists actual published coverage. The [coastal workflow](.github/workflows/coast.yml) publishes verified regions throughout each build. A failed or pending region keeps its previously published tiles. On the first build, cells without a verified version remain unavailable.
 
 The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. The [inland plan](config/inland-v1.json) adds 3,913 non-overlapping cells, including Lake Ladoga, the Neva, the Narva, Lake Onega, and river and lake corridors across Europe to the Urals. The combined target is 10,478 cells from 133 extracts plus the offshore Norwegian Sea control. The eastern envelope approximates the Ural divide. This is a selection of major waterways, with gaps on some tributaries and small lakes. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
@@ -45,6 +45,19 @@ int main() {
 
 Catalog queries include display reach by default. Draw all applicable fragments, fill polygons without strokes and stroke only `realEdges`. Place a component assembly's label once at its owner. Set scale to zero to inspect hidden features. Query by logical ID across tiles to resolve fragments. Information records are embedded under `osea:information`. Use a separate read call per worker. A stop token interrupts between frames, decoder iterations and rows. Verify each downloaded tile with `osea::verify` before caching it. Partial reads check only decoded frames.
 
+## Geographic releases
+
+Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v1/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
+
+| Release tag | Contents |
+| --- | --- |
+| `tiles-europe-catalog-v1` | Stable catalog and immutable catalog snapshots |
+| `tiles-europe-v1-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
+| `tiles-europe-v1-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
+| `tiles-europe-evidence-v1` | Preservation reports, source snapshots and other evidence |
+
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). An area is created when its first pack is ready. For a local dataset, `osea-translate repack INPUT OUTPUT` regroups verified active slices in a new directory. It checks every resulting slice against its original digest.
+
 ## Download and inspect
 
 The C++20 generator provides planning, translation, packing, validation, measurement and Cairo previews. Bash drives downloads and GitHub operations. Build the generator as described below and set the two executable paths before using these commands.
@@ -61,7 +74,7 @@ build/osea-inspect out-release/catalog.json --bounds 4.485 52.447 4.564 52.482 -
 
 For a smaller install, run `bash tools/release.sh install out-release packs`. The C++ reader only needs the catalog and the pack files. The full installation includes the published evidence. The coastal generation records the hashes of regional inputs without redistributing entire upstream extracts.
 
-The downloader verifies complete bounded packs and their tiles before switching the local manifest. It tries the previous catalog on failure. The evaluation packages include a PNG comparison and preservation report. The small validation builds also include their replay snapshots and measurements. The catalog lists their exact names. No HTTP range behavior is assumed.
+The downloader verifies complete bounded packs and their tiles before switching the local manifest. A missing catalog, a wrong geographic URL or a corrupt pack stops the install. The evaluation packages include a PNG comparison and preservation report. The small validation builds also include their replay snapshots and measurements. The catalog lists their exact names. No HTTP range behavior is assumed.
 
 ### Extract individual .osea files
 
@@ -104,7 +117,7 @@ To replay a validation-window release after acquiring the pinned basemap and opt
 3. The [release coordinator](.github/workflows/rolling.yml) checks for new artifacts every 25 seconds between publication batches. It dispatches [read-only workers](.github/workflows/regional.yml) as soon as all inputs for a region are present. The current plan has 518 regions of at most 72 cells, plus the offshore control. The coordinator can dispatch up to 32 jobs at a time. A job shares its basemap, revision inputs and four worker threads across up to eight related regions and 72 cells. Each region keeps its identity and validation report. Actual concurrency depends on available Actions runners. Select the newest revision for each typed OSM identity. A sorted version index in each extract artifact suppresses obsolete copies even if a newer version moved outside the overlapping cell or lost its nautical tags. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
 4. The coordinator checks the frozen plan, source revisions, tile ownership, preservation counts, pack contents and the five surface levels. It compares shared boundaries with the live catalog. If a boundary changes, neighboring replacements can be published together. Other ready regions proceed. The stable catalog shows usable coverage after each batch. The final batch includes the European preview.
 
-The coordinator has exclusive access to the release. The Actions run logs show dispatched worker links and tile counts. A failed generation leaves every successful update live. Worker artifacts and per-cell evidence are retained for seven days. To resume after correcting a failure, rerun failed input jobs if needed, then dispatch **Publish ready coastal regions** on main with the original **Coastal Europe** run ID. The coordinator checks the producing workflow and pinned plan, skips committed regions for that plan and retries missing work. The coordinator retries failed downloads on up to eight runners while the first pass is still in progress using the same dated source URLs. It verifies the recovery artifact digests before combining inputs. If recovery is exhausted, the log names the missing extracts and counts the regions that require each one. A PR or pilot cannot publish.
+The coordinator has exclusive write access during publication. The Actions run logs show dispatched worker links and tile counts. A failed generation leaves every successful update live. Worker artifacts and per-cell evidence are retained for seven days. To resume after correcting a failure, rerun failed input jobs if needed, then dispatch **Publish ready coastal regions** on main with the original **Coastal Europe** run ID. The coordinator checks the producing workflow and pinned plan, skips committed regions for that plan and retries missing work. The coordinator retries failed downloads on up to eight runners while the first pass is still in progress using the same dated source URLs. It verifies the recovery artifact digests before combining inputs. If recovery is exhausted, the log names the missing extracts and counts the regions that require each one. A PR or pilot cannot publish.
 
 To run the same small pilot locally, install the reader and generation dependencies above and use a clean directory for each stage.
 
@@ -131,6 +144,7 @@ Every run rebuilds all selected regions so neighboring features, visibility and 
 
 When the chart changes, unchanged tiles retain their pack and offset. The coordinator packs only new or changed tiles within each ready batch. It verifies the new bytes and the combined index with the independent C++ reader and uploads missing content hashes with up to three concurrent immutable uploads. The retained slices must match the verified release inventory. The reader option `--catalog-only` checks the index without opening packs. Reused packs may include [unreferenced ranges](docs/format.md). Use the current reader to open these catalogs.
 
-At 850 staged and existing assets, the coordinator retires older manifests while protecting both live generations, their dependencies and the candidate. The coordinator checks the retained and proposed asset count, verifies immutable uploads, preserves a working previous catalog and replaces the stable entry last. Replacement can leave a short gap. The next run can repair a missing stable entry without republishing data. Keep the previous local generation until verification succeeds. The job summary lists changed and reused tiles. The release logs record each new catalog hash.
+Capacity is checked independently on each release. At 850 existing and staged files, the coordinator removes older, unreferenced, hash-named assets from that release. It protects the active catalog, the proposed catalog and their dependencies. If any release would exceed 1,000 files, publication stops before uploading the batch. The publisher verifies uploaded sizes and hashes, uploads the immutable catalog, then replaces and reads back `catalog.json`. A GitHub asset replacement can leave a brief gap.
+
 
 See [source credits and limitations](docs/model.md) before redistributing data. The code is MIT licensed. The database and the preview have separate attribution requirements.
