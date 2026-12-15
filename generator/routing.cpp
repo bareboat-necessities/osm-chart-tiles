@@ -41,7 +41,7 @@ struct Locations {
                               [](auto e, auto n) { return e.id < n; });
     if (i == v.end() || i->id != (id & 4095))
       return false;
-    pos = {i->lon * 1e-7, i->lat * 1e-7};
+    pos = {i->lon / 1e7, i->lat / 1e7};
     return true;
   }
 };
@@ -410,7 +410,20 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     journal->write((char *)&r, sizeof(r));
   };
   vector<pair<uint64_t, unsigned>> versions;
-  read(relation, [&](auto &obj, int index) {
+  // Small overlapping windows need a revision election before *any*
+  // coordinate, relation member or feature is retained. Do this during
+  // the relation scan, leaving sorted regional PBFs on their fast path.
+  std::unordered_map<uint64_t, uint32_t> revs;
+  read(sorted ? relation : (node | way | relation), [&](auto &obj, int index) {
+    if (obj.type() != osmium::item_type::relation) {
+      auto id = revision(obj.type() == osmium::item_type::node ? 'n' : 'w',
+                         obj.positive_id(), 0);
+      if (index < primary)
+        primaryObjects.insert(id);
+      auto &version = revs[id];
+      version = std::max(version, obj.version());
+      return;
+    }
     auto &r = static_cast<const osmium::Relation &>(obj);
     if (r.version() > 1)
       versions.emplace_back(r.positive_id(), r.version());
@@ -433,24 +446,21 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   uint64_t nodes = 0, ways = 0, located = 0, admitted = 0;
   // The cheap gate only avoids building dictionaries for irrelevant tags.
   // Revision tombstones are recorded even when tags or location changed.
-  std::unordered_map<uint64_t, uint32_t> revs;
-  auto keep = [&](const osmium::OSMObject &o, char c, int index) {
+  auto keep = [&](const osmium::OSMObject &o, char c) {
     remember(c, o.positive_id(), o.version());
     if (sorted)
       return true;
     auto id = revision(c, o.positive_id(), 0);
-    if (index < primary)
-      primaryObjects.insert(id);
-    auto [it, added] = revs.emplace(id, o.version());
-    if (!added && it->second >= o.version())
+    auto it = revs.find(id);
+    if (it == revs.end() || it->second != o.version())
       return false;
-    it->second = o.version();
-    return true;
+    revs.erase(it); // first locked input wins an equal revision
+    return o.visible();
   };
   auto onNode = [&](auto &o, int index) {
     auto &n = static_cast<const osmium::Node &>(o);
     ++nodes;
-    if (!keep(n, 'n', index) || !n.location().valid())
+    if (!keep(n, 'n') || !n.location().valid())
       return;
     locations.add(n.positive_id(), n.location());
     if (n.tags().empty() || !candidateKey(n.tags()) ||
@@ -470,7 +480,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   auto onWay = [&](auto &o, int index) {
     auto &w = static_cast<const osmium::Way &>(o);
     ++ways;
-    if (!keep(w, 'w', index))
+    if (!keep(w, 'w'))
       return;
     bool member = rel.needed.contains(w.positive_id());
     bool select =

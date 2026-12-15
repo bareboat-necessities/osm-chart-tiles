@@ -36,6 +36,22 @@ class Policy(unittest.TestCase):
             report = window(root, [objects(root, items)], view, land)
             return dump(READER, root), report
 
+    def test_elect_revisions_before_admission(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            old, new = root / "old.osm", root / "new.osm"
+            old.write_text(
+                '<osm version="0.6"><node id="1" version="1" lon="0.1" lat="0.15"><tag k="waterway" v="fuel"/></node><node id="2" version="1" lon="0.15" lat="0.15"/><way id="5" version="1"><nd ref="1"/><nd ref="2"/><tag k="waterway" v="fairway"/></way><way id="6" version="1"><nd ref="1"/><nd ref="2"/><tag k="route" v="ferry"/></way></osm>'
+            )
+            new.write_text(
+                '<osm version="0.6"><node id="1" version="2" lon="0.11" lat="0.16"/><way id="6" version="2"><nd ref="1"/><nd ref="2"/></way></osm>'
+            )
+            for sources in ([old, new], [new, old]):
+                window(root, sources)
+                (feature,) = dump(READER, root, "--features-only")
+                self.assertEqual(feature["id"], "w5/Fairway")
+                self.assertEqual(feature["paths"][0][1:3], [1100000, 1600000])
+
     def test_preservation_regressions(self):
         a = dict(
             candidates=1,

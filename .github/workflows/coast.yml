@@ -43,6 +43,20 @@ env:
   OMP_NUM_THREADS: '1'
 
 jobs:
+  arm-tools:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash tools/native-build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm-tools
+          path: |
+            osea-inspect
+            osea-translate
+          overwrite: true
+          retention-days: 7
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -93,7 +107,7 @@ jobs:
       sources: ${{ needs.plan.outputs.inputs }}
       attempt: 1
   retry:
-    needs: extract
+    needs: [extract, arm-tools]
     if: needs.extract.outputs.retry != '[]'
     uses: ./.github/workflows/route.yml
     with:

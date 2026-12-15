@@ -290,6 +290,16 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     candidates.push_back(&o);
   }
   auto levels = compose(map, window, frame.get(), waters, islands);
+  if (lock.is_object() && lock.value("veniceControl", false)) {
+    auto point = [](double x, double y) {
+      return take(GEOSGeom_createPointFromXY_r(ctx(), x, y));
+    };
+    auto site = point(12.34, 45.435), channel = point(12.35, 45.41);
+    for (auto &dry : levels)
+      check(intersects(site.get(), dry.get()) &&
+                !intersects(channel.get(), dry.get()),
+            "Venice surface regression");
+  }
   auto surfaceTime = seconds(start);
   auto land = levels.back().get();
   auto sea = minus(mask.get(), land);
@@ -332,10 +342,23 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     } else {
       std::erase_if(o.roles, [&](auto &r) {
         // A feature inside a lake can be kilometres from a shoreline.
-        if (r.near == -2)
-          return dim(g) != 0 || !wet.hits(g);
-        if (r.near < 0)
-          return !wet.hits(g) && !channelsIndex.hits(g);
+        if (r.near == -2) {
+          // A waterside location alone cannot establish boat access.
+          if (wet.hits(g))
+            return false;
+          return dim(g) != 2 || !t.contains("building") || empty(shore.get()) ||
+                 !shoreline.within(metres(g, center).get(), map.band);
+        }
+        if (r.near < 0) {
+          if (wet.hits(g) || channelsIndex.hits(g))
+            return false;
+          // A snapped bridge endpoint can differ from the GEOS water
+          // boundary by a fraction of an E7 unit. Keep small reserves
+          // immediately adjoining the water independently of protection.
+          if (r.kind == "RestrictedArea" && !empty(shore.get()))
+            return !shoreline.within(metres(g, center).get(), 1.0);
+          return !wet.within(g, 1e-7);
+        }
         if (r.near > 0 && (wet.hits(g) || channelsIndex.hits(g)))
           return false;
         return r.near > 0 &&
@@ -396,6 +419,7 @@ void build(const J &plan, string job, const File &cache, const File &src,
            const File &out, unsigned workers, int level) {
   auto start = Clock::now();
   fs::create_directories(out);
+  fs::remove(out / ("worker-" + job + ".failure.txt"));
   auto &assignment = plan.at("jobs").at(job);
   J meta = J::object();
   for (auto &n : assignment.at("inputs")) {
@@ -473,6 +497,8 @@ void windows(const File &cache, const File &out, const vector<string> &regions,
   auto base = basemap(cache);
   auto lock = readJson(cache / "lock.json");
   auto specs = readJson(config / "europe-v1.json");
+  for (const auto &name : regions)
+    check(specs.at("regions").contains(name), "unknown region " + name);
   fs::create_directories(out);
   File model = cache / "etopo.tif";
   if (bathy)
@@ -507,6 +533,22 @@ void windows(const File &cache, const File &out, const vector<string> &regions,
         rows[k] = {k, t, origin, clone(g)};
     };
     auto input = ingest(files, 0, primary, addRecord, false, {pad(b, .6, .6)});
+    auto validation = reg;
+    if (region == "venice") {
+      auto relation = rows.find("r3049430");
+      check(relation != rows.end() && water(relation->second.tags) &&
+                dim(relation->second.geometry.get()) == 2,
+            "lagoon relation lost");
+      auto &members = relation->second.origin[3];
+      if (std::ranges::find(members, J::array({"w897157094", "outer"})) !=
+          members.end()) {
+        auto channel =
+            take(GEOSGeom_createPointFromXY_r(ctx(), 12.1429278, 45.3405371));
+        check(intersects(channel.get(), relation->second.geometry.get()),
+              "nested lagoon water lost");
+      }
+      validation["veniceControl"] = true;
+    }
     J tiles = J::array(), total = report();
     total["inputBytes"] = bytes;
     for (int x = floor(b[0] * 4); x < ceil(b[2] * 4); x++)
@@ -516,7 +558,7 @@ void windows(const File &cache, const File &out, const vector<string> &regions,
                                   reg.contains("hazardContext")
                               ? model
                               : File{},
-                          reg);
+                          validation);
         r.tile["region"] = region;
         tiles.push_back(r.tile);
         mergeStats(total, r.stats);

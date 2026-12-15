@@ -48,8 +48,11 @@ Geo polygonal(Raw g) {
     fixed = take(GEOSMakeValid_r(ctx(), g));
     g = fixed.get();
   }
-  if (type(g) == GEOS_POLYGON || type(g) == GEOS_MULTIPOLYGON)
+  if (type(g) == GEOS_POLYGON || type(g) == GEOS_MULTIPOLYGON) {
+    if (GEOSGeom_getPrecision_r(ctx(), g) == 1e-7)
+      return clone(g);
     return take(GEOSGeom_setPrecision_r(ctx(), g, 1e-7, 0));
+  }
   vector<Geo> areas;
   each(g, [&](Raw p) {
     if (dim(p) == 2)

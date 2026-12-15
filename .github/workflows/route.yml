@@ -50,13 +50,19 @@ jobs:
           name: plan
           run-id: ${{ inputs.parent || github.run_id }}
           github-token: ${{ inputs.parent && github.token || '' }}
-      - name: Use the native plan binary or rebuild for the ARM retry
+      - uses: actions/download-artifact@v4
+        if: runner.arch == 'ARM64'
+        with:
+          name: arm-tools
+          path: arm
+          run-id: ${{ inputs.parent || github.run_id }}
+          github-token: ${{ inputs.parent && github.token || '' }}
+      - name: Restore executable mode for this architecture
         run: |
           if [[ $(uname -m) == aarch64 ]]; then
-            bash tools/native-build.sh
-          else
-            bash tools/native-runtime.sh
+            install -m 755 arm/osea-translate arm/osea-inspect .
           fi
+          bash tools/native-runtime.sh
       - name: Download the assigned PBF
         id: download
         continue-on-error: ${{ inputs.attempt < 3 }}

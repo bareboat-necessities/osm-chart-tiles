@@ -240,6 +240,27 @@ class Rolling(unittest.TestCase):
                 a = json.loads(remote.files["catalog.json"])
                 self.assertEqual(first["changedTiles"], 1)
                 self.assertEqual(len(a["tiles"]), 1)
+                # A migration can append source ordinals and change the
+                # translator's accounting without changing the source PBF.
+                from copy import deepcopy
+
+                before = deepcopy(a)
+                before["mapping"] = 2
+                before["scamin"] = 4
+                before["sources"]["coast-left"]["planSha256"] = "0" * 64
+                before["sourceInventory"]["a"]["counts"] = {"legacy": 1}
+                trial = base / "migration"
+                batch = assemble(plan, work, trial, jobs=["right"])
+                batch["sourceOrder"].append("z")
+                # Re-sign the locally assembled artifact with an extended order.
+                batch.pop("generation")
+                batch["generation"] = sha(serial(batch))
+                merged, _ = reconcile(
+                    plan, before, batch, trial, READER, remote.files.__getitem__
+                )
+                self.assertEqual(merged["sources"]["coast-left"]["mapping"], 2)
+                self.assertEqual(merged["sources"]["coast-left"]["scamin"], 4)
+                self.assertEqual(merged["mapping"], 3)
                 self.assertEqual(a["progress"]["pending"], ["coast-right", "offshore"])
                 original = remote.files.copy()
                 file = work / "worker-right.json"
