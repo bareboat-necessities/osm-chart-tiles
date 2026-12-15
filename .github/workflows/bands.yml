@@ -2,11 +2,11 @@ name: Publish European scale bands
 on:
   push:
     branches: [main]
+    # Repack directly for public format changes. Shared reader changes
+    # come through Coastal Europe after the regional workers finish.
     paths:
-      - .github/workflows/bands.yml
       - tools/bands.sh
       - generator/bands.*
-      - include/osea/reader.hpp
       - src/reader.cpp
   workflow_run:
     workflows: [Coastal Europe, Publish ready coastal regions]
@@ -24,7 +24,8 @@ jobs:
       github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
       (github.event_name != 'workflow_run' ||
        (github.event.workflow_run.head_repository.full_name == github.repository &&
-        github.event.workflow_run.event != 'pull_request'))
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.conclusion != 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:

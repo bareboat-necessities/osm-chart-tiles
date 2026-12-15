@@ -35,7 +35,7 @@ void denseSurface(const Tile &source) {
                    {{2, 0, 0, 100, 0, 100, 100, -200, -100}},
                    empty,
                    ""}));
-  auto write = [&] {
+  auto write = [&](unsigned thematic = 0) {
     auto raw = Json::to_cbor(doc);
     std::vector<char> block(ZSTD_compressBound(raw.size()));
     auto n =
@@ -52,16 +52,17 @@ void denseSurface(const Tile &source) {
     };
     out.write("OSEA\1\0\1\0", 8);
     bounds();
-    put(5);
-    for (unsigned i = 0; i < 5; i++) {
-      put((1u << 16) | (i << 8));
-      put(0);
+    const unsigned blocks = 5 + thematic;
+    put(blocks);
+    for (unsigned i = 0; i < blocks; i++) {
+      put((1u << 16) | (i < 5 ? i << 8 : 1u));
+      put(i < 5 ? 0 : 7999);
       bounds();
-      put(28 + 5 * 36 + i * n);
+      put(28 + blocks * 36 + i * n);
       put(n);
       put(raw.size());
     }
-    for (int i = 0; i < 5; i++)
+    for (unsigned i = 0; i < blocks; i++)
       out.write(block.data(), n);
     check(out.good());
   };
@@ -87,6 +88,25 @@ void denseSurface(const Tile &source) {
   row[9] = empty;
   write();
   rejects([&] { worker::read(tile, {}, [](Feature &&) {}); });
+  // Amsterdam exceeds 128 MiB across many independent frames. Repeat
+  // one path under the 8 MiB thematic cap to keep the fixture small.
+  constexpr size_t points = 800001;
+  row[9] = std::move(row[2]["metadata"]);
+  auto &path = row[9][0];
+  path.erase(path.begin() + 1 + 2 * points, path.end());
+  row[2] = {{"scaleMinimum", 7999}};
+  write(32);
+  auto full = worker::read(tile, {}, [](Feature &&f) {
+    check(f.realEdges.at(0).points.size() == points);
+  });
+  check(full.blocks == 33 && full.decoded > (128u << 20));
+  worker::Query overview;
+  overview.scale = 10000000;
+  tight = {};
+  tight.totalBytes = full.decoded / 33;
+  auto coarse = worker::read(tile, overview, [](Feature &&) {}, tight);
+  check(coarse.blocks == 1 && coarse.decoded * 33 == full.decoded);
+  rejects([&] { worker::read(tile, {}, [](Feature &&) {}, tight); });
   row[2] = Json::object();
   for (auto bad : {Json(1.5), Json(uint64_t(1) << 32), Json(-2147483649LL),
                    Json(1800000001), Json::array()}) {
@@ -112,7 +132,10 @@ int main(int argc, char **argv) try {
   limits.blockBytes = 10;
   rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
   limits = {};
-  limits.totalBytes = 1;
+  auto all = worker::read(t, {}, visit);
+  limits.totalBytes = all.decoded;
+  check(worker::read(t, {}, visit, limits).blocks == all.blocks);
+  --limits.totalBytes;
   rejects([&]() { worker::read(t, worker::Query{}, visit, limits); });
   limits = {};
   limits.maxBlocks = 1;

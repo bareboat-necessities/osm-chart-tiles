@@ -4,7 +4,19 @@ on:
     - cron: '17 4 3 * *'
   push:
     branches: [main]
-    paths: [config/europe-v1.json, config/bindings.json, config/coast-v1.json, config/coast-grid-v1.json, config/inland*.json, config/translation.json, generator/**, '!generator/packs.cpp']
+    paths:
+      - config/europe-v1.json
+      - config/bindings.json
+      - config/coast-v1.json
+      - config/coast-grid-v1.json
+      - config/inland*.json
+      - config/translation.json
+      - generator/**
+      - '!generator/packs.cpp'
+      # Source verification runs in the regional workers. A reader fix
+      # must retry failed cells before rebuilding the public bands.
+      - include/osea/reader.hpp
+      - src/frames.hpp
   pull_request:
     paths:
       - .github/workflows/coast.yml
