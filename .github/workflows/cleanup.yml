@@ -1,5 +1,8 @@
 name: Clean up failed and cancelled runs
 on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/cleanup.yml]
   schedule:
     - cron: '37 * * * *'
   workflow_dispatch:
@@ -79,10 +82,10 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.scan.outputs.batches) }}
-    # Only source deletion needs the lock shared by coast.yml and rolling.yml.
-    # Queue behind publishers without replacing an already pending release.
+    # Only a manual resume depends on a completed producer's artifacts.
+    # Never join the production queue, where a new push can replace a wait.
     concurrency:
-      group: ${{ matrix.source && format('coast-{0}', github.ref) || 'cleanup-workflow-runs' }}
+      group: ${{ matrix.source && format('coast-resume-{0}', github.ref) || 'cleanup-workflow-runs' }}
       queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 15
