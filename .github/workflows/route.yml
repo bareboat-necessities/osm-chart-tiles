@@ -36,7 +36,8 @@ jobs:
     with:
       parent: ${{ inputs.parent || '' }}
       sources: ${{ inputs.sources }}
-      attempt: ${{ inputs.attempt }}
+      # Dispatch supplies text. The reusable batch requires a number.
+      attempt: ${{ fromJSON(format('{0}', inputs.attempt)) }}
 
   # The producer and release coordinator independently schedule attempts
   # two and three. Finish the last group here so recovered PBFs stay in
