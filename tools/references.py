@@ -1,15 +1,29 @@
 """Extract supporting geometry for existing regional relations from a larger sorted PBF."""
 
 import osmium
-from model import classify
+import os, subprocess, json
 
 
 def collect(primary, regional, output):
-    ids = set()
+    records = []
     for f in primary:
         for rel in osmium.FileProcessor(f, osmium.osm.RELATION):
-            if classify(dict(rel.tags)):
-                ids.add(rel.id)
+            records.append((rel.id, json.dumps(dict(rel.tags))))
+            if len(records) > 100000:
+                raise ValueError("subdivide region before reference expansion")
+    exe = os.environ.get("OSEA_TRANSLATE", "osea-translate")
+    result = subprocess.run(
+        [exe, "classify"],
+        input="".join(tags + "\n" for _, tags in records),
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+    ids = {
+        item[0]
+        for item, row in zip(records, result.stdout.splitlines(), strict=True)
+        if json.loads(row)
+    }
     if len(ids) > 50000:
         raise ValueError("subdivide region before reference expansion")
     # Native ID filtering and disk-backed reference writer avoid importing a city

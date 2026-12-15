@@ -1,0 +1,10 @@
+#!/bin/bash
+# Ubuntu 24.04 Actions runners. Compile once and share within this run.
+set -euo pipefail
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends libssl-dev nlohmann-json3-dev libzstd-dev \
+    libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libexpat1-dev zlib1g-dev
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON
+cmake --build build --parallel 3
+cp build/generator/osea-translate build/osea-inspect .
+echo "OSEA_TRANSLATE=$PWD/osea-translate" >> "$GITHUB_ENV"

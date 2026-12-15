@@ -53,7 +53,7 @@ The PNG compares 1:6,000, 1:25,000 and 1:150,000 at fixed cameras to isolate thr
 
 ## Grid and service limits
 
-Run `python tools/grid.py cache monaco amsterdam helsinki` to repeat the fixed-area comparison. The test composes each region once on the envelope of the half-degree cells, then clips and encodes that same surface and feature set at all three steps. Each trial reads the original sample viewport at 1:25,000 using the standalone reader. View bytes sum the lengths of directly intersecting tiles. Decoded bytes reflect just the selected frames. Owners count anchors inside the camera rectangle. These measurements exclude network transfers, adjacent symbol buffers and pack caching.
+The original fixed-area comparison used the retired generator at commit `7336b4d`. The test composes each region once on the envelope of the half-degree cells, then clips and encodes that same surface and feature set at all three steps. Each trial reads the original sample viewport at 1:25,000 using the standalone reader. View bytes sum the lengths of directly intersecting tiles. Decoded bytes reflect just the selected frames. Owners count anchors inside the camera rectangle. These measurements exclude network transfers, adjacent symbol buffers and pack caching.
 
 | Region | Step | Tiles | All bytes | Encode s | View bytes | Decoded bytes | Owners |
 |---|---:|---:|---:|---:|---:|---:|---:|

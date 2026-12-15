@@ -99,6 +99,8 @@ def pane(reader, catalog, bounds, scale):
     used, labels = set(), []
     priority = {
         "LandArea": 0,
+        "IslandGroup": 0,
+        "Lake": 1,
         "LandRegion": 0,
         "SeaAreaNamedWaterArea": 1,
         "River": 2,

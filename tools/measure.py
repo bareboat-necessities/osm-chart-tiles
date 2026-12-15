@@ -2,7 +2,8 @@
 
 import argparse, subprocess, os, resource, statistics, time, json
 from pathlib import Path
-from codec import *
+from audit import HEAD, ENTRY
+import zstandard as zstd
 from distribution import assemble
 
 

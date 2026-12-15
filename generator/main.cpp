@@ -1,0 +1,57 @@
+#include "native.hpp"
+namespace chart {
+File config;
+}
+int main(int argc, char **argv) try {
+  using namespace chart;
+  config = std::getenv("OSEA_CONFIG") ? std::getenv("OSEA_CONFIG") : "config";
+  if (!fs::exists(config / "translation.json"))
+    config = fs::canonical("/proc/self/exe").parent_path().parent_path() /
+             "share/osea";
+  policy = readJson(config / "translation.json");
+  bindings = readJson(config / "bindings.json");
+  string cmd = argc > 1 ? argv[1] : "";
+  if (cmd == "route" && argc == 6)
+    route(readJson(argv[2]), argv[3], argv[4], argv[5]);
+  else if (cmd == "build" && argc >= 7) {
+    unsigned count = argc > 7 ? std::stoul(argv[7]) : 1;
+    int level = argc > 8 ? std::stoi(argv[8]) : 15;
+    check(count >= 1 && count <= 8 && level >= 1 && level <= 22,
+          "invalid worker count or zstd level");
+    string key = argv[3];
+    try {
+      build(readJson(argv[2]), key, argv[4], argv[5], argv[6], count, level);
+    } catch (const std::exception &e) {
+      fs::create_directories(argv[6]);
+      save(File(argv[6]) / ("worker-" + key + ".failure.txt"),
+           string(e.what()));
+      throw;
+    }
+  } else if (cmd == "windows" && argc >= 4) {
+    vector<string> regions;
+    bool bathy = false;
+    for (int i = 4; i < argc; i++)
+      if (string(argv[i]) == "--bathymetry")
+        bathy = true;
+      else
+        regions.emplace_back(argv[i]);
+    windows(argv[2], argv[3], regions, 15, bathy);
+  } else if (cmd == "classify") {
+    string line;
+    while (std::getline(std::cin, line)) {
+      auto roles = classify(J::parse(line));
+      J out = J::array();
+      for (auto &r : roles)
+        out.push_back(r.kind);
+      std::cout << out.dump() << "\n";
+    }
+  } else
+    throw std::runtime_error(
+        "usage: osea-translate route PLAN SOURCE PBF OUT | build PLAN JOB "
+        "CACHE ROUTED OUT [WORKERS] [LEVEL] | windows CACHE OUT [REGIONS...] "
+        "[--bathymetry]");
+  return 0;
+} catch (const std::exception &e) {
+  std::cerr << "osea-translate: " << e.what() << "\n";
+  return 1;
+}

@@ -35,7 +35,7 @@ jobs:
     if: inputs.sources != '[]'
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 14
       matrix:
         source: ${{ fromJSON(inputs.sources) }}
     runs-on: ${{ inputs.attempt == 2 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -45,19 +45,18 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          cache: pip
       - uses: actions/download-artifact@v4
         with:
           name: plan
           run-id: ${{ inputs.parent || github.run_id }}
           github-token: ${{ inputs.parent && github.token || '' }}
-      - name: Install extraction dependencies without the raster or shapefile stack
+      - name: Use the native plan binary or rebuild for the ARM retry
         run: |
-          grep -Ev "^(fiona|rasterio|Pillow)==" requirements.txt > extract-deps.txt
-          python -m pip install -r extract-deps.txt
+          if [[ $(uname -m) == aarch64 ]]; then
+            bash tools/native-build.sh
+          else
+            bash tools/native-runtime.sh
+          fi
       - name: Download the assigned PBF
         id: download
         continue-on-error: ${{ inputs.attempt < 3 }}
@@ -86,7 +85,7 @@ jobs:
         run: |
           mkdir -p routed
           trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
-          python tools/coast_extract.py plan.json "$SOURCE" routed --pbf region.osm.pbf
+          ./osea-translate route plan.json "$SOURCE" region.osm.pbf routed
       - if: success() && steps.download.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:

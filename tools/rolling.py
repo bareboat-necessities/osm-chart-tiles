@@ -81,9 +81,17 @@ def reconcile(plan, prior, batch, root, reader, fetch, *, completed=()):
     done = set(completed) | incoming
     old = deepcopy(prior)
     if old:
-        if old.get("sourceOrder", fresh["sourceOrder"]) != fresh["sourceOrder"] or any(
-            old[k] != fresh[k]
-            for k in ("format", "schema", "extensions", "grid", "basemap", "mapping")
+        previous_order = old.get("sourceOrder", [])
+        if (
+            fresh["sourceOrder"][: len(previous_order)] != previous_order
+            or (
+                old["mapping"] != fresh["mapping"]
+                and (old["mapping"], fresh["mapping"]) != (2, 3)
+            )
+            or any(
+                old[k] != fresh[k]
+                for k in ("format", "schema", "extensions", "grid", "basemap")
+            )
         ):
             raise ValueError("incompatible baseline")
         previous_reports = evidence(old, root, fetch)
@@ -98,9 +106,9 @@ def reconcile(plan, prior, batch, root, reader, fetch, *, completed=()):
             fresh["regions"][key] = old["regions"][key]
             fresh["availability"][key] = old["availability"][key]
             reports[key] = previous_reports[key]
-            if key not in allowed:
-                # A validation window carries local source indexes and its own policy.
-                source["scamin"] = source.get("scamin", old["scamin"])
+            for field in ("scamin", "mapping", "bindingIndex"):
+                if field in old and (old[field] != fresh[field] or key not in allowed):
+                    source.setdefault(field, old[field])
             for item in source.get("inputs", []):
                 name = item.get("snapshot")
                 if name:
@@ -124,7 +132,13 @@ def reconcile(plan, prior, batch, root, reader, fetch, *, completed=()):
             newmeta = fresh["sourceInventory"].get(name)
             if newmeta and (
                 newmeta["date"] < oldmeta["date"]
-                or (newmeta["url"] == oldmeta["url"] and newmeta != oldmeta)
+                or (
+                    newmeta["url"] == oldmeta["url"]
+                    and any(
+                        newmeta.get(k) != oldmeta.get(k)
+                        for k in ("date", "sha256", "bytes")
+                    )
+                )
             ):
                 raise ValueError("stale or inconsistent source revisions")
     dates = set()
@@ -193,8 +207,9 @@ def ready(plan, artifacts, scheduled, capacity):
     ]
     return sorted(
         candidates,
-        key=lambda k: not any(
-            tuple(cell) in windows for cell, _ in plan["jobs"][k]["cells"]
+        key=lambda k: (
+            not k.startswith("inland-northwestern-fed-district"),
+            not any(tuple(cell) in windows for cell, _ in plan["jobs"][k]["cells"]),
         ),
     )[:capacity]
 

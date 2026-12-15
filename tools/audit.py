@@ -7,9 +7,13 @@ import numpy as np
 import shapely as s
 import zstandard as zstd
 import cbor2
-from codec import HEAD, ENTRY
+
+HEAD = struct.Struct("<4sHH4iI")
+ENTRY = struct.Struct("<BBHI4iIII")
 from distribution import validate
-from model import LADDER
+from sources import config
+
+LADDER = config("translation")["ladder"]
 
 
 def coords(path):

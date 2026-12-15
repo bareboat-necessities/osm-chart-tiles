@@ -10,7 +10,7 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-v1/catalog.json) lists actual published coverage. The original prerelease covers only twelve tiles in ten [validation windows](config/europe-v1.json). The [coastal workflow](.github/workflows/coast.yml) publishes verified regions throughout each build. A failed or pending region keeps its previously published tiles. On the first build, cells without a verified version remain unavailable.
 
-The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. Two German inland control cells and the offshore Norwegian Sea control are retained. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
+The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. The [inland plan](config/inland-v1.json) adds 3,913 non-overlapping cells, including Lake Ladoga, the Neva, the Narva, Lake Onega, and river and lake corridors across Europe to the Urals. The combined target is 10,478 cells from 133 extracts plus the offshore Norwegian Sea control. The eastern envelope approximates the Ural divide. This is a selection of major waterways, with gaps on some tributaries and small lakes. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
 The project is independent of any chartplotter. It uses the OpenCPN OSMSHP 2024.4 shapefiles. The Full level supplies the resolved shoreline for context filtering. OSM water relations including the Venetian Lagoon supply traceable corrections. No external basemap is required at runtime.
 
@@ -47,7 +47,7 @@ Catalog queries include display reach by default. Draw all applicable fragments,
 
 ## Download and inspect
 
-Use Python 3.12 on Linux for the data tools. The commands below use a virtual environment. On Debian install python3-venv, curl and fonts-dejavu-core first. Building from source distributions may require libgdal-dev.
+The translator and reader run as C++20 executables. Python 3.12 is used for source acquisition, geographic planning, independent checks, previews and release coordination. The commands below use a virtual environment. On Debian install python3-venv, curl and fonts-dejavu-core first. Building from source distributions may require libgdal-dev.
 
 ```sh
 python3 -m venv .venv
@@ -79,19 +79,21 @@ Keep the catalog for attribution and region-specific source records. Level 0 sel
 ## Tests and small validation builds
 
 ```sh
-cmake -S . -B build -DBUILD_TESTING=ON -DPython3_EXECUTABLE="$(command -v python)"
+sudo apt-get install libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libexpat1-dev zlib1g-dev
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DBUILD_TESTING=ON -DPython3_EXECUTABLE="$(command -v python)"
 cmake --build build -j4
+export OSEA_TRANSLATE="$PWD/build/generator/osea-translate"
 ctest --test-dir build --output-on-failure
 python tools/sources.py cache --bathymetry
 mkdir -p out
 python tools/snapshot.py freeze cache out
-python tools/generate.py cache out --bathymetry
+"$OSEA_TRANSLATE" windows cache out --bathymetry
 python tools/distribution.py out-release --from-dir out
 python tools/audit.py out-release
 python tools/measure.py out out-release
 ```
 
-For a single region add `venice` after `cache` in acquisition and after `out` in generation. Add `--regions venice` to assembly. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The PBF and XML paths share typed revision resolution in temporary SQLite. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
+For a single region add `venice` after `cache` in acquisition and after `out` in generation. Add `--regions venice` to assembly. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The C++ translator reads XML and PBF with libosmium and keeps a sparse location index. Coastal workers use a sorted, memory-mapped revision journal to suppress obsolete copies. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
 
 To replay a validation-window release after acquiring the pinned basemap and optional ETOPO, run `python tools/snapshot.py restore out-release cache`, then generate directly from the restored lock. Keep the fixed source inputs accessible on the first restore. Avoid refreshing between restore and generation. Use a new directory for output.
 
@@ -100,8 +102,8 @@ To replay a validation-window release after acquiring the pinned basemap and opt
 [Coastal Europe](.github/workflows/coast.yml) runs on **the third day of each month at 04:17 UTC** and on changes to the geographic policy on main. A manual run with an extract ID such as `malta` builds only a pilot and cannot publish. Leave the ID empty for Europe. Manual publication also requires the publish switch on main. The [ten-window workflow](.github/workflows/europe.yml) is manual and cannot update the release.
 
 1. Select shoreline cells using the pinned OpenCPN Full data. A 32-pixel-per-degree Low mask flood-filled from the configured seas suppresses inland lakes, allowing one cell of tolerance for the coarser geometry. The [versioned grid](config/coast-grid-v1.json) pins the intersection with the Geofabrik extract boundaries. Each run freezes the Geofabrik split from two UTC dates earlier, allowing time for regional files to be published. All regional replication timestamps must agree. It checks that all original control windows remain accounted for.
-2. Process up to ten [regional PBFs](https://download.geofabrik.de/) in parallel. Each worker resolves member ways before routing complete objects into 0.06° padded windows. Separate runners retry failed downloads twice. The inventory records URLs, PBF replication times, SHA-256 hashes and source-level geometry rejections. Incomplete relations are excluded and reported. The workflow does not splice a broken polygon together from partial extracts.
-3. The [release coordinator](.github/workflows/rolling.yml) checks for new artifacts every 90 seconds between publication batches. It dispatches [read-only workers](.github/workflows/regional.yml) as soon as all inputs for a region are present. The current plan has 222 regions of at most 72 cells, plus the offshore control. Up to sixteen regions build concurrently, each with three generator processes. Select the newest revision for each typed OSM identity. A sorted version index in each extract artifact suppresses obsolete copies even if a newer version moved outside the overlapping cell or lost its nautical tags. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
+2. Process up to fourteen [regional PBFs](https://download.geofabrik.de/) in parallel. Each worker resolves member ways before routing complete objects into 0.06° padded windows. Separate runners retry failed downloads twice. The inventory records URLs, PBF replication times, SHA-256 hashes and source-level geometry rejections. Incomplete relations are excluded and reported. The workflow does not splice a broken polygon together from partial extracts.
+3. The [release coordinator](.github/workflows/rolling.yml) checks for new artifacts every 20 to 45 seconds between publication batches. It dispatches [read-only workers](.github/workflows/regional.yml) as soon as all inputs for a region are present. The current plan has 518 regions of at most 72 cells, plus the offshore control. The coordinator can dispatch up to 32 regions at a time in batches, each with three C++ worker threads. Actual concurrency depends on available Actions runners. Select the newest revision for each typed OSM identity. A sorted version index in each extract artifact suppresses obsolete copies even if a newer version moved outside the overlapping cell or lost its nautical tags. Each job verifies its cells through the C++ reader and checks all five surface levels. Shared edges are compared across jobs before publication. The validation windows are also used as preview cameras.
 4. The coordinator checks the frozen plan, source revisions, tile ownership, preservation counts, pack contents and the five surface levels. It compares shared boundaries with the live catalog. If a boundary changes, neighboring replacements can be published together. Other ready regions proceed. The stable catalog shows usable coverage after each batch. The final batch includes the European preview.
 
 The coordinator has exclusive access to the release. The Actions run logs show dispatched worker links and tile counts. A failed generation leaves every successful update live. Worker artifacts and per-cell evidence are retained for seven days. To resume after correcting a failure, rerun failed input jobs if needed, then dispatch **Publish ready coastal regions** on main with the original **Coastal Europe** run ID. The coordinator checks the producing workflow and pinned plan, skips committed regions for that plan and retries missing work. A change to the coordinator workflow on main also attaches to an active automatic generation. An attached coordinator can recover failed downloads on up to six runners using the same dated source URLs. It verifies the recovery artifact digests before combining inputs. A PR or pilot cannot publish.
@@ -111,15 +113,18 @@ To run the same small pilot locally, install the reader and generation dependenc
 ```sh
 mkdir -p out-coast
 python tools/coast_plan.py cache out-coast/plan.json --pilot malta
-python tools/coast_extract.py out-coast/plan.json malta out-coast/routed
-python tools/coast_build.py out-coast/plan.json 0 cache out-coast/routed out-coast/cells --workers 3
+curl -fL "$(python -c 'import json; print(json.load(open("out-coast/plan.json"))["sources"]["malta"])')" -o out-coast/malta.osm.pbf
+"$OSEA_TRANSLATE" route out-coast/plan.json malta out-coast/malta.osm.pbf out-coast/routed
+"$OSEA_TRANSLATE" build out-coast/plan.json 0 cache out-coast/routed out-coast/cells 3
 python tools/coast_assemble.py out-coast/plan.json out-coast/cells out-coast/product
 build/osea-inspect out-coast/product/catalog.json --verify
 ```
 
 To revise geographic coverage, install `scipy==1.17.0` and run `python tools/coast_plan.py cache out-coast/plan.json --write-grid config/coast-grid-v1.json`. Review changes to the input URLs and grid spans before committing. Each span stores the latitude row, first longitude column and exclusive last column in quarter degrees. The source index hash is independent of the monthly OSM revisions.
 
-For a repeat build, save the plan and each original PBF. Pass each PBF via `--pbf PATH` and compare its hash to the published source inventory. Dated upstream URLs can expire.
+Rebuild the inland selection separately with `python tools/coast_plan.py cache config/inland-grid-v1.json --inland`. The two pinned [Natural Earth](https://www.naturalearthdata.com/) public domain 1:10m layers select cells only. Their lines and polygons never enter the chart. The [additional grid](config/inland-grid-v1.json) excludes every cell already in the coastal plan. The existing source ordinals are kept and the new sources appended.
+
+For a repeat build, save the plan and each original PBF. Pass each saved PBF to `osea-translate route PLAN SOURCE PBF OUTPUT` and compare its hash to the published source inventory. Dated upstream URLs can expire.
 
 ## Publishing
 

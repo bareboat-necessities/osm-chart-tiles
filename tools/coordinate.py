@@ -524,7 +524,7 @@ def run(source, reader, inbox):
         before = len(waiting)
         tick += 1
         collect(active, inbox, waiting, failed, tick % 4 == 0)
-        free = 16 - sum(map(len, active.values()))
+        free = 32 - sum(map(len, active.values()))
         keys = ready(plan, listing, scheduled, free)
         if keys:
             active[launch(source, plan, keys, recovery.files)] = set(keys)
@@ -589,7 +589,7 @@ def run(source, reader, inbox):
             len(failed),
             flush=True,
         )
-        time.sleep(90)
+        time.sleep(20 if active else 45)
         listing = artifacts(source)
     missing = (set(plan["jobs"]) | {"offshore"}) - scheduled
     raise RuntimeError(
