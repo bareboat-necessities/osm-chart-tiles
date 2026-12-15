@@ -49,5 +49,9 @@ dispatch() {
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     [[ $1 == recover ]]
+    # Standalone workers do not run the coordinator's state setup. Give
+    # retry its own scratch directory for partially downloaded archives.
+    state=$(mktemp -d)
+    trap 'rm -r "$state"' EXIT
     while read -r item; do unpack "$item" routed routed; done < <(jq -c '.[]' <<< "$RECOVERED")
 fi

@@ -1,6 +1,8 @@
+#include <fstream>
 #include <future>
 #include <iostream>
 #include <osea/reader.hpp>
+#include <zstd.h>
 using namespace osea;
 void check(bool b) {
   if (!b)
@@ -14,6 +16,69 @@ template <class Fn> void rejects(Fn fn) {
   }
   check(false);
 }
+// Repeat a synthetic shoreline at all five levels. Only the selected
+// level is decoded.
+void denseSurface(const Tile &source) {
+  Tile tile{source.file.string() + ".dense"};
+  auto empty = Json::array();
+  Json doc = Json::array({{"LandArea"}, Json::array()});
+  auto &row = doc[1].emplace_back(
+      Json::array({"land",
+                   0,
+                   Json::object(),
+                   empty,
+                   empty,
+                   empty,
+                   nullptr,
+                   false,
+                   {{2, 0, 0, 100, 0, 100, 100, -200, -100}},
+                   empty,
+                   ""}));
+  auto write = [&] {
+    auto raw = Json::to_cbor(doc);
+    std::vector<char> block(ZSTD_compressBound(raw.size()));
+    auto n =
+        ZSTD_compress(block.data(), block.size(), raw.data(), raw.size(), 1);
+    check(!ZSTD_isError(n));
+    std::ofstream out(tile.file, std::ios::binary);
+    auto put = [&](uint32_t value) {
+      for (int i = 0; i < 4; i++)
+        out.put(char(value >> (8 * i)));
+    };
+    auto bounds = [&] {
+      for (auto value : {0, 0, 2500000, 2500000})
+        put(value);
+    };
+    out.write("OSEA\1\0\1\0", 8);
+    bounds();
+    put(5);
+    for (unsigned i = 0; i < 5; i++) {
+      put((1u << 16) | (i << 8));
+      put(0);
+      bounds();
+      put(28 + 5 * 36 + i * n);
+      put(n);
+      put(raw.size());
+    }
+    for (int i = 0; i < 5; i++)
+      out.write(block.data(), n);
+    check(out.good());
+  };
+  auto &line = row[9].emplace_back(Json::array({1, 0, 0}));
+  for (int i = 0; i < 500000; ++i) {
+    line.push_back(1);
+    line.push_back(0);
+  }
+  write();
+  check(read(tile, {}, [](Feature &&f) {
+          check(f.realEdges.at(0).points.size() == 500001);
+        }).features == 1);
+  row[2]["metadata"] = std::move(row[9]);
+  row[9] = empty;
+  write();
+  rejects([&] { read(tile, {}, [](Feature &&) {}); });
+  std::filesystem::remove(tile.file);
+}
 int main(int argc, char **argv) try {
   check(argc == 2);
   Tile t{argv[1]};
@@ -22,6 +87,7 @@ int main(int argc, char **argv) try {
   auto other = std::async(std::launch::async, one);
   check(one() == other.get());
   verify(t);
+  denseSurface(t);
   std::stop_source cancel;
   cancel.request_stop();
   rejects([&]() { read(t, Query{}, visit, {}, cancel.get_token()); });

@@ -13,6 +13,24 @@ build() {
     "$exe" group "$plan" "$root" "$root" "$root/out" west east north
 }
 build original
+# A regional worker can recover an extract without a coordinator workspace.
+(
+    mkdir "$root/recover"
+    ln -s "$PWD/tools" "$root/recover/"
+    cd "$root/recover"
+    zip -q -j routed.zip "$root/a.json" "$root/a.versions" "$root/"*.route.zst
+    gh() {
+        [[ $1 == api && $2 == repos/*/actions/artifacts/17/zip ]] || return 1
+        cat routed.zip
+    }
+    export -f gh
+    unset state
+    RECOVERED=$(jq -cn --arg h "$(hash_file routed.zip)" '[{id:17,digest:("sha256:"+$h)}]') \
+        bash tools/actions.sh recover
+    for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst; do
+        cmp "$file" "routed/${file##*/}"
+    done
+)
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
 "$exe" batch "$plan" "$root/out" "$root/same" "$root/first" west > "$root/delta"

@@ -18,15 +18,7 @@ int main(int argc, char **argv) try {
     int level = argc > 8 ? std::stoi(argv[8]) : 15;
     check(count >= 1 && count <= 8 && level >= 1 && level <= 22,
           "invalid worker count or zstd level");
-    string key = argv[3];
-    try {
-      build(readJson(argv[2]), key, argv[4], argv[5], argv[6], count, level);
-    } catch (const std::exception &e) {
-      fs::create_directories(argv[6]);
-      save(File(argv[6]) / ("worker-" + key + ".failure.txt"),
-           string(e.what()));
-      throw;
-    }
+    build(readJson(argv[2]), argv[3], argv[4], argv[5], argv[6], count, level);
   } else if (cmd == "windows" && argc >= 4) {
     vector<string> regions;
     bool bathy = false;
