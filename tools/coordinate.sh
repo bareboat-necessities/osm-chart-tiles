@@ -31,14 +31,17 @@ update_json() {
 }
 recover() {
     # Retry early without waiting for the slowest PBF on a different runner.
-    local f k run requested attempt available keys busy
+    local f run requested attempt available busy
     for f in "$state"/retry/*; do
         run=${f##*/}
-        if ! complete "$run"; then continue; fi
+        # A retry group may spend several minutes downloading its largest
+        # input. Use verified smaller outputs as soon as they are available.
+        local finished=no
+        if complete "$run"; then finished=yes; fi
         artifacts "$run" > "$state/retry-artifacts"
         update_json "$state/recovered" --slurpfile files "$state/retry-artifacts" \
             '.+($files[0]|with_entries(select(.key|startswith("pbf-"))|.value.recovered=true))'
-        rm "$f"
+        if [[ $finished == yes ]]; then rm "$f"; fi
     done
     busy=$(jq -sc 'add//[]' "$state"/retry/* /dev/null)
     available=$((8-$(jq length <<< "$busy")))
@@ -111,7 +114,7 @@ preview() {
     "$exe" seal "$dir" preview.png
 }
 drain() {
-    local dir first second key removed
+    local dir first second key
     local -a jobs keep
     mapfile -t jobs < "$state/waiting"
     while (( ${#jobs[@]} )); do
@@ -167,6 +170,7 @@ while (( SECONDS < end )); do
     sleep 25
     artifacts "$SOURCE" > "$listing"
 done
+missing_inputs "$plan" "$state/available"
 jq -n --slurpfile jobs "$plan" --slurpfile current "$state/prior/catalog.json" --arg h "$identity" '
     ([$jobs[0].jobs|keys[]|"coast-"+.]+["offshore"])-[$current[0].sources|to_entries[]|select(.value.planSha256==$h)|.key]' |
     tee -a "$GITHUB_STEP_SUMMARY"

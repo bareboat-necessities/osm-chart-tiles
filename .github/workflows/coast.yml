@@ -9,6 +9,7 @@ on:
     paths:
       - .github/workflows/coast.yml
       - .github/workflows/route.yml
+      - .github/workflows/route-batch.yml
       - .github/workflows/rolling.yml
       - .github/workflows/regional.yml
       - config/coast-v1.json

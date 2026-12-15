@@ -25,90 +25,35 @@ on:
     outputs:
       retry:
         description: Regional files that could not be downloaded
-        value: ${{ jobs.collect.outputs.retry || '[]' }}
+        value: ${{ inputs.attempt < 3 && jobs.route.outputs.retry || '[]' }}
 permissions:
   contents: read
   actions: read
 
 jobs:
-  source:
-    if: inputs.sources != '[]'
-    strategy:
-      fail-fast: false
-      max-parallel: 20
-      matrix:
-        source: ${{ fromJSON(inputs.sources) }}
-    runs-on: ${{ inputs.attempt == 2 && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 330
-    env:
-      SOURCE: ${{ matrix.source }}
-      OPENBLAS_NUM_THREADS: '1'
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/download-artifact@v4
-        with:
-          name: plan
-          run-id: ${{ inputs.parent || github.run_id }}
-          github-token: ${{ inputs.parent && github.token || '' }}
-      - uses: actions/download-artifact@v4
-        if: runner.arch == 'ARM64'
-        with:
-          name: arm-tools
-          path: arm
-          run-id: ${{ inputs.parent || github.run_id }}
-          github-token: ${{ inputs.parent && github.token || '' }}
-      - name: Restore executable mode for this architecture
-        run: |
-          if [[ $(uname -m) == aarch64 ]]; then
-            install -m 755 arm/osea-translate arm/osea-inspect .
-          fi
-          bash tools/native-runtime.sh
-      - name: Download the assigned PBF
-        id: download
-        continue-on-error: ${{ inputs.attempt < 3 }}
-        run: bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
-      - name: Schedule only failed downloads on fresh runners
-        if: always() && steps.download.outcome == 'failure'
-        run: |
-          mkdir -p failed
-          echo "$SOURCE" > "failed/$SOURCE.retry"
-      - if: always() && steps.download.outcome == 'failure'
-        uses: actions/upload-artifact@v4
-        with:
-          name: retry-${{ inputs.attempt }}-${{ matrix.source }}
-          path: failed/
-          overwrite: true
-          retention-days: 7
-      - name: Locate complete objects and route them to padded cells
-        if: steps.download.outcome == 'success'
-        run: |
-          mkdir -p routed
-          trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
-          ./osea-translate route plan.json "$SOURCE" region.osm.pbf routed
-      - if: success() && steps.download.outcome == 'success'
-        uses: actions/upload-artifact@v4
-        with:
-          name: pbf-${{ matrix.source }}
-          path: routed/
-          if-no-files-found: error
-          compression-level: 1
-          overwrite: true
-          retention-days: 7
+  route:
+    uses: ./.github/workflows/route-batch.yml
+    with:
+      parent: ${{ inputs.parent || '' }}
+      sources: ${{ inputs.sources }}
+      attempt: ${{ inputs.attempt }}
 
-  collect:
-    needs: source
-    if: inputs.attempt < 3
-    runs-on: ubuntu-24.04
-    outputs:
-      retry: ${{ steps.collect.outputs.retry }}
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: retry-${{ inputs.attempt }}-*
-          path: failed
-          merge-multiple: true
-      - id: collect
-        run: |
-          mkdir -p failed
-          files=$(find failed -type f -name '*.retry' -printf '%f\n' | sed 's/\.retry$//' | jq -Rsc 'split("\n")|map(select(length>0))|sort')
-          echo "retry=$files" >> "$GITHUB_OUTPUT"
+  # The producer and release coordinator independently schedule attempts
+  # two and three. Finish the last group here so recovered PBFs stay in
+  # the run whose artifact inventory the coordinator already tracks.
+  retry-missing:
+    needs: route
+    if: inputs.attempt == 3 && needs.route.outputs.retry != '[]'
+    uses: ./.github/workflows/route-batch.yml
+    with:
+      parent: ${{ inputs.parent || '' }}
+      sources: ${{ needs.route.outputs.retry }}
+      attempt: 4
+  last-try:
+    needs: retry-missing
+    if: needs.retry-missing.outputs.retry != '[]'
+    uses: ./.github/workflows/route-batch.yml
+    with:
+      parent: ${{ inputs.parent || '' }}
+      sources: ${{ needs.retry-missing.outputs.retry }}
+      attempt: 5
