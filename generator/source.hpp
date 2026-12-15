@@ -8,6 +8,7 @@ struct Block {
   size_t size;
   std::vector<uint8_t> compressed;
 };
+std::vector<uint8_t> publicFrame(const Block &);
 void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {

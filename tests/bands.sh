@@ -75,7 +75,7 @@ expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source==
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"
-expect '.format==2 and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
+expect '.format==3 and .schema==3 and all(.assets[]; .url|contains("tiles-europe-v3-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4,5,6] and
   ([.tiles[]|select(.id|startswith("b1_"))]|length)==40 and
   ([.tiles[]|select(.id|startswith("b6_"))]|length)==2' "$index"
@@ -89,7 +89,40 @@ done
 "$charts" "$index" --scale 1 --features-only --dump | jq -s 'sort_by(.id,.paths)' > "$root/actual"
 jq '[.[]|select(.attributes.scaleMinimum)]|sort_by(.id,.paths)' "$root/rows" > "$root/expected"
 cmp "$root/actual" "$root/expected"
-for bad in '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
+for bad in '.format=2 | .schema=2' '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
     jq "$bad" "$index" > "$root/bad.json"
     reject "$charts" "$root/bad.json" --catalog-only
 done
+# Check the first publication with a frozen coverage baseline. Stop after
+# staging the packs, restart, then repeat with no changes or uploads.
+source tools/release.sh
+source tests/mock-releases.sh
+chart_product
+mkdir "$remote/tiles-europe-catalog-v2"
+jq '.format=2 | .schema=2' "$index" > "$remote/tiles-europe-catalog-v2/catalog.json"
+open_release "$catalog_tag" create
+publication_baseline "$root/work/catalog.json"
+check_bands "$state/active.json" "$index"
+jq 'del(.tiles[0])' "$index" > "$root/missing.json"
+reject check_bands "$state/active.json" "$root/missing.json"
+jq '.tiles[0].features+=1' "$index" > "$root/different.json"
+reject check_bands "$state/active.json" "$root/different.json"
+jq 'del(.tiles[0])' "$root/work/catalog.json" > "$root/lost-source.json"
+reject check_coverage "$state/active.json" "$root/lost-source.json"
+(
+    # Stop before the mutable pointer. All immutable assets remain available.
+    write_asset() { [[ $2 != "$index" ]] || exit 76; }
+    publish_snapshot "$root/result"
+) && exit 1 || [[ $? == 76 ]]
+[[ ! -f $remote/$catalog_tag/catalog.json && -s $root/uploads ]]
+state=$root/restart
+open_release "$catalog_tag" create
+publication_baseline "$root/work/catalog.json"
+publish_snapshot "$root/result"
+[[ $(tail -1 "$root/uploads") == "$catalog_tag/catalog.json" ]]
+[[ $(grep -c '\.pack$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
+cmp "$index" "$remote/$catalog_tag/catalog.json"
+rm "$root/uploads"
+publication_baseline "$root/work/catalog.json"
+publish_snapshot "$root/result"
+[[ ! -e $root/uploads ]]

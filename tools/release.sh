@@ -3,7 +3,7 @@
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
 build_tag=tiles-europe-build-v2
-public_tag=tiles-europe-catalog-v2
+public_tag=tiles-europe-catalog-v3
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -40,7 +40,7 @@ open_release() {
         case $tag in
             "$public_tag") title='European chart catalog' ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            tiles-europe-v2-*) title="European scale bands · ${tag#tiles-europe-v2-} · 15° square from southwest corner" ;;
+            tiles-europe-v3-*) title="European scale bands · ${tag#tiles-europe-v3-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
@@ -105,6 +105,36 @@ check_coverage() {
                 error("Keeping the live catalog. Missing \($missing|length) published cells including \($missing[0])")
             else true end
         end' "$2" >/dev/null
+}
+# Compare identifiers even when the first v3 snapshot has no predecessor at
+# the new tag. A matching working index also pins feature counts and reach.
+check_bands() {
+    jq -e --slurpfile prior "$1" '
+        . as $next | .tiles | INDEX(.id) as $rows |
+        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256) as $same |
+        ([$next.assets[].band] | unique) == [1,2,3,4,5,6] and
+        ($same | not or ($next.tiles|length)==($prior[0].tiles|length)) and
+        all($prior[0].tiles[]; . as $old |
+            $rows[$old.id] as $row | $row != null and
+            (($same|not) or ($row.features==$old.features and $row.display==$old.display)))
+    ' "$2" >/dev/null
+}
+publication_baseline() {
+    local tag=$catalog_tag
+    if ! jq -e 'has("catalog.json")' "$state/assets/$tag" >/dev/null; then
+        tag=tiles-europe-catalog-v2
+        open_release "$tag" read
+    fi
+    retry download_asset "$tag" catalog.json "$state/active.json"
+    if [[ $tag == "$catalog_tag" ]]; then
+        references "$state/active.json" > "$state/live"
+    else
+        # Only consult the old coverage manifest. No v2 reader or old
+        # asset URLs participate in v3 publication or garbage collection.
+        jq -e '.format==2 and .schema==2 and (.tiles|length)>0' "$state/active.json" >/dev/null
+    fi
+    echo "Coverage baseline $tag $(hash_file "$state/active.json")"
+    check_coverage "$state/active.json" "$1"
 }
 baseline() {
     local report

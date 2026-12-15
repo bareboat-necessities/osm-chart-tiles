@@ -1,7 +1,86 @@
 #include "source.hpp"
-#include "../src/frames.hpp"
+#include "../src/public.hpp"
+#include <unordered_map>
 namespace osea::source {
 namespace {
+int64_t integer(const Json &v) {
+  require(v.is_number_integer(), "integer required");
+  if (v.is_number_unsigned())
+    require(v.get<uint64_t>() <= UINT32_MAX, "integer too large");
+  auto x = v.get<int64_t>();
+  require(x >= INT32_MIN && x <= INT32_MAX, "integer overflow");
+  return x;
+}
+// Copy the CBOR metadata in runs. Replace each pair of path arrays with
+// nulls so row indices stay fixed. Validate every length before allocation.
+Json decodeFrame(const Bytes &bytes, std::vector<Feature> &features,
+                 std::stop_token cancel,
+                 std::vector<std::pair<size_t, size_t>> *ranges = nullptr) {
+  Cursor cursor{bytes};
+  require(cursor.array() == 2, "bad frame");
+  cursor.skip(1); // string pool
+  require(cursor.array() == features.size(), "row count mismatch");
+  Bytes metadata;
+  size_t start = 0;
+  for (auto &f : features) {
+    require(cursor.array() == 11, "bad row");
+    for (unsigned field = 0; field < 8; ++field)
+      cursor.skip(3);
+    metadata.insert(metadata.end(), bytes.begin() + start,
+                    bytes.begin() + cursor.pos);
+    const auto begin = cursor.pos;
+    f.geometry = parsePaths(cursor, false, cancel);
+    f.realEdges = parsePaths(cursor, true, cancel);
+    if (ranges)
+      ranges->emplace_back(begin, cursor.pos);
+    metadata.insert(metadata.end(), 2, 0xf6);
+    start = cursor.pos;
+    cursor.skip(3); // visibility reason
+  }
+  require(cursor.pos == bytes.size(), "trailing CBOR");
+  metadata.insert(metadata.end(), bytes.begin() + start, bytes.end());
+  return Json::from_cbor(metadata);
+}
+void workingRows(const Json &doc, std::vector<Feature> &features, unsigned kind,
+                 unsigned scale, std::stop_token cancel) {
+  const auto count = features.size();
+  auto &pool = doc.at(0);
+  auto &rows = doc.at(1);
+  require(pool.is_array() && rows.is_array() && rows.size() == count,
+          "row count mismatch");
+  auto str = [&](const Json &idx) {
+    return pool.at(size_t(integer(idx))).get<std::string>();
+  };
+  for (size_t j = 0; j < rows.size(); ++j) {
+    poll(cancel);
+    auto &row = rows.at(j);
+    auto &f = features[j];
+    f.id = row.at(0);
+    f.type = str(row.at(1));
+    f.attributes = row.at(2);
+    f.source = Json::object();
+    require(f.attributes.is_object() &&
+                (!kind || f.attributes.at("scaleMinimum") == scale),
+            "scale mismatch");
+    for (auto &kv : row.at(3))
+      require(f.source.emplace(str(kv.at(0)), str(kv.at(1))).second,
+              "duplicate source");
+    for (auto &a : row.at(4))
+      f.associations.push_back({a.at(0), a.at(1)});
+    f.provenance = row.at(5);
+    const auto &anchor = row.at(6);
+    if (!anchor.is_null())
+      f.anchor = point(integer(anchor.at(0)), integer(anchor.at(1)));
+    f.ownsSymbol = row.at(7);
+    f.visibilityReason = row.at(10);
+  }
+}
+void decodeWorking(const Bytes &bytes, std::vector<Feature> &features,
+                   unsigned kind, unsigned scale, std::stop_token cancel,
+                   Limits) {
+  auto doc = decodeFrame(bytes, features, cancel);
+  workingRows(doc, features, kind, scale, cancel);
+}
 bool expectedTile(const Tile &t) {
   const auto &b = t.bounds;
   auto w = std::llround(b[0] * 1e7), s = std::llround(b[1] * 1e7);
@@ -90,8 +169,8 @@ std::vector<Tile> Catalog::query(Bounds b, bool display) const {
 }
 Stats read(const Tile &t, const Query &q, Visitor visit, Limits limits,
            std::stop_token cancel) {
-  return readFrames(1, 5, q.level.value_or(detail(q.scale)), t, q, visit,
-                    limits, cancel);
+  return readFrames(decodeWorking, 1, 5, q.level.value_or(detail(q.scale)), t,
+                    q, visit, limits, cancel);
 }
 void verify(const Tile &t, Limits l, std::stop_token stop) {
   poll(stop);
@@ -105,17 +184,154 @@ void verify(const Tile &t, Limits l, std::stop_token stop) {
     source::read(t, q, [](Feature &&) {}, l, stop);
   }
 }
-} // namespace osea
+} // namespace osea::source
 
 namespace osea::source {
-// Working cells are already grouped by inclusive SCAMIN. Preserve the
-// independent compressed frames and all their provenance without a transcode.
+namespace {
+using namespace vocabulary;
+template <auto &entries> uint16_t code(std::string_view text) {
+  static const auto codes = [] {
+    std::unordered_map<std::string_view, uint16_t> result;
+    for (auto [id, spelling] : entries)
+      require(result.emplace(spelling, uint16_t(id)).second,
+              "duplicate spelling");
+    return result;
+  }();
+  auto it = codes.find(text);
+  return it == codes.end() ? 0 : it->second;
+}
+
+struct FrameWriter {
+  std::unordered_map<std::string_view, uint32_t> index;
+  Json pool = Json::array();
+  Bytes body;
+  uint32_t intern(const std::string &s) {
+    auto [i, fresh] = index.emplace(s, index.size());
+    if (fresh)
+      pool.push_back(s);
+    return i->second;
+  }
+  void head(uint32_t n, uint8_t tag = 0) {
+    if (n < 24)
+      body.push_back(tag + n);
+    else {
+      unsigned size = n <= 255 ? 1 : n <= 65535 ? 2 : 4;
+      body.push_back(tag + (size == 1 ? 24 : size == 2 ? 25 : 26));
+      while (size)
+        body.push_back(uint8_t(n >> (8 * --size)));
+    }
+  }
+  void array(uint32_t size) { head(size, 0x80); }
+  void emit(const Json &v) { Json::to_cbor(v, body); }
+  template <auto &entries> void key(const std::string &name) {
+    if (auto id = code<entries>(name))
+      head(id);
+    else {
+      array(2);
+      head(0);
+      head(intern(name));
+    }
+  }
+  void reason(const std::string &s) {
+    array(2);
+    constexpr std::string_view mid = " extent ", tail = "m range 0.000000NM";
+    std::string_view text = s;
+    auto pos = text.find(mid);
+    if (pos != text.npos && text.ends_with(tail)) {
+      if (auto id = code<reasonNames>(text.substr(0, pos))) {
+        auto digits = text.substr(pos + mid.size());
+        if (digits.size() > tail.size()) {
+          digits.remove_suffix(tail.size());
+          uint32_t n{};
+          auto end = digits.data() + digits.size();
+          auto result = std::from_chars(digits.data(), end, n);
+          if (result.ec == std::errc{} && result.ptr == end &&
+              (digits.size() == 1 || digits.front() != '0')) {
+            head(id);
+            head(n);
+            return;
+          }
+        }
+      }
+    }
+    head(0);
+    head(intern(s));
+  }
+};
+} // namespace
+
+// Every selected frame, including identical passage rows and all surfaces,
+// crosses the same boundary. Only the checked E7 path bytes are copied.
+std::vector<uint8_t> publicFrame(const Block &block) {
+  const Limits limits;
+  const auto limit = block.kind ? limits.blockBytes : limits.surfaceBytes;
+  require(block.kind <= 1 && block.count &&
+              block.count <= (block.kind ? 64u : 2u) && block.size &&
+              block.size <= limit &&
+              block.compressed.size() <= limits.blockBytes,
+          "bad working block");
+  Bytes input(block.size);
+  auto &data = block.compressed;
+  require(ZSTD_findFrameCompressedSize(data.data(), data.size()) ==
+                  data.size() &&
+              ZSTD_decompress(input.data(), input.size(), data.data(),
+                              data.size()) == block.size,
+          "bad compressed input");
+  std::vector<Feature> baseline(block.count);
+  std::vector<std::pair<size_t, size_t>> ranges;
+  auto doc = decodeFrame(input, baseline, {}, &ranges);
+  workingRows(doc, baseline, block.kind, block.scale, {});
+  FrameWriter w;
+  w.array(block.count);
+  for (size_t i = 0; i < block.count; ++i) {
+    const auto &f = baseline[i];
+    const auto &row = doc.at(1).at(i);
+    w.array(11);
+    w.emit(row.at(0));
+    w.key<classNames>(f.type);
+    w.array(2 * (f.attributes.size() - block.kind));
+    for (const auto &[k, v] : f.attributes.items()) {
+      if (block.kind && k == "scaleMinimum") {
+        require(v.is_number_unsigned() && v == block.scale, "inexact SCAMIN");
+        continue;
+      }
+      w.key<attributeNames>(k);
+      w.emit(v);
+    }
+    w.array(2 * f.source.size());
+    for (const auto &[k, v] : f.source.items()) {
+      w.key<sourceNames>(k);
+      w.head(w.intern(v.get_ref<const std::string &>()));
+    }
+    w.array(2 * f.associations.size());
+    for (auto &a : f.associations) {
+      w.key<associationNames>(a.type);
+      w.emit(a.target);
+    }
+    for (size_t j = 5; j <= 7; ++j)
+      w.emit(row.at(j));
+    auto [begin, end] = ranges[i];
+    w.body.insert(w.body.end(), input.begin() + begin, input.begin() + end);
+    w.reason(f.visibilityReason);
+  }
+  Bytes raw{0x83, 3};
+  Json::to_cbor(w.pool, raw);
+  raw.insert(raw.end(), w.body.begin(), w.body.end());
+  require(raw.size() <= limit, "oversize public frame");
+  std::vector<Feature> check(block.count);
+  decodePublic(raw, check, block.kind, block.scale, {}, limits);
+  require(check == baseline, "public frame changed ordered features");
+  return raw;
+}
+
 Json unpack(const Block &block, std::vector<Feature> &paths) {
-  require(block.kind == 1 && block.count && block.count <= 64 &&
-              block.size && block.size <= Limits{}.blockBytes, "bad working frame");
+  require(block.kind == 1 && block.count && block.count <= 64 && block.size &&
+              block.size <= Limits{}.blockBytes,
+          "bad working frame");
   Bytes buf(block.size);
   auto &data = block.compressed;
-  require(ZSTD_decompress(buf.data(), buf.size(), data.data(), data.size()) == block.size,
+  require(ZSTD_decompress(buf.data(), buf.size(), data.data(), data.size()) ==
+              block.size,
           "invalid compressed working frame");
   paths.resize(block.count);
   return decodeFrame(buf, paths, {});
@@ -125,7 +341,8 @@ void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
   Input input(tile, {});
   const auto header = input.get(0, 28);
   require(le(header.data()) == 0x4145534f && le(&header[4]) == 0x10001 &&
-              bbox(&header[8]) == tile.bounds, "invalid working tile");
+              bbox(&header[8]) == tile.bounds,
+          "invalid working tile");
   unsigned n = le(&header[24]);
   require(n >= 5 && n <= Limits{}.maxBlocks, "invalid source directory");
   auto dir = input.get(28, 36ull * n);
@@ -136,7 +353,8 @@ void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
     require(off == expected && size && size <= Limits{}.blockBytes &&
                 expected + size <= input.size &&
                 (i < 5 ? !p[0] && p[1] == i && !scale
-                       : p[0] == 1 && !p[1] && scale), "bad source block");
+                       : p[0] == 1 && !p[1] && scale),
+            "bad source block");
     expected += size;
     // Every detail band can reuse the same corrected Full frame. A public
     // chart contains one surface, independent of its band table ordinal.
