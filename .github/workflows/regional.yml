@@ -35,7 +35,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Use the configuration pinned by the coordinator
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: bash tools/actions.sh producer-config
       - uses: actions/download-artifact@v4
         with:
           name: plan

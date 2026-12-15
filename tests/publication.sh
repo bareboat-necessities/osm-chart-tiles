@@ -43,6 +43,9 @@ build original
             repos/*/actions/artifacts/17/zip) cat a.zip ;;
             repos/*/actions/artifacts/18/zip) cat b.zip ;;
             repos/*/actions/artifacts/19/zip) cat c.zip ;;
+            repos/*/actions/artifacts/20/zip) cat plan.zip ;;
+            repos/*/actions/runs/43) cat parent ;;
+            repos/*/actions/workflows/coast.yml/runs\?*) cat prior ;;
             *) return 1 ;;
         esac
     }
@@ -82,6 +85,60 @@ build original
     [[ -z $(missing_inputs "$plan" available) ]]
     mv originals pages
     state=$PWD
+    # A detached retry may reuse all of a matching producer's bins and
+    # journal. Unrelated files, PRs and different dated plans are excluded.
+    (
+        git init -q
+        mkdir config
+        echo pinned > config/policy
+        git add config
+        git -c user.name=fixture -c user.email=fixture@example.org commit -q -m producer
+        export GITHUB_REPOSITORY=$repo GITHUB_REF=refs/heads/main GITHUB_OUTPUT=$PWD/restored PARENT=43 SOURCE=a
+        jq -n --arg repo "$repo" --arg sha "$(git rev-parse HEAD)" '
+            {head_repository:{full_name:$repo},head_branch:"main",head_sha:$sha,
+             path:".github/workflows/coast.yml",event:"push",id:43}' > parent
+        jq '{workflow_runs:[. + {id:42}]}' parent > prior
+        echo updated > config/policy
+        git -c user.name=fixture -c user.email=fixture@example.org commit -qam updated
+        REVISION=$(jq -r .head_sha parent) bash tools/actions.sh producer-config
+        [[ $(cat config/policy) == pinned ]]
+        git restore -- config
+        cp "$plan" plan.json
+        zip -q plan.zip plan.json
+        cp pages initial
+        jq --arg h "$(hash_file plan.zip)" \
+            '.[0].artifacts += [{name:"plan",expired:false,id:20,digest:("sha256:"+$h)}]' initial > pages
+        bash tools/actions.sh restore-routed
+        [[ $(cat restored) == restored=true && ! -e routed/a.9.9.route.zst ]]
+        [[ $(cat config/policy) == pinned ]]
+        cmp "$root/a.versions" routed/a.versions
+        mv routed recovered
+        rm restored
+        cp a.zip clean.zip
+        echo damaged > a.versions
+        zip -q a.zip a.versions
+        jq --arg h "$(hash_file a.zip)" '(.[0].artifacts[] | select(.id==17)).digest="sha256:"+$h' pages > new
+        mv pages valid
+        mv new pages
+        reject bash tools/actions.sh restore-routed
+        mv clean.zip a.zip
+        mv valid pages
+        jq '.sources.a="different-date"' "$plan" > plan.json
+        bash tools/actions.sh restore-routed
+        cp "$plan" plan.json
+        jq '{workflow_runs:[. + {id:42,event:"pull_request"}]}' parent > prior
+        bash tools/actions.sh restore-routed
+        jq '{workflow_runs:[. + {id:42}]}' parent > prior
+        mkdir generator
+        echo changed > generator/routing.cpp
+        git add generator/routing.cpp
+        git -c user.name=fixture -c user.email=fixture@example.org commit -q -m changed
+        jq --arg sha "$(git rev-parse HEAD)" '.head_sha=$sha' parent > new
+        mv new parent
+        bash tools/actions.sh restore-routed
+        [[ ! -e restored && ! -e routed ]]
+        mv initial pages
+    )
     artifacts 42 > producer
     jq -n --arg h "$(hash_file c.zip)" '{"pbf-c":{id:19,digest:("sha256:"+$h)}}' > retries
     available_inputs retries producer > available

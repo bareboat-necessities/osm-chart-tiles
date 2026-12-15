@@ -3,9 +3,7 @@
 set -euo pipefail
 source tools/actions.sh
 [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $SOURCE =~ ^[0-9]+$ ]]
-api "actions/runs/$SOURCE" |
-    jq -e --arg repo "$repo" '.head_branch=="main" and .head_repository.full_name==$repo and
-        .path==".github/workflows/coast.yml" and (.event=="push" or .event=="schedule" or .event=="workflow_dispatch")' >/dev/null
+api "actions/runs/$SOURCE" | trusted_producers | jq -se 'length == 1' >/dev/null
 state=$(mktemp -d)
 trap 'rm -r "$state"' EXIT
 inbox=$state/inbox
