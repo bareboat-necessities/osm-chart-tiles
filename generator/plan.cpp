@@ -2,26 +2,8 @@
 #include <ctime>
 #include <iomanip>
 namespace chart {
-// Original grid signatures use a space after separators, including
-// between array elements. Leave quoted punctuation untouched.
 string signature(const J &p) {
-  auto s = J::array({p, cfg("basemap").at("sha256")}).dump(-1, ' ', true);
-  bool quoted = false, escape = false;
-  string out;
-  for (char ch : s) {
-    out += ch;
-    if (quoted && escape) {
-      escape = false;
-      continue;
-    }
-    if (ch == '\\' && quoted)
-      escape = true;
-    if (ch == '"')
-      quoted = !quoted;
-    if (!quoted && (ch == ',' || ch == ':'))
-      out += ' ';
-  }
-  return hash(out);
+  return hash(serial(J::array({p, cfg("basemap").at("sha256")})));
 }
 namespace {
 using Work = pair<Cell, Names>;
@@ -205,12 +187,6 @@ bool planning(const Names &a) {
     string url = *p.at("sources").begin();
     auto day = url.substr(url.size() - 14, 6);
     auto expected = pinned("", day);
-    // Dispatched before the native pipeline landed. All other fields must
-    // still match the locally reconstructed producer plan byte for byte.
-    if (!p.contains("translationSha256"))
-      for (auto k :
-           {"translationSha256", "bindingIndex", "roadMetres", "shoreMetres"})
-        expected.erase(k);
     check(day.find_first_not_of("0123456789") == string::npos && p == expected,
           "unexpected producer plan");
     save(a[2], serial(regional(std::move(p))));
@@ -273,21 +249,16 @@ J schedule(const J &plan, const J &available, const J &scheduled,
   }
   J matrix = J::array();
   for (auto &g : groups) {
-    Names main;
     J extra = J::array();
     for (auto &key : g.inputs) {
       auto &item = available.at("pbf-" + key);
       if (item.contains("recovered"))
         extra.push_back({{"id", item.at("id")}, {"digest", item.at("digest")}});
-      else
-        main.push_back(key);
     }
-    matrix.push_back(
-        {{"key", g.ids.front()},
-         {"members", g.ids},
-         {"cells", g.cells},
-         {"pattern", main.empty() ? "" : "pbf-@(" + join(main, "|") + ")"},
-         {"recovered", extra.dump()}});
+    matrix.push_back({{"key", g.ids.front()},
+                      {"members", g.ids},
+                      {"cells", g.cells},
+                      {"recovered", extra.dump()}});
   }
   return matrix;
 }

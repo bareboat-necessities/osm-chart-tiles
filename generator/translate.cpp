@@ -1,4 +1,4 @@
-#include "native.hpp"
+#include "pipeline.hpp"
 #include <atomic>
 #include <cstring>
 #include <fcntl.h>
@@ -321,7 +321,7 @@ struct Basemap {
     }
     auto controls = readJson(config / "europe-v1.json");
     band = controls.at("shoreMetres");
-    roadBand = controls.value("roadMetres", 200.);
+    roadBand = controls.at("roadMetres");
     check(roadBand >= 0 && roadBand <= 1000,
           "invalid waterfront road distance");
   }
@@ -754,6 +754,7 @@ void windows(const File &cache, const File &out, const vector<string> &regions,
                               : File{},
                           validation);
         r.tile["region"] = region;
+        r.tile["seams"] = seams(bounds(x, y), r.edges);
         tiles.push_back(r.tile);
         mergeStats(total, r.stats);
         for (auto key : {"waterCorrections", "rejectedNautical"})

@@ -31,7 +31,7 @@ jobs:
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
-      REGION: ${{ matrix.key }}
+      MEMBERS: ${{ toJSON(matrix.members) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -41,14 +41,6 @@ jobs:
           name: plan
           run-id: ${{ inputs.source }}
           github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v4
-        if: matrix.pattern != ''
-        with:
-          pattern: ${{ matrix.pattern }}
-          path: routed
-          merge-multiple: true
-          run-id: ${{ inputs.source }}
-          github-token: ${{ github.token }}
       - uses: actions/cache/restore@v4
         id: surface
         with:
@@ -56,15 +48,13 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - name: Download recovered dependencies
-        if: matrix.recovered != '[]'
+      - name: Download and verify all regional inputs
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
           RECOVERED: ${{ matrix.recovered }}
-        run: bash tools/actions.sh recover
+        run: bash tools/actions.sh inputs
       - name: Verify the plan and build the complete regions
-        env:
-          MEMBERS: ${{ toJSON(matrix.members) }}
         run: |
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
             bash tools/sources.sh surface cache

@@ -14,7 +14,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 A later catalog can keep some tiles of an immutable pack while other tiles move to a different pack. Optional `assets[pack].unused` is the sorted list of maximal unreferenced intervals as `[byteOffset, byteLength]` pairs. An absent field is an empty list. Offsets refer to the original pack. Every byte must belong either to one active interval or to a declared unused interval. The reader rejects overlaps, out-of-bounds slices and undeclared gaps. Never discover tiles by scanning a pack. The catalog is authoritative. A complete download of a retained pack can include superseded bytes.
 
-Previous prerelease readers require contiguous active slices. Upgrade before using a catalog with unused intervals. The individual .osea files and Zstandard frames are unchanged. An update reuses local packs by their original hashes.
+The publisher requires the current mapping, SCAMIN policy, binding digest and stored edge signatures. Updates reuse packs by their original hashes.
 
 ## Tile header and block directory
 
@@ -65,7 +65,7 @@ Paths are flat arrays `[kind, dx, dy, ...]`. Restart the accumulator at (0, 0) f
 
 Artificial polygon edges are for filling. Stroke field 9, computed by clipping the original boundary, to avoid drawing tile edges. The resolved LandArea carries the shared shoreline. The matching UnsurveyedArea carries no duplicate stroke. Thematic areas may overlap both surfaces. Related components share an assembly threshold. Read field 4 in both directions for feature links. Contact information is a forward link into the containing row's information map. A raw OSM member reference in field 5 is provenance and can refer to an object without its own semantic row.
 
-## Compatibility and error handling
+## Validation and error handling
 
 Reject unsupported major formats, schemas, catalog extension versions, invalid references, bad lengths, invalid grid locations and noncontiguous frames. Within extension version 1, skip unfamiliar `osea:` fields for display and preserve them for inspection. Catalog hashes cover the directory as well as compressed payloads. Verify the complete slice before trusting a new cache entry. Digests detect corruption and do not authenticate a publisher by themselves.
 
@@ -82,7 +82,7 @@ Each job's preservation counts cover all its padded cells. A crossing feature ca
 
 The stable catalog is an immediately usable snapshot. Only entries in `tiles` are installed. `progress` records the target plan digest, expected region count, pending region keys and whether the refresh has completed. Pending regions can still have older usable cells. Read availability from the tile list. A no-change refresh can leave the previous manifest in place. The workflow log records checks that involved no uploads.
 
-A coastal region groups up to 72 cells with identical padded input dependencies. Coordinates and tile IDs remain independent of grouping. The ordered extract table stays fixed across regions. Resolve provenance through `sourceOrder` and look for the resulting key in `sources[region].revisions` first, then `sourceInventory`. This preserves older source revisions during a rolling update. Each committed region identifies its plan via `sources[region].planSha256`. Original sample windows use their own local `inputs`, `view` and SCAMIN policy until replaced.
+A coastal region groups up to 72 cells with identical padded input dependencies. Coordinates and tile IDs remain independent of grouping. The ordered extract table stays fixed across regions. Resolve provenance through `sourceOrder` and look for the resulting key in `sources[region].revisions` first, then `sourceInventory`. This preserves older source revisions during a rolling update. Each committed region identifies its plan via `sources[region].planSha256`.
 
 Each tile carries four `seams` hashes named W, E, S and N. Each hashes five ordered level/signature pairs. The signature hashes the concatenated normalized WKB of merged, collinear-simplified land and real shoreline intervals in E7 coordinates. Ignore isolated points of tangency. Compare the land on the west or south side by taking the symmetric difference with real shoreline intervals on the east or north tile. Both sides must independently record coincident real edges and show opposite surfaces there. In an all-water cell the water row carries any coincident real edges. A shared edge must agree with the adjacent published tile or its simultaneous replacement. Unmatched exterior edges remain available for the next batch. A raw worker subset tagged `regionalBatch` is never a publishable catalog.
 

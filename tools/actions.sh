@@ -48,10 +48,32 @@ dispatch() {
     jq -er '.workflow_run_id|numbers' <<< "$result"
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
-    [[ $1 == recover ]]
-    # Standalone workers do not run the coordinator's state setup. Give
-    # retry its own scratch directory for partially downloaded archives.
+    [[ $1 == inputs ]]
     state=$(mktemp -d)
     trap 'rm -r "$state"' EXIT
-    while read -r item; do unpack "$item" routed routed; done < <(jq -c '.[]' <<< "$RECOVERED")
+    # A European producer exceeds one page of artifacts. Resolve the exact
+    # input set for the group, including extracts routed by retry runs.
+    jq -er --argjson members "$MEMBERS" '
+        .jobs as $jobs |
+        [$members[] as $key | $jobs[$key].inputs[]] | unique[] |
+        if test("^[a-z0-9_-]+$") then . else error("invalid input key") end
+    ' regions.json > "$state/inputs"
+    jq -c '.[]' <<< "$RECOVERED" > "$state/retries"
+    while read -r item; do
+        unpack "$item" routed routed </dev/null
+    done < "$state/retries"
+    artifacts "$SOURCE" > "$state/list"
+    while read -r key; do
+        if [[ ! -f routed/$key.json ]]; then
+            item=$(jq -ce --arg k "pbf-$key" '.[$k]' "$state/list") || {
+                echo "Missing pbf-$key in run $SOURCE" >&2
+                exit 1
+            }
+            unpack "$item" routed routed </dev/null
+        fi
+        [[ -s routed/$key.json && -f routed/$key.versions ]] || {
+            echo "Incomplete routed input $key" >&2
+            exit 1
+        }
+    done < "$state/inputs"
 fi
