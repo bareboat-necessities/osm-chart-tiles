@@ -16,8 +16,9 @@ unpack() {
     id=$(jq -er '.id|numbers' <<< "$item")
     digest=$(jq -er '.digest|select(test("^sha256:[a-f0-9]{64}$"))' <<< "$item")
     mkdir -p "$dest"
-    tmp=$(mktemp -d)
+    tmp=$(mktemp -d "$state/unpack.XXXXXXXX")
     retry api "actions/artifacts/$id/zip" > "$tmp/artifact.zip"
+    rm -f "$state/retry.tmp"
     [[ sha256:$(hash_file "$tmp/artifact.zip") == "$digest" ]]
     # Materialize only regular flat files, never links, paths or programs.
     unzip -Z1 "$tmp/artifact.zip" > "$tmp/names"
@@ -38,6 +39,7 @@ unpack() {
                     .jobs as $jobs | $members[] as $key | $jobs[$key].cells[] |
                     select(.[1]|index($src)) | "\($src).\(.[0][0]).\(.[0][1]).route.zst"
                 ' regions.json > "$tmp/bins"
+                if [[ -n ${5:-} ]]; then LC_ALL=C sort -u "$tmp/bins" > "$5"; fi
                 mapfile -t selected < <(grep -Fx -f "$tmp/bins" "$tmp/names")
                 selected+=("$source.json" "$source.versions")
             fi
@@ -66,6 +68,51 @@ dispatch() {
 available_inputs() {
     jq -s '.[0]+.[1]' "$1" "$2"
 }
+trusted_producers() {
+    jq -c --arg repo "$repo" '
+        select(.head_branch=="main" and .head_repository.full_name==$repo and
+        .path==".github/workflows/coast.yml" and (.event=="push" or .event=="schedule" or .event=="workflow_dispatch"))'
+}
+# Compare against the producer that built the retry's tools. A retry can
+# run on a newer main checkout while that production run is still active.
+restore_routed() {
+    local parent=$1 key=$2 revision run sha item plan=$PWD/plan.json
+    [[ $parent =~ ^[0-9]+$ && $key =~ ^[a-z0-9_-]+$ ]]
+    [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main ]]
+    jq -e --arg k "$key" '.pilot == null and (.sources[$k] | type == "string")' plan.json >/dev/null
+    revision=$(api "actions/runs/$parent" | trusted_producers | jq -er .head_sha)
+    [[ $revision =~ ^[0-9a-f]{40}$ ]]
+    api 'actions/workflows/coast.yml/runs?branch=main&status=completed&per_page=10' |
+        jq -c '.workflow_runs[]' | trusted_producers |
+        jq -r --argjson parent "$parent" 'select(.id < $parent) | [.id,.head_sha] | @tsv' > "$state/runs"
+    while read -r run sha; do
+        [[ $run =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || continue
+        git merge-base --is-ancestor "$sha" "$revision" || continue
+        git diff --quiet "$sha" "$revision" -- generator/{routing,model,geometry,plan}.cpp generator/{pipeline,native}.hpp || continue
+        artifacts "$run" > "$state/list"
+        item=$(jq -c --arg k "pbf-$key" 'select(.plan) | .[$k] // empty' "$state/list")
+        [[ -n $item ]] || continue
+        unpack "$(jq -c .plan "$state/list")" "$state" plan
+        cmp -s plan.json "$state/plan.json" || continue
+        # Extract only the planned bins, journal and manifest, never tools.
+        MEMBERS=$(jq -c '.jobs | keys' regions.json)
+        unpack "$item" "$state/routed" routed "$key" "$state/bins" </dev/null
+        (
+            cd "$state/routed"
+            jq -er '.files | keys[]' "$key.json" | cmp - "$state/bins"
+            jq -er --arg k "$key" --slurpfile plan "$plan" '
+                select(.url==$plan[0].sources[$k] and (.sha256|test("^[0-9a-f]{64}$"))) |
+                select([.revisionSha256, (.files[] | select(.!=null))] | all(test("^[0-9a-f]{64}$"))) |
+                (.revisionSha256+"  "+$k+".versions"),
+                (.files | to_entries[] | select(.value!=null) | .value+"  "+.key)
+            ' "$key.json" | sha256sum --strict --status -c -
+        )
+        mv "$state/routed" routed
+        echo "Verified $key from matching Coastal Europe run $run"
+        echo 'restored=true' >> "$GITHUB_OUTPUT"
+        return
+    done < "$state/runs"
+}
 missing_inputs() {
     jq -r --slurpfile available "$2" '
         .jobs as $jobs | .sources | keys[] as $k |
@@ -88,6 +135,10 @@ retry_list() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     state=$(mktemp -d)
     trap 'rm -r "$state"' EXIT
+    if [[ $1 == restore-routed ]]; then
+        restore_routed "$PARENT" "$SOURCE"
+        exit 0
+    fi
     if [[ $1 == retry-list ]]; then
         [[ $GITHUB_RUN_ID =~ ^[0-9]+$ ]]
         # Allow for a lag between artifact upload and API visibility.
