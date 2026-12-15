@@ -8,7 +8,7 @@ struct Block {
   size_t size;
   std::vector<uint8_t> compressed;
 };
-void select(const Tile &, unsigned band, unsigned minimum, std::vector<Block> &);
+void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {
   std::optional<unsigned> level;

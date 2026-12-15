@@ -467,7 +467,7 @@ Paths deltas(const vector<osea::Path> &source) {
 // same scale. Move only qualifying rows and never append a second copy.
 void promote(Block &&block, unsigned band, vector<Block> &out) {
   auto floor = osea::bands.at(band - 1).floor;
-  if (!block.kind || block.scale < 29999 || block.scale >= osea::bands.at(band - 2).floor) {
+  if (!block.kind || block.scale >= osea::bands.at(band - 2).floor) {
     out.push_back(std::move(block));
     return;
   }
@@ -481,9 +481,13 @@ void promote(Block &&block, unsigned band, vector<Block> &out) {
   map<unsigned, vector<size_t>> groups;
   for (size_t i = 0; i < rows.size(); ++i) {
     const auto &row = rows[i];
+    const auto &kind = get(row.at(1));
+    // Skip ordinary context only after identifying its type. Even the
+    // lowest visibility frames can also contain a short navigation line.
+    if (block.scale <= floor && (kind == "Building" || kind == "Road")) continue;
     J tags = J::object();
     for (auto &kv : row.at(3)) tags[get(kv.at(0))] = get(kv.at(1));
-    unsigned scale = passageScale(get(row.at(1)), tags, block.scale);
+    unsigned scale = passageScale(kind, tags, block.scale);
     if (scale > floor) groups[scale].push_back(i);
   }
   if (groups.empty()) return;
@@ -513,11 +517,11 @@ void promote(Block &&block, unsigned band, vector<Block> &out) {
 
 void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out) {
   if (band == 6) {
-    osea::source::select(tile, band, 1, out);
+    osea::source::select(tile, band, out);
     return;
   }
   vector<Block> input;
-  osea::source::select(tile, band, std::min(29999u, osea::bands.at(band - 1).floor + 1), input);
+  osea::source::select(tile, band, input);
   for (auto &block : input) {
     // Retain ordinary local records already in the selected band.
     promote(std::move(block), band, out);
@@ -544,10 +548,37 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
     }
   };
   set<string> ids;
-  map<string, vector<XY>> labels;
-  auto remember = [&](const J &tags, XY xy) {
-    for (auto key : {"name", "name:en", "wikidata"})
-      if (!str(tags, key).empty()) labels[str(tags, key)].push_back(xy);
+  // Match before a pool is flushed. The OSM label keeps its own name,
+  // provenance and geometry, and the broader of the two visibility ranges.
+  map<string, vector<const Reference *>> labels;
+  vector<const Reference *> references;
+  set<const Reference *> matched;
+  for (const auto &r : geography) {
+    const auto &o = r.object;
+    if (unsigned(r.component.scale) <= floor || !touches(o.box, b)) continue;
+    if (dim(o.geometry.get()) == 0) {
+      if (!owns(b, o.xy)) continue;
+      for (auto key : {"name", "wikidata"})
+        if (!str(o.tags, key).empty()) labels[str(o.tags, key)].push_back(&r);
+    }
+    references.push_back(&r);
+  }
+  auto match = [&](const J &tags, XY xy, unsigned scale, const string &kind) {
+    for (auto key : {"name", "name:en", "wikidata"}) {
+      auto it = labels.find(str(tags, key));
+      if (it == labels.end()) continue;
+      for (auto *r : it->second) {
+        const auto &p = r->object.xy;
+        if (str(tags, "wikidata").empty() ||
+            str(tags, "wikidata") != str(r->object.tags, "wikidata")) {
+          if (r->component.kind != kind || std::hypot(p[0] - xy[0], p[1] - xy[1]) >= .25)
+            continue;
+        }
+        matched.insert(r);
+        scale = std::max(scale, unsigned(r->component.scale));
+      }
+    }
+    return scale;
   };
   osea::source::Query query;
   query.surfaces = false;
@@ -577,7 +608,7 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
             !owns(b, xy) || !ids.insert(f.id).second) return;
         paths = {{0, f.anchor->lonE7, f.anchor->latE7}};
       }
-      if (owner) remember(f.source, xy);
+      if (owner) scale = match(f.source, xy, scale, f.type);
       Object o;
       o.tags = std::move(f.source);
       o.origin = std::move(f.provenance);
@@ -591,24 +622,18 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       push(f.id, c, paths, o, owner, light ? cell->display : b);
     });
   auto frame = rect(b);
-  for (auto &r : geography) {
-    auto &o = r.object;
-    if (unsigned(r.component.scale) <= floor || !touches(o.box, b)) continue;
+  // Among matching supplemental labels, keep the broadest first.
+  std::stable_sort(references.begin(), references.end(), [](auto *a, auto *z) {
+    return a->component.scale > z->component.scale;
+  });
+  for (auto *r : references) {
+    if (matched.contains(r)) continue;
+    const auto &o = r->object;
     bool label = dim(o.geometry.get()) == 0;
-    if (label) {
-      auto near = [&](const string &key) {
-        auto it = labels.find(str(o.tags, key));
-        if (it == labels.end()) return false;
-        return std::ranges::any_of(it->second, [&](XY p) {
-          return key == "wikidata" || std::hypot(p[0] - o.xy[0], p[1] - o.xy[1]) < .25;
-        });
-      };
-      if (!owns(b, o.xy) || near("name") || near("wikidata")) continue;
-      remember(o.tags, o.xy);
-    }
+    if (label) match(o.tags, o.xy, r->component.scale, r->component.kind);
     Shape shape;
     fragment(shape, o.geometry.get(), b, frame.get());
-    if (!shape.paths.empty()) push(o.key, r.component, shape.paths, o, label, b);
+    if (!shape.paths.empty()) push(o.key, r->component, shape.paths, o, label, b);
   }
   for (auto &[scale, pool] : pools)
     if (!pool.rows.empty())

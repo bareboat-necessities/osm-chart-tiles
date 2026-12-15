@@ -18,6 +18,23 @@
   </node>
   <node id="8103" version="1" lon="4.16" lat="52.17"/>
   <node id="8104" version="1" lon="4.32" lat="52.18"/>
+  <node id="8105" version="1" lon="4.206" lat="52.12">
+    <tag k="place" v="city"/><tag k="name" v="Port City"/>
+  </node>
+  <node id="8106" version="1" lon="4.35" lat="52.12"/>
+  <node id="8107" version="1" lon="4.351" lat="52.12"/>
+  <node id="8110" version="1" lon="4.3500" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8111" version="1" lon="4.3501" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8112" version="1" lon="4.3502" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8113" version="1" lon="4.3503" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8114" version="1" lon="4.3504" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8115" version="1" lon="4.3505" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8116" version="1" lon="4.3506" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8117" version="1" lon="4.3507" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <way id="8199" version="1">
+    <nd ref="8106"/><nd ref="8107"/>
+    <tag k="seamark:type" v="navigation_line"/>
+  </way>
   <way id="8200" version="1">
     <nd ref="8103"/><nd ref="8104"/>
     <tag k="waterway" v="fairway"/>

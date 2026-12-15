@@ -120,7 +120,7 @@ Json unpack(const Block &block, std::vector<Feature> &paths) {
   paths.resize(block.count);
   return decodeFrame(buf, paths, {});
 }
-void select(const Tile &tile, unsigned band, unsigned minimum, std::vector<Block> &out) {
+void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
   require(band >= 3 && band <= bands.size(), "invalid passage band");
   Input input(tile, {});
   const auto header = input.get(0, 28);
@@ -140,7 +140,7 @@ void select(const Tile &tile, unsigned band, unsigned minimum, std::vector<Block
     expected += size;
     // Every detail band can reuse the same corrected Full frame. A public
     // chart contains one surface, independent of its band table ordinal.
-    if (i < 5 ? band >= 4 && i == bands.back().surface : scale >= minimum)
+    if (i >= 5 || (band >= 4 && i == bands.back().surface))
       out.push_back({p[0], 0, le(p + 2, 2), scale, bbox(p + 8), le(p + 32),
                      input.get(off, size)});
   }
