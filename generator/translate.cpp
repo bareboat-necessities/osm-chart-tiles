@@ -61,6 +61,7 @@ struct Sheet {
     }
   }
 };
+Geo surface(Geo g);
 Geo cut(Raw src, Box window, Raw frame) {
   auto b = extent(src);
   if (!touches(b, window))
@@ -74,6 +75,10 @@ Geo cut(Raw src, Box window, Raw frame) {
                               window[3]));
   else
     g = clone(src);
+  // Waterway relations can contain both riverbanks and channel lines.
+  // Node only the area mask against the tile frame. The original feature
+  // keeps all its components for encoding.
+  g = surface(std::move(g));
   if (empty(g.get()))
     return g;
   if (!valid(g.get()))
