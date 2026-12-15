@@ -7,6 +7,11 @@ on:
     paths:
       - tools/bands.sh
       - generator/bands.*
+      - generator/geography.*
+      - generator/passage.cpp
+      - generator/encode.cpp
+      - generator/translate.cpp
+      - config/geography.json
       - src/reader.cpp
   workflow_run:
     workflows: [Coastal Europe, Publish ready coastal regions]

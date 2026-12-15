@@ -1,0 +1,35 @@
+<osm version="0.6">
+  <node id="8100" version="1" lon="4.11" lat="52.19">
+    <tag k="natural" v="bay"/>
+    <tag k="name" v="Outer Bay"/>
+  </node>
+  <node id="8101" version="1" lon="4.12" lat="52.19">
+    <tag k="man_made" v="lighthouse"/>
+    <tag k="seamark:type" v="light_major"/>
+    <tag k="seamark:light:character" v="Fl"/>
+    <tag k="seamark:light:range" v="19"/>
+    <tag k="name" v="West Light"/>
+  </node>
+  <node id="8102" version="1" lon="4.28" lat="52.19">
+    <tag k="seamark:type" v="light_minor"/>
+    <tag k="seamark:light:range" v="3"/>
+    <tag k="name" v="Local light"/>
+  </node>
+  <node id="8103" version="1" lon="4.16" lat="52.17"/>
+  <node id="8104" version="1" lon="4.32" lat="52.18"/>
+  <way id="8200" version="1">
+    <nd ref="8103"/><nd ref="8104"/>
+    <tag k="waterway" v="fairway"/>
+    <tag k="name" v="Marked Channel"/>
+  </way>
+  <way id="8201" version="1">
+    <nd ref="8103"/><nd ref="8104"/>
+    <tag k="waterway" v="canal"/>
+    <tag k="name" v="Shipping Canal"/>
+  </way>
+  <way id="8202" version="1">
+    <nd ref="8103"/><nd ref="8104"/>
+    <tag k="seamark:type" v="recommended_route_centreline"/>
+    <tag k="name" v="Inbound"/>
+  </way>
+</osm>

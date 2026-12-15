@@ -37,18 +37,18 @@ struct Pack {
     data.clear();
     rows.clear();
   }
-  void append(Box b, const Group &cells, const SheetReader &sheet) {
+  void append(Box b, const Group &cells, const SheetReader &sheet, const Geography &geography) {
     const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
     vector<Block> blocks;
-    if (sheet) {
-      auto land = sheet(b);
+    if (band <= 3) {
+      auto land = sheet(b, osea::bands.at(band - 1).surface);
       blocks.push_back(surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
     }
     if (band <= 2)
-      regionalNames(cells, b, band, blocks);
+      regionalNames(cells, b, band, geography, blocks);
     else
       for (auto t : cells)
-        osea::source::select(*t, band, blocks);
+        selectPassage(*t, band, blocks);
     Box display = b;
     size_t count = 0, raw = 0;
     for (const auto &block : blocks) {
@@ -118,6 +118,9 @@ void publishBands(const File &src, const File &cache, const File &out) {
       cat["sourceRegions"][str(tile, "id")] = tile.at("region");
   }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
+  const auto sheet = sheetReader(cache);
+  const auto geography = loadGeography(cache, cat);
+  cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance}};
   for (unsigned band = 1; band <= 6; ++band) {
     const auto &spec = osea::bands[band - 1];
     map<Box, Grid> areas;
@@ -132,13 +135,11 @@ void publishBands(const File &src, const File &cache, const File &out) {
           group(bounds(4 * x, 4 * y));
     for (auto &tile : input.tiles)
       group(tile.bounds).push_back(&tile);
-    SheetReader sheet;
-    if (band <= 3) sheet = sheetReader(cache, spec.surface);
     size_t start = cat.at("tiles").size();
     for (auto &[region, grid] : areas) {
       Pack pack{cat, out, band, region};
       for (auto &[box, cells] : grid)
-        pack.append(box, cells, sheet);
+        pack.append(box, cells, sheet, geography);
       pack.flush();
     }
     std::cout << spec.name << " " << cat.at("tiles").size() - start

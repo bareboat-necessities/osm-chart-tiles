@@ -12,12 +12,14 @@ The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/rel
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
-| 1 Overview | > 2,000,000 | 15° | Crude | Europe, ocean crossings and major geographic names |
-| 2 General | > 700,000 to 2,000,000 | 5° | Low | Offshore coastlines, islands and regional names |
-| 3 Coastal | > 200,000 to 700,000 | 1.25° | Medium | Coastal features, large bays and major aids |
+| 1 Overview | > 2,000,000 | 15° | Full, generalized | Countries and borders, capitals, major water bodies, islands and high summits |
+| 2 General | > 700,000 to 2,000,000 | 5° | Full, generalized | Regional names, rivers and major lighthouses in addition to Overview references |
+| 3 Coastal | > 200,000 to 700,000 | 1.25° | Full, generalized | Named bays and channels, fairways, routes, waterways and major aids |
 | 4 Approach | > 65,000 to 200,000 | 0.25° | High | Harbor entrances and waterways |
 | 5 Harbor | > 15,000 to 65,000 | 0.25° | Full | Port features, marks and facilities |
 | 6 Berthing | ≤ 15,000 | 0.25° | Full | Pier and slip detail, all retained records available for inspection |
+
+Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
 
 Overview and General cover the entire European envelope. The Coastal grid covers the parents of verified regional cells. The three closest bands cover exactly those cells. Background shoreline coverage does not imply complete thematic coverage.
 
@@ -96,6 +98,7 @@ bash tools/sources.sh freeze cache out --bathymetry
 "$OSEA_TRANSLATE" pack out out-release
 "$OSEA_TRANSLATE" audit out-release
 bash tools/measure.sh out out-release
+bash tools/sources.sh geography cache
 "$OSEA_TRANSLATE" bands out-release cache out-charts
 build/osea-inspect out-charts/catalog.json --verify
 ```
@@ -141,7 +144,7 @@ build/osea-source-inspect out-coast/product/catalog.json --verify
 
 To revise geographic coverage, run `bash tools/sources.sh grid coast cache config/coast-grid-v1.json`. Review changes to the input URLs and grid spans before committing. Each span stores the latitude row, first longitude column and exclusive last column in quarter degrees. The source index hash is independent of the monthly OSM revisions.
 
-Rebuild the inland selection separately with `bash tools/sources.sh grid inland cache config/inland-grid-v1.json`. The two pinned [Natural Earth](https://www.naturalearthdata.com/) public domain 1:10m layers select cells only. Their lines and polygons never enter the chart. The [additional grid](config/inland-grid-v1.json) excludes every cell already in the coastal plan. The existing source ordinals are kept and the new sources appended.
+Rebuild the inland selection separately with `bash tools/sources.sh grid inland cache config/inland-grid-v1.json`. The inland selector uses two pinned [Natural Earth](https://www.naturalearthdata.com/) public domain 1:10m layers. Neither river centerlines nor lake polygons from that selection enter the chart. The [additional grid](config/inland-grid-v1.json) excludes every cell already in the coastal plan. The existing source ordinals are kept and the new sources appended.
 
 For a repeat build, save the plan and each original PBF. Pass each saved PBF to `osea-translate route PLAN SOURCE PBF OUTPUT` and compare its hash to the published source inventory. Dated upstream URLs can expire.
 

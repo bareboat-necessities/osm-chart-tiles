@@ -39,7 +39,14 @@ surface() {
         done
         rm -r "$tmp"
         (cd "$cache/shp" && sha256sum -c --status <<< "$sums")
-    done < <(jq -c --arg mode "${2:-all}" '.levels | if $mode=="broad" then [.crude,.low,.medium] else . end | .[]' "$c")
+    done < <(jq -c --arg mode "${2:-all}" '.levels | if $mode=="broad" then [.full] else . end | .[]' "$c")
+}
+geography() {
+    local dir=$1/geography url sha
+    mkdir -p "$dir"
+    while read -r url sha; do
+        fetch "$url" "$dir/${url##*/}" "$sha" 16777216
+    done < <(jq -r '.[] | [.url,.sha256] | @tsv' "$config/geography.json")
 }
 freeze() {
     local cache=$1 out=$2 name=$3 refresh=$4
@@ -130,6 +137,7 @@ restore() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     case "$1" in
         surface) surface "$2" ;;
+        geography) geography "$2" ;;
         extract) fetch "$(jq -er --arg name "$3" '.sources[$name]' "$2")" "$4" "" 5368709120 ;;
         restore) restore "$2" "$3" ;;
         grid)

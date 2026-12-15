@@ -110,7 +110,17 @@ void verify(const Tile &t, Limits l, std::stop_token stop) {
 namespace osea::source {
 // Working cells are already grouped by inclusive SCAMIN. Preserve the
 // independent compressed frames and all their provenance without a transcode.
-void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
+Json unpack(const Block &block, std::vector<Feature> &paths) {
+  require(block.kind == 1 && block.count && block.count <= 64 &&
+              block.size && block.size <= Limits{}.blockBytes, "bad working frame");
+  Bytes buf(block.size);
+  auto &data = block.compressed;
+  require(ZSTD_decompress(buf.data(), buf.size(), data.data(), data.size()) == block.size,
+          "invalid compressed working frame");
+  paths.resize(block.count);
+  return decodeFrame(buf, paths, {});
+}
+void select(const Tile &tile, unsigned band, unsigned minimum, std::vector<Block> &out) {
   const auto &spec = bands.at(band - 1);
   Input input(tile, {});
   const auto header = input.get(0, 28);
@@ -128,7 +138,7 @@ void select(const Tile &tile, unsigned band, std::vector<Block> &out) {
                 (i < 5 ? !p[0] && p[1] == i && !scale
                        : p[0] == 1 && !p[1] && scale), "bad source block");
     expected += size;
-    if (i < 5 ? band >= 4 && i == spec.surface : scale > spec.floor)
+    if (i < 5 ? band >= 4 && i == spec.surface : scale >= minimum)
       out.push_back({p[0], 0, le(p + 2, 2), scale, bbox(p + 8), le(p + 32),
                      input.get(off, size)});
   }

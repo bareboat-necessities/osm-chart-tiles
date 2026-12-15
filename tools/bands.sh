@@ -25,6 +25,8 @@ export -f fetch hash_file
 export state
 xargs -n3 -P6 bash -euc 'fetch "$1" "$state/input/$2" "$3" 134217728' _ < "$state/downloads"
 surface "$state/cache" broad
+rm -f "$state/cache/basemap_full.tar.xz"
+geography "$state/cache"
 "$exe" bands "$state/input" "$state/cache" "$state/charts"
 rm -r "$state/input"
 publish_snapshot "$state/charts" | tee -a "$GITHUB_STEP_SUMMARY"
