@@ -23,6 +23,12 @@ static_assert(frozen(attributeNames, 76) == 0xfff7a643be2db48aULL);
 static_assert(frozen(associationNames, 3) == 0xa740b64fd3774120ULL);
 static_assert(frozen(sourceNames, 88) == 0x3e5d3f73b3ecd7a8ULL);
 static_assert(frozen(reasonNames, 8) == 0x966eeb0320a7b092ULL);
+static_assert(uint8_t(Producer::OpenStreetMap) == 1);
+static_assert(uint8_t(Product::EuropeanCharts) == 1);
+static_assert(productName == "osea-v3");
+static_assert(producerName == "© OpenStreetMap contributors");
+static_assert(spelling(Attribute::KScaleMinimum) == "scaleMinimum");
+static_assert(spelling(Source::KName) == "name");
 void check(bool ok) {
   if (!ok)
     throw std::runtime_error("unexpected v3 result");
@@ -40,7 +46,8 @@ int main(int argc, char **argv) try {
   auto t = tileIdentity("b6_0_0.osea");
   t.file = std::filesystem::path(argv[1]) / t.id;
   auto empty = Json::array();
-  Json strings = {"Custom:名", "Ångström / العربية", "arbitrary", "other"};
+  Json strings = {"Custom:名", "Ångström / العربية", "arbitrary", "other",
+                  "Building", "osea:coLocated"};
   Json literal = {0, 0};
   Json row = Json::array(
       {"n1",
@@ -108,6 +115,8 @@ int main(int argc, char **argv) try {
   Query q;
   q.surfaces = false;
   auto stats = read(t, q, [](Feature &&f) {
+    check(f.classCode == Class::KBuilding &&
+          f.associations.at(0).code == vocabulary::Association::KOsea_coLocated);
     check(f.type == "Building" && f.attributes.at("scaleMinimum") == 10000);
     check(f.attributes.at("featureName").is_null() &&
           !f.attributes.contains("absent"));
@@ -119,6 +128,23 @@ int main(int argc, char **argv) try {
                                 "0 extent 12m range 0.000000NM");
   });
   check(stats.blocks == 1 && stats.features == 1);
+  auto escaped = row;
+  escaped[1] = Json::array({0, 4});
+  escaped[4][0] = Json::array({0, 5});
+  write(escaped);
+  read(t, q, [](Feature &&f) {
+    check(f.classCode == Class::KBuilding &&
+          f.associations.at(0).code == vocabulary::Association::KOsea_coLocated);
+  });
+  escaped[1] = literal;
+  escaped[4][0] = literal;
+  write(escaped);
+  read(t, q, [](Feature &&f) {
+    check(f.classCode == Class::Literal && f.type == "Custom:名" &&
+          f.associations.at(0).code == vocabulary::Association::Literal &&
+          f.associations.at(0).type == "Custom:名");
+  });
+  write(row);
   Limits limits;
   limits.totalBytes = stats.decoded - 1;
   reject([&] { read(t, q, [](Feature &&) {}, limits); });
@@ -143,7 +169,7 @@ int main(int argc, char **argv) try {
     write(bad);
     reject(verifyTile);
   }
-  for (const auto &code : {Json(0), Json(-1), Json(4.5), Json::array({0, 4}),
+  for (const auto &code : {Json(0), Json(-1), Json(4.5), Json::array({0, 6}),
                            Json::array({2, 1})}) {
     auto bad = row;
     bad[1] = code;

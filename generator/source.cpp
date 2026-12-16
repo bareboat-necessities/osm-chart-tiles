@@ -57,6 +57,7 @@ void workingRows(const Json &doc, std::vector<Feature> &features, unsigned kind,
     auto &f = features[j];
     f.id = row.at(0);
     f.type = str(row.at(1));
+    f.classCode = vocabulary::lookup<vocabulary::classNames>(f.type);
     f.attributes = row.at(2);
     f.source = Json::object();
     require(f.attributes.is_object() &&
@@ -65,8 +66,10 @@ void workingRows(const Json &doc, std::vector<Feature> &features, unsigned kind,
     for (auto &kv : row.at(3))
       require(f.source.emplace(str(kv.at(0)), str(kv.at(1))).second,
               "duplicate source");
-    for (auto &a : row.at(4))
-      f.associations.push_back({a.at(0), a.at(1)});
+    for (auto &a : row.at(4)) {
+      auto &link = f.associations.emplace_back(Association{a.at(0), a.at(1)});
+      link.code = vocabulary::lookup<vocabulary::associationNames>(link.type);
+    }
     f.provenance = row.at(5);
     const auto &anchor = row.at(6);
     if (!anchor.is_null())
@@ -189,18 +192,6 @@ void verify(const Tile &t, Limits l, std::stop_token stop) {
 namespace osea::source {
 namespace {
 using namespace vocabulary;
-template <auto &entries> uint16_t code(std::string_view text) {
-  static const auto codes = [] {
-    std::unordered_map<std::string_view, uint16_t> result;
-    for (auto [id, spelling] : entries)
-      require(result.emplace(spelling, uint16_t(id)).second,
-              "duplicate spelling");
-    return result;
-  }();
-  auto it = codes.find(text);
-  return it == codes.end() ? 0 : it->second;
-}
-
 struct FrameWriter {
   std::unordered_map<std::string_view, uint32_t> index;
   Json pool = Json::array();
@@ -224,7 +215,7 @@ struct FrameWriter {
   void array(uint32_t size) { head(size, 0x80); }
   void emit(const Json &v) { Json::to_cbor(v, body); }
   template <auto &entries> void key(const std::string &name) {
-    if (auto id = code<entries>(name))
+    if (auto id = uint16_t(lookup<entries>(name)))
       head(id);
     else {
       array(2);
@@ -238,7 +229,7 @@ struct FrameWriter {
     std::string_view text = s;
     auto pos = text.find(mid);
     if (pos != text.npos && text.ends_with(tail)) {
-      if (auto id = code<reasonNames>(text.substr(0, pos))) {
+      if (auto id = uint16_t(lookup<reasonNames>(text.substr(0, pos)))) {
         auto digits = text.substr(pos + mid.size());
         if (digits.size() > tail.size()) {
           digits.remove_suffix(tail.size());
