@@ -20,6 +20,7 @@ Box parent(Box box, double step) {
 }
 struct Pack {
   J &manifest;
+  J &tiles;
   File out;
   unsigned band;
   Box region;
@@ -35,12 +36,13 @@ struct Pack {
                                 {"url", osea::packUrl(region, name)}};
     for (auto &row : rows) {
       row["pack"] = name;
-      manifest["tiles"].push_back(std::move(row));
+      tiles.push_back(std::move(row));
     }
     data.clear();
     rows.clear();
   }
-  void append(Box b, const Group &cells, const SheetReader &sheet, const Geography &geography) {
+  void append(Box b, const Group &cells, const SheetReader &sheet, const Geography &geography,
+              osea::source::Omitted &omit) {
     const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
     vector<Block> blocks;
     if (band <= 3) {
@@ -49,19 +51,27 @@ struct Pack {
     }
     if (band <= 2)
       regionalNames(cells, b, band, geography, blocks);
-    else
+    else if (band == 4) {
+      check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
+      omit = selectApproach(*cells.front(), blocks);
+    } else
       for (auto t : cells)
         selectPassage(*t, band, blocks);
     Box display = b;
-    size_t count = 0, raw = 0;
+    size_t count = 0, raw = 0, omitted = 0;
     for (auto &block : blocks) {
-      auto frame = osea::source::publicFrame(block);
+      expand(display, block.bounds);
+      unsigned kept;
+      auto frame = osea::source::publicFrame(block, omit, kept);
+      omitted += block.count - kept;
+      block.count = kept;
+      if (!kept) continue;
       block.size = frame.size();
       block.compressed = compress(frame, 12);
       check(block.compressed.size() <= osea::Limits{}.blockBytes, "oversize compressed frame");
       if (block.kind) count += block.count;
-      expand(display, block.bounds);
     }
+    std::erase_if(blocks, [](auto &block) { return !block.count; });
     auto bytes = encodeSections(b, blocks, band, raw);
     check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
               blocks.size() <= osea::Limits{}.maxBlocks, "oversize " + id);
@@ -69,6 +79,7 @@ struct Pack {
     rows.push_back({{"id", id}, {"display", display}, {"features", count},
                     {"sha256", hash(bytes)}, {"offset", data.size()},
                     {"length", bytes.size()}});
+    if (omitted) rows.back()["omittedBuildings"] = omitted;
     data.insert(data.end(), bytes.begin(), bytes.end());
   }
 };
@@ -134,7 +145,13 @@ void publishBands(const File &src, const File &cache, const File &out) {
   const auto geography = loadGeography(cache, cat);
   cat["detailSurface"] = {{"source", "OSMSHP Full"}, {"regionalCorrections", true}};
   cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance}};
-  for (unsigned band = 1; band <= 6; ++band) {
+  cat["frontagePolicy"] = 1;
+  // The three detail bands share the same grid. Decide frontage once for
+  // each working cell, then release its index before opening the next one.
+  std::array<J, 6> tables;
+  static_assert(osea::bands[3].step == osea::bands[4].step &&
+                osea::bands[4].step == osea::bands[5].step);
+  for (unsigned band = 1; band <= 4; ++band) {
     const auto &spec = osea::bands[band - 1];
     map<Box, Grid> areas;
     auto group = [&](Box b) -> Group & {
@@ -147,15 +164,21 @@ void publishBands(const File &src, const File &cache, const File &out) {
           group({x, y, x + spec.step, y + spec.step});
     for (auto &tile : input.tiles)
       group(tile.bounds).push_back(&tile);
-    size_t start = cat.at("tiles").size();
     for (auto &[region, grid] : areas) {
-      Pack pack{cat, out, band, region};
-      for (auto &[box, cells] : grid)
-        pack.append(box, cells, sheet, geography);
-      pack.flush();
+      vector<Pack> packs;
+      for (unsigned i = band; i <= (band == 4 ? 6 : band); ++i)
+        packs.push_back({cat, tables[i - 1], out, i, region});
+      for (auto &[box, cells] : grid) {
+        osea::source::Omitted omit;
+        for (auto &pack : packs)
+          pack.append(box, cells, sheet, geography, omit);
+      }
+      for (auto &pack : packs) pack.flush();
     }
-    std::cout << spec.name << " " << cat.at("tiles").size() - start
-              << " charts" << std::endl;
+  }
+  for (size_t i = 0; i < tables.size(); ++i) {
+    std::cout << osea::bands[i].name << " " << tables[i].size() << " charts" << std::endl;
+    for (auto &row : tables[i]) cat["tiles"].push_back(std::move(row));
   }
   cat["generation"] = hash(serial(cat));
   auto data = serial(cat);

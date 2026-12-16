@@ -1,5 +1,6 @@
 #pragma once
 #include <osea/reader.hpp>
+#include <unordered_set>
 // Multi-resolution working cells belong to the regional generator only.
 namespace osea::source {
 struct Block {
@@ -8,7 +9,9 @@ struct Block {
   size_t size;
   std::vector<uint8_t> compressed;
 };
-std::vector<uint8_t> publicFrame(const Block &);
+using Omitted = std::unordered_set<std::string>;
+// Return the number of retained rows separately. The input block stays valid.
+std::vector<uint8_t> publicFrame(const Block &, const Omitted &, unsigned &kept);
 void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {

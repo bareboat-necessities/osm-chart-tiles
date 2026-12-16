@@ -102,7 +102,7 @@ source tools/release.sh
 source tests/mock-releases.sh
 chart_product
 mkdir "$remote/tiles-europe-catalog-v2"
-jq '.format=2 | .schema=2 | del(.publicBounds) |
+jq '.format=2 | .schema=2 | del(.publicBounds,.frontagePolicy) |
     .tiles += [{id:"b1_-450000000_300000000.osea"},{id:"b2_0_250000000.osea"},
                {id:"b3_600000000_450000000.osea"},{id:"b6_0_750000000.osea"}]' "$index" > "$remote/tiles-europe-catalog-v2/catalog.json"
 open_release "$catalog_tag" create
@@ -135,3 +135,68 @@ rm "$root/uploads"
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]
+
+# Three rows of 16 small houses face the straight bank at 4.2 E. The rear
+# rows near The Hague are screened, except for a boathouse. A sparse pair
+# survives in town. Beyond the city radius, 27 houses stay while 42 qualify.
+mkdir "$root/urban"
+fixture=$root/urban
+awk '
+function house(id,x,y,type,    j) {
+    for(j=0;j<4;j++)
+        printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
+            id*10+j,x-(j>=2)*.00016,y+(j==1 || j==2)*.000043
+    printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
+    for(j=0;j<=4;j++) printf "<nd ref=\"%d\"/>",id*10+(j%4)
+    print "</way>"
+}
+BEGIN {
+    print "<osm version=\"0.6\">"
+    for(r=0;r<3;r++)
+        for(i=0;i<16;i++)
+            house(9000+r*100+i,4.19990-r*.00021,52.17+i*.000075,
+                  r==2 && i==8 ? "boathouse" : "yes")
+    house(9300,4.19990,52.06,"yes")
+    house(9301,4.19955,52.06,"yes")
+    for(r=0;r<3;r++) {
+        for(i=0;i<9;i++)
+            house(9400+r*10+i,4.19990-r*.00021,52.205+i*.000075,"yes")
+        for(i=0;i<14;i++)
+            house(9500+r*20+i,4.19990-r*.00021,52.22+i*.000048,"yes")
+    }
+    print "</osm>"
+}' > "$fixture/blocks.osm"
+window urban-test blocks
+rows '[.[]|select(.type=="Building")]|length==119'
+"$exe" pack "$out" "$root/urban-work" test
+"$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
+next=$root/urban-bands/catalog.json
+"$charts" "$next" --verify
+for scale in 16000 5000; do
+    "$charts" "$next" --features-only --scale "$scale" --dump |
+      jq -se '([.[]|select(.type=="Building")|.id]|sort) ==
+        (([range(9000;9016)|"w\(.)/Building"] +
+          ["w9208/Building","w9300/Building","w9301/Building"] +
+          [range(0;3) as $r|range(0;9)|"w\(9400+10*$r+.)/Building"] +
+          [range(9500;9514)|"w\(.)/Building"])|sort)' >/dev/null
+done
+expect '.frontagePolicy==1 and ([.tiles[].omittedBuildings|numbers]==[59,59])' "$next"
+jq 'del(.frontagePolicy) | .tiles[] |=
+    (.features += (.omittedBuildings//0) | del(.omittedBuildings))' "$next" > "$root/old-policy.json"
+check_bands "$root/old-policy.json" "$next"
+check_bands "$next" "$next"
+jq '(.tiles[]|select(.omittedBuildings)) |= (.features-=1 | .omittedBuildings+=1)' "$next" > "$root/drift.json"
+reject check_bands "$next" "$root/drift.json"
+
+# Exercise both sides of the western cutoff with real generated source
+# cells. The working pack still contains both slices and remains verified.
+fixture=tests/fixtures
+setup '[-30.10,52.01,-29.90,52.20]' -31 51 -29.95 53
+window edge harbour
+"$exe" pack "$out" "$root/edge-work" test
+expect '(.tiles|length)==2' "$root/edge-work/catalog.json"
+"$exe" bands "$root/edge-work" "$root" "$root/edge-bands"
+expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-300000000_520000000.osea"] and
+    [.tiles[]|select(.id|test("^b[3-6]_"))|.id] ==
+    ["b3_-300000000_512500000.osea","b4_-300000000_520000000.osea",
+     "b5_-300000000_520000000.osea","b6_-300000000_520000000.osea"]' "$root/edge-bands/catalog.json"

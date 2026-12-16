@@ -465,7 +465,8 @@ Paths deltas(const vector<osea::Path> &source) {
 
 // A working frame may contain a channel, roads and a local buoy at the
 // same scale. Move only qualifying rows and never append a second copy.
-void promote(Block &&block, unsigned band, vector<Block> &out) {
+void promote(Block &&block, unsigned band, vector<Block> &out,
+             const BuildingVisitor &building) {
   auto floor = osea::bands.at(band - 1).floor;
   if (!block.kind || block.scale >= osea::bands.at(band - 2).floor) {
     out.push_back(std::move(block));
@@ -484,9 +485,17 @@ void promote(Block &&block, unsigned band, vector<Block> &out) {
     const auto &kind = get(row.at(1));
     // Skip ordinary context only after identifying its type. Even the
     // lowest visibility frames can also contain a short navigation line.
-    if (block.scale <= floor && (kind == "Building" || kind == "Road")) continue;
+    bool hidden = block.scale <= floor && (kind == "Building" || kind == "Road");
+    bool footprint = building && kind == "Building";
+    if (hidden && !footprint) continue;
     J tags = J::object();
     for (auto &kv : row.at(3)) tags[get(kv.at(0))] = get(kv.at(1));
+    if (footprint) {
+      bool context = row.at(4).empty() &&
+          row.at(10).get_ref<const string &>().starts_with("waterfront footprint");
+      building(row.at(0).get_ref<const string &>(), tags, context, paths[i].geometry);
+    }
+    if (hidden) continue;
     unsigned scale = passageScale(kind, tags, block.scale);
     if (scale > floor) groups[scale].push_back(i);
   }
@@ -515,7 +524,8 @@ void promote(Block &&block, unsigned band, vector<Block> &out) {
 }
 } // namespace
 
-void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out) {
+void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out,
+                   const BuildingVisitor &building) {
   if (band == 6) {
     osea::source::select(tile, band, out);
     return;
@@ -524,7 +534,7 @@ void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out) {
   osea::source::select(tile, band, input);
   for (auto &block : input) {
     // Retain ordinary local records already in the selected band.
-    promote(std::move(block), band, out);
+    promote(std::move(block), band, out, building);
   }
 }
 
