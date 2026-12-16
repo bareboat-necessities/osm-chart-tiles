@@ -94,11 +94,15 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   if (band <= 3) {
     auto land = surface(sheet(b, osea::bands.at(band - 1).surface));
     vector<Geo> water;
+    vector<GridBank> banks;
     for (auto cell : cells) {
       auto &entry = passage.at(cell->bounds);
       if (band == 3) entry = selectPassage(*cell, band, blocks);
       auto mask = std::move(entry.water[band - 1]);
-      if (!mask.empty()) water.push_back(fromWkb(mask));
+      if (!mask.empty()) {
+        water.push_back(fromWkb(mask));
+        banks.insert(banks.end(), entry.banks.begin(), entry.banks.end());
+      }
     }
     Geo original;
     if (!water.empty() && !empty(land.get())) {
@@ -107,7 +111,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
       land = surface(minus(original.get(), mask.get()));
     }
     blocks.insert(blocks.begin(),
-                  surfaceBlock(land.get(), b, id, 0, 6, false, nullptr, original.get()));
+                  surfaceBlock(land.get(), b, id, 0, 6, false, nullptr,
+                               original.get(), banks));
   }
   if (band <= 2)
     regionalNames(cells, b, band, geography, passage, blocks);

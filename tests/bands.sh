@@ -111,13 +111,17 @@ for scale in 30000000 10000001 10000000 5000001 5000000 2000001 2000000 700001 7
           any(.[];.type=="LandArea" and ring(2;40700000;520500000))' >/dev/null
 done
 # The western edge at 4 E clips a waterway. A closed water fill is required,
-# but no real shore runs down this line.
+# but no real shore runs down this line. The other lake has a genuine
+# south bank coincident with the 52 N grid line, which must be stroked.
 for scale in 5000000 1000000 350000; do
     "$charts" "$index" --scale "$scale" --surfaces-only --dump --bounds 4.01 52.13 4.02 52.14 |
         jq -se 'any(.[] | select(.type=="UnsurveyedArea") | .paths[];
           (. as $p | any(range(1;length;2);$p[.]==40000000 and $p[.+1]==521200000))) and
           all(.[] | .edges[]?; . as $p | all(range(1;length-2;2);
-             $p[.]!=40000000 or $p[.+2]!=40000000))' >/dev/null
+             $p[.]!=40000000 or $p[.+2]!=40000000)) and
+          any(.[] | .edges[]?; . as $p | any(range(1;length-2;2);
+             $p[.+1]==520000000 and $p[.+3]==520000000 and
+             ([$p[.],$p[.+2]]|sort)==[41300000,41800000]))' >/dev/null
 done
 # Both local views must use the exact corrected surface.
 for scale in 90000 22000 5000; do

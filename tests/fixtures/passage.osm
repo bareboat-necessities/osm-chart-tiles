@@ -59,6 +59,10 @@
   <node id="8141" version="1" lon="4.06" lat="52.12"/>
   <node id="8142" version="1" lon="4.06" lat="52.16"/>
   <node id="8143" version="1" lon="3.97" lat="52.16"/>
+  <node id="8144" version="1" lon="4.13" lat="52.0"/>
+  <node id="8145" version="1" lon="4.18" lat="52.0"/>
+  <node id="8146" version="1" lon="4.18" lat="52.04"/>
+  <node id="8147" version="1" lon="4.13" lat="52.04"/>
   <way id="8199" version="1">
     <nd ref="8106"/><nd ref="8107"/>
     <tag k="seamark:type" v="navigation_line"/>
@@ -106,5 +110,9 @@
   <way id="8209" version="1">
     <nd ref="8140"/><nd ref="8141"/><nd ref="8142"/><nd ref="8143"/><nd ref="8140"/>
     <tag k="natural" v="water"/><tag k="water" v="canal"/>
+  </way>
+  <way id="8210" version="1">
+    <nd ref="8144"/><nd ref="8145"/><nd ref="8146"/><nd ref="8147"/><nd ref="8144"/>
+    <tag k="natural" v="water"/><tag k="water" v="lake"/>
   </way>
 </osm>

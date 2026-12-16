@@ -2,7 +2,36 @@
 namespace chart {
 namespace {
 using Paths = vector<vector<int32_t>>;
-void path(Paths &paths, Raw g, int tag, const GEOSPreparedGeometry *original = nullptr) {
+bool onGrid(int x, int y, int a, int b) {
+  return (x == a && x % 2500000 == 0) || (y == b && y % 2500000 == 0);
+}
+// A simplified ring may span both a true bank and a cut. Keep exactly
+// the intervals attested by the Full surface, even on a shared cell edge.
+void drawBanks(Paths &paths, int x, int y, int a, int b,
+               std::span<const GridBank> banks) {
+  bool vertical = x == a;
+  int coordinate = vertical ? x : y;
+  int u = vertical ? y : x, v = vertical ? b : a;
+  vector<pair<int, int>> parts;
+  for (auto &bank : banks) {
+    if (bank.vertical != vertical || bank.coordinate != coordinate) continue;
+    int lo = std::max(std::min(u, v), bank.low);
+    int hi = std::min(std::max(u, v), bank.high);
+    if (lo < hi) parts.emplace_back(lo, hi);
+  }
+  std::sort(parts.begin(), parts.end());
+  int end = std::min(u, v);
+  for (auto [lo, hi] : parts) {
+    lo = std::max(lo, end);
+    if (lo >= hi) continue;
+    if (u > v) std::swap(lo, hi);
+    if (vertical) paths.push_back({1, x, lo, 0, hi - lo});
+    else paths.push_back({1, lo, y, hi - lo, 0});
+    end = std::max(lo, hi);
+  }
+}
+void path(Paths &paths, Raw g, int tag, const GEOSPreparedGeometry *original = nullptr,
+          std::span<const GridBank> banks = {}) {
   auto seq = GEOSGeom_getCoordSeq_r(ctx(), g);
   unsigned n = 0;
   check(seq && GEOSCoordSeq_getSize_r(ctx(), seq, &n), "coordinate sequence");
@@ -19,14 +48,14 @@ void path(Paths &paths, Raw g, int tag, const GEOSPreparedGeometry *original = n
     // An OSM correction may end on a working-cell cut when its neighbour
     // has no matching polygon. Close the fill but never stroke that cut.
     // Keep shores already present on the same meridian or parallel.
-    if (i && original && ((x == a && x % 2500000 == 0) ||
-                          (y == b && y % 2500000 == 0))) {
+    if (i && original && onGrid(x, y, a, b)) {
       auto mid = take(GEOSGeom_createPointFromXY_r(
           ctx(), (double(x) + a) / 2e7, (double(y) + b) / 2e7));
       auto inside = GEOSPreparedContains_r(ctx(), original, mid.get());
       check(inside != 2, "shoreline grid crossing");
       if (inside) {
         if (row.size() >= 5) paths.push_back(std::move(row));
+        drawBanks(paths, x, y, a, b, banks);
         row = {tag};
         x = y = 0;
       }
@@ -386,7 +415,8 @@ Bytes approachMask(const vector<osea::Feature> &features, Box b) {
   return mask;
 }
 Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
-                   bool deep, J *seams, Raw originalLand) {
+                   bool deep, J *seams, Raw originalLand,
+                   std::span<const GridBank> banks) {
   auto frame = rect(b);
   auto dry = surface(polygonal(clip(src, frame.get()).get()));
   auto wet = surface(minus(frame.get(), dry.get()));
@@ -406,7 +436,7 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
         originalLand ? GEOSPrepare_r(ctx(), originalLand) : nullptr, release);
     check(!originalLand || original, "prepare original shoreline");
     each(coast.get(), [&](Raw p) {
-      if (dim(p) == 1) path(edges, p, 1, original.get());
+      if (dim(p) == 1) path(edges, p, 1, original.get(), banks);
     });
   }
   if (seams) signatures(*seams, i, b, land, edges);
@@ -671,6 +701,18 @@ void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry
   q.features = false;
   q.level = osea::bands.back().surface;
   osea::source::read(tile, q, [&](osea::Feature &&f) {
+    // Depending on the partition, either surface can own the shore.
+    for (auto &edge : f.realEdges) {
+      for (size_t i = 1; i < edge.points.size(); ++i) {
+        auto [x, y] = edge.points[i - 1];
+        auto [a, b] = edge.points[i];
+        if (!onGrid(x, y, a, b)) continue;
+        if (x == a)
+          entry.banks.push_back({true, x, std::min(y, b), std::max(y, b)});
+        else
+          entry.banks.push_back({false, y, std::min(x, a), std::max(x, a)});
+      }
+    }
     if (f.type != "UnsurveyedArea") return;
     vector<Geo> wet;
     polygons(f.geometry, [&](auto rings) { wet.push_back(pathPolygon(rings)); });

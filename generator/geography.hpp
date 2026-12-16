@@ -20,10 +20,16 @@ unsigned passageScale(const string &kind, const J &tags, unsigned scale);
 using DetailVisitor =
     std::function<void(const string &, const string &, const J &, bool,
                        const vector<osea::Path> &)>;
-// Maximum promoted SCAMIN per working feature frame, in directory order.
+struct GridBank {
+  bool vertical;
+  int coordinate, low, high;
+};
 // Each Coastal worker fills disjoint cells before Overview and General read.
 struct PassageCell {
+  // Maximum promoted SCAMIN per working feature frame, in directory order.
   vector<unsigned> scales;
+  // Only genuine Full shorelines coincident with a working-cell edge.
+  vector<GridBank> banks;
   // Use WKB to move simplified water between encoder threads. Each band
   // consumes and releases its own polygons once.
   std::array<Bytes, 3> water;
