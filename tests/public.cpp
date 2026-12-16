@@ -25,13 +25,13 @@ static_assert(frozen(sourceNames, 88) == 0x3e5d3f73b3ecd7a8ULL);
 static_assert(frozen(reasonNames, 8) == 0x966eeb0320a7b092ULL);
 static_assert(uint8_t(Producer::OpenStreetMap) == 1);
 static_assert(uint8_t(Product::EuropeanCharts) == 1);
-static_assert(productName == "osea-v3");
+static_assert(productName == "osea-v4");
 static_assert(producerName == "© OpenStreetMap contributors");
 static_assert(spelling(Attribute::KScaleMinimum) == "scaleMinimum");
 static_assert(spelling(Source::KName) == "name");
 void check(bool ok) {
   if (!ok)
-    throw std::runtime_error("unexpected v3 result");
+    throw std::runtime_error("unexpected v4 result");
 }
 template <class F> void reject(F f) {
   try {
@@ -39,10 +39,19 @@ template <class F> void reject(F f) {
   } catch (const std::exception &) {
     return;
   }
-  throw std::runtime_error("accepted invalid v3 data");
+  throw std::runtime_error("accepted invalid v4 data");
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
+  static_assert(blockViews(56, 15000) == 32 && blockViews(56, 15001) == 48 &&
+                blockViews(56, 65000) == 48 && blockViews(56, 65001) == 56);
+  static_assert(viewScale(4, 700000, 90000) == 700000 &&
+                viewScale(5, 700000, 90000) == 90000 &&
+                viewScale(5, 700000, 65000) == 65000 &&
+                viewScale(6, 700000, 12000) == 12000 &&
+                viewScale(4, 700000, 200000) == 200000);
+  static_assert(blockViews(24, 1) == 16 && selects(5, 24, 6) &&
+                !selects(5, 56, 6));
   auto t = tileIdentity("b6_0_0.osea");
   t.file = std::filesystem::path(argv[1]) / t.id;
   auto empty = Json::array();
@@ -61,8 +70,8 @@ int main(int argc, char **argv) try {
        {{0, 2, 3}},
        empty,
        {950, 12}});
-  auto write = [&](const Json &feature, unsigned version = 3,
-                   bool mixed = false) {
+  auto write = [&](const Json &feature, unsigned version = 4,
+                   bool mixed = false, unsigned views = bandBit(6)) {
     Json surface = Json::array({"water",
                                 literal,
                                 empty,
@@ -87,25 +96,44 @@ int main(int argc, char **argv) try {
     };
     file.write("OSEA", 4);
     put(version, 2);
-    put(6, 2);
+    put(views, 2);
     bbox();
     put(2);
     std::string payload;
     for (unsigned i = 0; i < 2; ++i) {
-      Json rows = Json::array({i ? feature : surface});
-      auto raw = Json::to_cbor(mixed && i ? Json::array({strings, rows})
-                                          : Json::array({3, strings, rows}));
-      std::string z(ZSTD_compressBound(raw.size()), 0);
-      auto len = ZSTD_compress(z.data(), z.size(), raw.data(), raw.size(), 1);
-      check(!ZSTD_isError(len));
-      put(i, 2);
+      const auto &r = i ? feature : surface;
+      auto path = i ? Json::binary({1, 4, 8, 6}) : Json::binary({1, 4, 4, 2});
+      if (r[8].is_binary())
+        path = r[8];
+      auto main = Json::array(
+          {r[0], r[1], r[2], r[3], r[4], r[6], r[7], path, Json::binary({0})});
+      auto detail = Json::array({empty, r[5], r[10]});
+      auto raw =
+          Json::to_cbor(Json::array({mixed && i ? 3 : 4, strings,
+                                     Json::array({main}), Json::binary({})}));
+      auto info =
+          Json::to_cbor(Json::array({4, strings, Json::array({detail})}));
+      auto compress = [](const auto &bytes) {
+        std::string z(ZSTD_compressBound(bytes.size()), 0);
+        auto len =
+            ZSTD_compress(z.data(), z.size(), bytes.data(), bytes.size(), 1);
+        check(!ZSTD_isError(len));
+        z.resize(len);
+        return z;
+      };
+      auto z = compress(raw), extra = compress(info);
+      put(i, 1);
+      put(blockViews(views, i * 10000), 1);
       put(1, 2);
       put(i * 10000);
       bbox();
-      put(100 + payload.size());
-      put(len);
+      put(124 + payload.size());
+      put(z.size() + extra.size());
+      put(raw.size() + info.size());
+      put(z.size());
       put(raw.size());
-      payload.append(z.data(), len);
+      put(i * 10000);
+      payload += z + extra;
     }
     file << payload;
   };
@@ -128,6 +156,54 @@ int main(int argc, char **argv) try {
                                 "0 extent 12m range 0.000000NM");
   });
   check(stats.blocks == 1 && stats.features == 1);
+  Query core = q;
+  core.inspection = false;
+  auto fast = read(t, core, [](Feature &&f) {
+    check(f.provenance.is_null() && f.visibilityReason.empty() &&
+          f.source.at("name") == "Ångström / العربية" &&
+          f.geometry[0].points[0] == Point{2, 3});
+  });
+  check(fast.features == 1 && fast.decoded < stats.decoded &&
+        fast.compressed < stats.compressed);
+  {
+    std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
+    bad.seekp(-1, std::ios::end);
+    bad.put(char(0xff));
+  }
+  reject(verifyTile);
+  check(read(t, core, [](Feature &&) {}).features == 1);
+  // A standalone Approach file shares Harbor's payload. A normal read
+  // skips the Harbor-only block, but verification must check both streams.
+  {
+    auto approach = tileIdentity("b4_0_0.osea");
+    approach.file = t.file;
+    approach.featureCount = 0;
+    write(row, 4, false, detailViews);
+    verify(approach);
+    auto surface = read(approach, {}, [](Feature &&) {});
+    check(surface.blocks == 1);
+    Limits budget;
+    budget.totalBytes = surface.decoded;
+    reject([&] { verify(approach, budget); });
+    for (bool coreDamage : {true, false}) {
+      write(row, 4, coreDamage, detailViews);
+      if (!coreDamage) {
+        std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
+        bad.seekp(-1, std::ios::end);
+        bad.put(char(0xff));
+      }
+      check(read(approach, {}, [](Feature &&) {}).blocks == 1);
+      reject([&] { verify(approach); });
+    }
+  }
+  for (auto bytes :
+       {Json::binary({1, 9, 1, 4}), Json::binary({1, 4, 8}),
+        Json::binary({1, 4, 8, 6, 1}), Json::binary({1, 4, 136, 0, 6})}) {
+    auto bad = row;
+    bad[8] = bytes;
+    write(bad);
+    reject(verifyTile);
+  }
   auto escaped = row;
   escaped[1] = Json::array({0, 4});
   escaped[4][0] = Json::array({0, 5});
@@ -156,9 +232,9 @@ int main(int argc, char **argv) try {
   reject([&] { verify(t, {}, stop.get_token()); });
   std::filesystem::resize_file(t.file, std::filesystem::file_size(t.file) - 1);
   reject(verifyTile);
-  write(row, 2);
+  write(row, 3);
   reject(verifyTile);
-  write(row, 3, true);
+  write(row, 4, true);
   reject(verifyTile);
   q.features = false;
   q.surfaces = true;

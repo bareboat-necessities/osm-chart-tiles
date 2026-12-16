@@ -64,24 +64,24 @@ for scale in 30000000 5000000 2000000 700001 700000 200001 200000 65000 15000; d
           ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel" and .owner)]|length)==1' "$root/visible"
     fi
 done
-# Detail bands must use identical corrected water, land and coastline paths.
+# Both local views must use the exact corrected surface.
 for scale in 90000 22000 5000; do
     "$charts" "$index" --scale "$scale" --dump |
         jq -s '[.[]|select(.attributes.scaleMinimum==null)|.paths]|sort' > "$root/shore-$scale"
     expect 'length>0' "$root/shore-$scale"
-    cmp "$root/shore-90000" "$root/shore-$scale"
+    if (( scale==5000 )); then cmp "$root/shore-22000" "$root/shore-$scale"; fi
 done
 expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"
-expect '.format==3 and .schema==3 and all(.assets[]; .url|contains("tiles-europe-v3-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
-  ([.assets[].band]|unique)==[1,2,3,4,5,6] and
+expect '.format==4 and .schema==4 and all(.assets[]; .url|contains("tiles-europe-v4-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
+  ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-30,30,60,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
     ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
   ([.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
-  ([.tiles[]|select(.id|startswith("b6_"))]|length)==2' "$index"
+  ([.tiles[]|select(.id|startswith("b4_"))|.features|length]==[3,3])' "$index"
 for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:6; do
     scale=${pair%:*}
     dir=$root/s$scale
@@ -92,7 +92,7 @@ done
 "$charts" "$index" --scale 1 --features-only --dump | jq -s 'sort_by(.id,.paths)' > "$root/actual"
 jq '[.[]|select(.attributes.scaleMinimum)]|sort_by(.id,.paths)' "$root/rows" > "$root/expected"
 cmp "$root/actual" "$root/expected"
-for bad in '.format=2 | .schema=2' '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
+for bad in '.format=3 | .schema=3' '.tiles[0].features=3' '.tiles[-1].features=[1]' '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
     jq "$bad" "$index" > "$root/bad.json"
     reject "$charts" "$root/bad.json" --catalog-only
 done
@@ -101,10 +101,7 @@ done
 source tools/release.sh
 source tests/mock-releases.sh
 chart_product
-mkdir "$remote/tiles-europe-catalog-v2"
-jq '.format=2 | .schema=2 | del(.publicBounds,.frontagePolicy) |
-    .tiles += [{id:"b1_-450000000_300000000.osea"},{id:"b2_0_250000000.osea"},
-               {id:"b3_600000000_450000000.osea"},{id:"b6_0_750000000.osea"}]' "$index" > "$remote/tiles-europe-catalog-v2/catalog.json"
+echo '{"208":[[16,17]]}' > "$OSEA_CONFIG/coverage.json"
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
 check_bands "$state/active.json" "$index"
@@ -114,8 +111,8 @@ jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.
 reject check_bands "$state/active.json" "$root/lost-detail.json"
 jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_600000000_300000000.osea"}]' "$index" > "$root/outside.json"
 reject check_bands "$state/active.json" "$root/outside.json"
-jq '.tiles[0].features+=1' "$index" > "$root/different.json"
-reject check_bands "$state/active.json" "$root/different.json"
+jq '.tiles[0].features[0]+=1' "$index" > "$root/different.json"
+reject check_bands "$index" "$root/different.json"
 jq 'del(.tiles[0])' "$root/work/catalog.json" > "$root/lost-source.json"
 reject check_coverage "$state/active.json" "$root/lost-source.json"
 (
@@ -142,10 +139,11 @@ publish_snapshot "$root/result"
 mkdir "$root/urban"
 fixture=$root/urban
 awk '
-function house(id,x,y,type,    j) {
+function house(id,x,y,type,    j,width) {
+    width=(id==9611 ? .00011 : .00016)
     for(j=0;j<4;j++)
         printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
-            id*10+j,x-(j>=2)*.00016,y+(j==1 || j==2)*.000043
+            id*10+j,x-(j>=2)*width,y+(j==1 || j==2)*.000043
     printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
     for(j=0;j<=4;j++) printf "<nd ref=\"%d\"/>",id*10+(j%4)
     print "</way>"
@@ -158,6 +156,24 @@ BEGIN {
                   r==2 && i==8 ? "boathouse" : "yes")
     house(9300,4.19990,52.06,"yes")
     house(9301,4.19955,52.06,"yes")
+    # 23 ordinary footprints plus one small shed reach the threshold.
+    # The other group of 23 stays unscreened.
+    for(i=0;i<12;i++) {
+        house(9600+i,4.19990,52.09+i*.000052,"yes")
+        house(9620+i,4.19955,52.09+i*.000052,"yes")
+        house(9700+i,4.19990,52.11+i*.000052,"yes")
+        if (i<11) house(9720+i,4.19955,52.11+i*.000052,"yes")
+    }
+    for(i=0;i<3;i++) {
+        id=9800+i
+        for(j=0;j<2;j++)
+            printf "<node id=\"%d\" version=\"1\" lon=\"4.1998\" lat=\"%.7f\"/>\n",
+                id*10+j,52.13+i*.001+j*.0005
+        printf "<way id=\"%d\" version=\"1\"><nd ref=\"%d\"/><nd ref=\"%d\"/><tag k=\"highway\" v=\"service\"/>",id,id*10,id*10+1
+        if (i==0) printf "<tag k=\"official_name\" v=\"Harbor Service Road\"/>"
+        if (i==1) printf "<tag k=\"ref:local\" v=\"Q7\"/>"
+        print "</way>"
+    }
     for(r=0;r<3;r++) {
         for(i=0;i<9;i++)
             house(9400+r*10+i,4.19990-r*.00021,52.205+i*.000075,"yes")
@@ -167,7 +183,8 @@ BEGIN {
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==119'
+rows '[.[]|select(.type=="Building")]|length==166'
+rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
 "$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
 next=$root/urban-bands/catalog.json
@@ -177,15 +194,19 @@ for scale in 16000 5000; do
       jq -se '([.[]|select(.type=="Building")|.id]|sort) ==
         (([range(9000;9016)|"w\(.)/Building"] +
           ["w9208/Building","w9300/Building","w9301/Building"] +
+          [range(9600;9611)|"w\(.)/Building"] + ["w9631/Building"] +
+          [range(9700;9712),range(9720;9731)|"w\(.)/Building"] +
           [range(0;3) as $r|range(0;9)|"w\(9400+10*$r+.)/Building"] +
           [range(9500;9514)|"w\(.)/Building"])|sort)' >/dev/null
 done
-expect '.frontagePolicy==1 and ([.tiles[].omittedBuildings|numbers]==[59,59])' "$next"
-jq 'del(.frontagePolicy) | .tiles[] |=
-    (.features += (.omittedBuildings//0) | del(.omittedBuildings))' "$next" > "$root/old-policy.json"
-check_bands "$root/old-policy.json" "$next"
+"$charts" "$next" --features-only --scale 1 --dump |
+    jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null
+expect '.frontagePolicy==2 and ([.tiles[].omittedContext|numbers]==[72]) and
+    all(.tiles[]|select(.id|startswith("b4_")); (.features|length)==2)' "$next"
+"$charts" "$next" --scale 5000 --extract "$root/local" --surfaces-only
+[[ -n $(find "$root/local" -name "b5_*.osea") && -z $(find "$root/local" -name "b6_*.osea") ]]
 check_bands "$next" "$next"
-jq '(.tiles[]|select(.omittedBuildings)) |= (.features-=1 | .omittedBuildings+=1)' "$next" > "$root/drift.json"
+jq '(.tiles[]|select(.omittedContext)) |= (.features[-1]-=1 | .omittedContext+=1)' "$next" > "$root/drift.json"
 reject check_bands "$next" "$root/drift.json"
 
 # Exercise both sides of the western cutoff with real generated source
@@ -198,5 +219,4 @@ expect '(.tiles|length)==2' "$root/edge-work/catalog.json"
 "$exe" bands "$root/edge-work" "$root" "$root/edge-bands"
 expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-300000000_520000000.osea"] and
     [.tiles[]|select(.id|test("^b[3-6]_"))|.id] ==
-    ["b3_-300000000_512500000.osea","b4_-300000000_520000000.osea",
-     "b5_-300000000_520000000.osea","b6_-300000000_520000000.osea"]' "$root/edge-bands/catalog.json"
+    ["b3_-300000000_512500000.osea","b4_-300000000_520000000.osea"]' "$root/edge-bands/catalog.json"

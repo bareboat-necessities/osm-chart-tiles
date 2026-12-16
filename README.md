@@ -4,26 +4,26 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 **Evaluation data only. Unsafe for navigation.** This is a custom, S-101-modelled format. Coverage is partial, model bindings are provisional, and the data have no hydrographic authority. The signed final 2.1.0 Feature Catalogue still needs independent verification.
 
-[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v3) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v3/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
+[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v4) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v3/catalog.json) lists actual published coverage. Each chart carries one surface and the features that can become visible in its band. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json) lists actual published coverage. Bands 4–6 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
 | 1 Overview | > 2,000,000 | 15° | Full, generalized | Countries and borders, capitals, major water bodies, islands and high summits |
 | 2 General | > 700,000 to 2,000,000 | 5° | Full, generalized | Regional names, rivers and major lighthouses in addition to Overview references |
 | 3 Coastal | > 200,000 to 700,000 | 1.25° | Full, generalized | Named bays and channels, fairways, routes, waterways and major aids |
-| 4 Approach | > 65,000 to 200,000 | 0.25° | Full | Harbor entrances and waterways |
+| 4 Approach | > 65,000 to 200,000 | 0.25° | Generalized where valid | Harbor entrances and waterways |
 | 5 Harbor | > 15,000 to 65,000 | 0.25° | Full | Port features, marks and facilities |
 | 6 Berthing | ≤ 15,000 | 0.25° | Full | Pier and slip detail, all retained records available for inspection |
 
 Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
 
-The public grid spans 30°W to 60°E and 30°N to 75°N across all six bands. Overview covers 18 squares (6 × 3) and General covers 162. Coastal covers the parents of verified regional cells inside this rectangle. The three closest bands cover exactly those cells. The Canaries, the westernmost Azores and Svalbard fall outside it. Background shoreline coverage does not imply complete thematic coverage.
+The public grid spans 30°W to 60°E and 30°N to 75°N across all six bands. Overview covers 18 squares (6 × 3) and General covers 162. Coastal covers the parents of verified regional cells inside this rectangle. Every detail cell provides Approach and Harbor. Berthing covers cells with port, marina, quay or dock evidence. Harbor remains active at close zoom everywhere else. The Canaries, the westernmost Azores and Svalbard fall outside it. Background shoreline coverage does not imply complete thematic coverage.
 
-In [dense waterfronts](docs/model.md#dense-waterfronts), Approach, Harbor and Berthing show the first row of ordinary buildings visible from the water. The [city list](generator/dense_cities.inc) and local footprint counts guide selection. The rule also covers dense towns missing from the list. Sparse shores, landmarks, navigation aids and port facilities keep their existing detail.
+In [dense waterfronts](docs/model.md#dense-waterfronts), Approach, Harbor and Berthing show the first row of ordinary buildings visible from the water. The [city list](generator/dense_cities.inc) and local footprint counts guide selection. The rule also covers dense towns missing from the list. The publisher also filters tiny ordinary outbuildings and unnamed minor roads. It protects landmarks, navigation aids and marine facilities.
 
 The working inventory extends beyond the public grid. The [coastal plan](config/coast-v1.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. The [inland plan](config/inland-v1.json) adds 3,913 non-overlapping cells, including Lake Ladoga, the Neva, the Narva, Lake Onega, and river and lake corridors across Europe to the Urals. The combined target is 10,478 cells from 133 extracts plus the offshore Norwegian Sea control. The eastern envelope approximates the Ural divide. This is a selection of major waterways, with gaps on some tributaries and small lakes. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
@@ -40,7 +40,7 @@ cmake --build build -j4
 cmake --install build --prefix "$HOME/.local"
 ```
 
-In a consumer use `find_package(osea 3 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
+In a consumer use `find_package(osea 4 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
 
 ```cpp
 #include <osea/reader.hpp>
@@ -62,15 +62,15 @@ Catalog queries include display reach by default. Draw all applicable fragments,
 
 ## Geographic releases
 
-Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v3/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
+Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
 
 | Release tag | Contents |
 | --- | --- |
-| `tiles-europe-catalog-v3` | Stable catalog and immutable catalog snapshots |
-| `tiles-europe-v3-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
-| `tiles-europe-v3-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
+| `tiles-europe-catalog-v4` | Stable catalog and immutable catalog snapshots |
+| `tiles-europe-v4-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
+| `tiles-europe-v4-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
 
-Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. If production starts with holes in previously published coverage, the coordinator requests an early release as soon as the last missing public cell returns. The publisher checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The reader accepts only the scale catalog and single-band chart files.
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. If production starts with holes in previously published coverage, the coordinator requests an early release as soon as the last missing public cell returns. The publisher checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The public reader accepts only OSEA 4. Use fresh downloads.
 
 ## Download and inspect
 
@@ -84,11 +84,12 @@ build/osea-inspect out-release/catalog.json --scale 25000 --bounds 4.485 52.447 
 build/osea-inspect out-release/catalog.json --scale 5000 --bounds 12.33 45.42 12.35 45.44 --extract out-venice
 ```
 
-Use `--verify` without a scale to verify all six bands. A scale of zero selects Berthing and bypasses SCAMIN. Keep the catalog for attribution and source dates.
+Use `--verify` without a scale to verify all six bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags, provenance and visibility reasons. Keep the catalog for attribution and source dates.
 
 ## Tests and small validation builds
 
 ```sh
+# GEOS 3.12 or newer is required by the generator.
 sudo apt-get install libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libexpat1-dev zlib1g-dev libcairo2-dev libxml2-dev curl jq osmium-tool fonts-dejavu-core unzip xz-utils
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DBUILD_TESTING=ON
 cmake --build build -j4

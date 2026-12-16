@@ -28,5 +28,5 @@ check_bands "$state/active.json" "$state/charts/catalog.json"
 rm -r "$state/input"
 publish_snapshot "$state/charts" | tee -a "$GITHUB_STEP_SUMMARY"
 jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |
-       "Band \($a[.[0].pack].band) · \(length) charts · \(map(.length)|add) bytes"' "$state/check" |
+       "Group \($a[.[0].pack].band) · \(length) slices · \(map(.features|length)|add) views · \(map(.length)|add) bytes"' "$state/check" |
     tee -a "$GITHUB_STEP_SUMMARY"

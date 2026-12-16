@@ -3,6 +3,77 @@
 #include <unordered_map>
 namespace osea::source {
 namespace {
+template <class Decode>
+Stats readFrames(Decode decode, unsigned version, unsigned surfaces,
+                 unsigned level, const Tile &t, const Query &q, Visitor visit,
+                 Limits limits, std::stop_token cancel) {
+  poll(cancel);
+  require(valid(q.bounds) && level < surfaces, "invalid query");
+  Input in(t, limits);
+  auto h = in.get(0, 28);
+  require(std::equal(h.begin(), h.begin() + 4, "OSEA") &&
+              le(&h[4], 2) == version && le(&h[6], 2) == (t.band ? t.band : 1),
+          "unsupported OSEA tile or schema");
+  auto tileBox = bbox(&h[8]);
+  if (!t.id.empty())
+    require(t.bounds == tileBox, "catalog tile mismatch");
+  auto n = le(&h[24]);
+  require(n >= surfaces && n <= limits.maxBlocks, "block count exceeds bounds");
+  auto dir = in.get(28, 36ull * n);
+  std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> ctx(ZSTD_createDCtx(),
+                                                           ZSTD_freeDCtx);
+  require(ctx && !ZSTD_isError(ZSTD_DCtx_setParameter(
+                     ctx.get(), ZSTD_d_windowLogMax, limits.windowLog)),
+          "invalid decoder limits");
+  Stats stats;
+  uint64_t thematic = 0;
+  uint64_t expected = 28 + dir.size();
+  for (unsigned i = 0; i < n; i++) {
+    poll(cancel);
+    auto p = &dir[36ull * i];
+    unsigned kind = p[0], lod = p[1], count = le(p + 2, 2), scale = le(p + 4),
+             off = le(p + 24), len = le(p + 28), raw = le(p + 32);
+    auto bounds = bbox(p + 8);
+    require((i < surfaces
+                 ? (kind == 0 && lod == i && scale == 0 && count <= 2)
+                 : (kind == 1 && lod == 0 && scale && count <= 64 &&
+                    (!t.band || scale > bands.at(t.band - 1).floor))) &&
+                count,
+            "bad block directory");
+    require(off == expected && len && raw && len <= limits.blockBytes &&
+                raw <= (kind ? limits.blockBytes : limits.surfaceBytes) &&
+                expected + len <= in.size,
+            "invalid block extent");
+    expected += len;
+    if (kind)
+      thematic += count;
+    if (!intersects(bounds, q.bounds) ||
+        (kind == 0 ? (!q.surfaces || lod != level)
+                   : (!q.features || q.scale > scale)))
+      continue;
+    require(raw <= limits.totalBytes - stats.decoded,
+            "decompression budget exceeded");
+    auto bytes = inflate(in, ctx.get(), off, len, raw, cancel);
+    stats.blocks++;
+    stats.compressed += len;
+    stats.decoded += raw;
+    std::vector<Feature> features(count);
+    decode(bytes, features, kind, scale, cancel, limits);
+    for (auto &f : features) {
+      if (!q.id.empty() && q.id != f.id)
+        continue;
+      require(!f.geometry.empty(), "empty geometry");
+      if (!intersects(featureBounds(f, tileBox), q.bounds))
+        continue;
+      stats.features++;
+      visit(std::move(f));
+    }
+  }
+  require(!t.featureCount || *t.featureCount == thematic,
+          "chart feature count mismatch");
+  require(expected == in.size, "inconsistent tile length");
+  return stats;
+}
 int64_t integer(const Json &v) {
   require(v.is_number_integer(), "integer required");
   if (v.is_number_unsigned())
@@ -11,11 +82,46 @@ int64_t integer(const Json &v) {
   require(x >= INT32_MIN && x <= INT32_MAX, "integer overflow");
   return x;
 }
+// Land, water and shoreline repeat the same E7 coordinates. Read their
+// flat arrays straight into native points so the JSON DOM holds only metadata.
+std::vector<Path> parsePaths(Cursor &cursor, bool edges,
+                             std::stop_token cancel) {
+  auto paths = cursor.array();
+  require(paths <= cursor.budget, "too many paths");
+  std::vector<Path> result;
+  bool exterior = false;
+  for (uint64_t n = 0; n < paths; ++n) {
+    auto size = cursor.array();
+    require(size >= 3 && size % 2 == 1 && size <= cursor.coordinates,
+            "malformed or excessive path");
+    cursor.coordinates -= size;
+    auto k = cursor.delta();
+    require(k >= 0 && k <= 3 && (!edges || k == 1) && (k != 3 || exterior),
+            "bad geometry type");
+    exterior = k >= 2;
+    Path path{Path::Kind(k), {}};
+    int64_t x = 0, y = 0;
+    path.points.reserve(size / 2);
+    for (size_t i = 1; i < size; i += 2) {
+      if ((i & 8191) == 1)
+        poll(cancel);
+      x += cursor.delta();
+      y += cursor.delta();
+      path.points.push_back(point(x, y));
+    }
+    auto &v = path.points;
+    require((k == 0 && v.size() == 1) || (k == 1 && v.size() >= 2) ||
+                (k >= 2 && v.size() >= 4 && v.front().lonE7 == v.back().lonE7 &&
+                 v.front().latE7 == v.back().latE7),
+            "invalid path size or closure");
+    result.push_back(std::move(path));
+  }
+  return result;
+}
 // Copy the CBOR metadata in runs. Replace each pair of path arrays with
 // nulls so row indices stay fixed. Validate every length before allocation.
 Json decodeFrame(const Bytes &bytes, std::vector<Feature> &features,
-                 std::stop_token cancel,
-                 std::vector<std::pair<size_t, size_t>> *ranges = nullptr) {
+                 std::stop_token cancel) {
   Cursor cursor{bytes};
   require(cursor.array() == 2, "bad frame");
   cursor.skip(1); // string pool
@@ -28,11 +134,8 @@ Json decodeFrame(const Bytes &bytes, std::vector<Feature> &features,
       cursor.skip(3);
     metadata.insert(metadata.end(), bytes.begin() + start,
                     bytes.begin() + cursor.pos);
-    const auto begin = cursor.pos;
     f.geometry = parsePaths(cursor, false, cancel);
     f.realEdges = parsePaths(cursor, true, cancel);
-    if (ranges)
-      ranges->emplace_back(begin, cursor.pos);
     metadata.insert(metadata.end(), 2, 0xf6);
     start = cursor.pos;
     cursor.skip(3); // visibility reason
@@ -248,13 +351,92 @@ struct FrameWriter {
     head(0);
     head(intern(s));
   }
+  void binary(const Bytes &bytes) {
+    head(bytes.size(), 0x40);
+    body.insert(body.end(), bytes.begin(), bytes.end());
+  }
+  void tags(const Feature &f, bool render) {
+    auto core = [](const std::string &k) {
+      return k == "name" || k.starts_with("name:") || k.starts_with("seamark:");
+    };
+    unsigned n = 0;
+    for (auto &[k, v] : f.source.items())
+      n += core(k) == render;
+    array(2 * n);
+    for (auto &[k, v] : f.source.items())
+      if (core(k) == render) {
+        key<sourceNames>(k);
+        head(intern(v.get_ref<const std::string &>()));
+      }
+  }
+  Bytes finish(uint8_t fields) {
+    Bytes result{uint8_t(0x80 + fields), 4};
+    Json::to_cbor(pool, result);
+    result.insert(result.end(), body.begin(), body.end());
+    return result;
+  }
+};
+
+struct PointWriter {
+  std::vector<Point> literals;
+  std::unordered_map<uint64_t, unsigned> first;
+  static void var(Bytes &d, uint64_t n) {
+    while (n >= 128) {
+      d.push_back(uint8_t(n) | 128);
+      n >>= 7;
+    }
+    d.push_back(uint8_t(n));
+  }
+  static uint64_t zig(int64_t n) {
+    return n < 0 ? uint64_t(-2 * n - 1) : uint64_t(2 * n);
+  }
+  Bytes paths(const std::vector<Path> &paths) {
+    Bytes data;
+    var(data, paths.size());
+    for (auto &path : paths) {
+      auto &v = path.points;
+      var(data, v.size() * 4 + path.kind);
+      Point last{};
+      for (size_t i = 0; i < v.size();) {
+        auto p = v[i];
+        uint64_t key = (uint64_t(uint32_t(p.lonE7)) << 32) | uint32_t(p.latE7);
+        auto [at, fresh] = first.emplace(key, literals.size());
+        auto index = at->second;
+        size_t best = 1;
+        bool reverse = false;
+        if (!fresh)
+          for (bool r : {false, true}) {
+            size_t n = 1,
+                   limit = std::min(v.size() - i,
+                                    r ? index + 1 : literals.size() - index);
+            while (n < limit && v[i + n] == literals[r ? index - n : index + n])
+              ++n;
+            if (n > best) {
+              best = n;
+              reverse = r;
+            }
+          }
+        if (best >= 2) {
+          var(data, 2ull * index + 1);
+          var(data, 2 * best + reverse);
+        } else {
+          var(data, 2 * zig(int64_t(p.lonE7) - last.lonE7));
+          var(data, zig(int64_t(p.latE7) - last.latE7));
+          literals.push_back(p);
+        }
+        i += best;
+        last = v[i - 1];
+      }
+    }
+    return data;
+  }
 };
 } // namespace
 
-// Every selected frame, including identical passage rows and all surfaces,
-// crosses the same boundary. Only the checked E7 path bytes are copied.
-std::vector<uint8_t> publicFrame(const Block &block, const Omitted &omit,
-                                 unsigned &kept) {
+// Verify each emitted block against the decoded private rows before
+// publication.
+PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
+                        const DetailMask &simplify) {
   const Limits limits;
   const auto limit = block.kind ? limits.blockBytes : limits.surfaceBytes;
   require(block.kind <= 1 && block.count &&
@@ -270,23 +452,23 @@ std::vector<uint8_t> publicFrame(const Block &block, const Omitted &omit,
                               data.size()) == block.size,
           "bad compressed input");
   std::vector<Feature> baseline(block.count);
-  std::vector<std::pair<size_t, size_t>> ranges;
-  auto doc = decodeFrame(input, baseline, {}, &ranges);
+  auto doc = decodeFrame(input, baseline, {});
   workingRows(doc, baseline, block.kind, block.scale, {});
-  // Compact the comparison rows in the same order as their original CBOR
-  // geometry ranges. Never rewrite a kept path or emit an empty directory entry.
   auto removed = [&](const Feature &f) {
-    return f.classCode == Class::KBuilding && omit.contains(f.id);
+    return (f.classCode == Class::KBuilding || f.classCode == Class::KRoad) &&
+           omit.contains(f.id);
   };
   kept = block.count - std::count_if(baseline.begin(), baseline.end(), removed);
   if (!kept) return {};
-  FrameWriter w;
+  FrameWriter w, info;
+  PointWriter points;
   w.array(kept);
+  info.array(kept);
   for (size_t i = 0; i < block.count; ++i) {
     const auto &f = baseline[i];
     if (removed(f)) continue;
     const auto &row = doc.at(1).at(i);
-    w.array(11);
+    w.array(9);
     w.emit(row.at(0));
     w.key<classNames>(f.type);
     w.array(2 * (f.attributes.size() - block.kind));
@@ -298,31 +480,33 @@ std::vector<uint8_t> publicFrame(const Block &block, const Omitted &omit,
       w.key<attributeNames>(k);
       w.emit(v);
     }
-    w.array(2 * f.source.size());
-    for (const auto &[k, v] : f.source.items()) {
-      w.key<sourceNames>(k);
-      w.head(w.intern(v.get_ref<const std::string &>()));
-    }
+    w.tags(f, true);
     w.array(2 * f.associations.size());
     for (auto &a : f.associations) {
       w.key<associationNames>(a.type);
       w.emit(a.target);
     }
-    for (size_t j = 5; j <= 7; ++j)
-      w.emit(row.at(j));
-    auto [begin, end] = ranges[i];
-    w.body.insert(w.body.end(), input.begin() + begin, input.begin() + end);
-    w.reason(f.visibilityReason);
+    w.emit(row.at(6));
+    w.emit(row.at(7));
+    w.binary(points.paths(f.geometry));
+    w.binary(points.paths(f.realEdges));
+    info.array(3);
+    info.tags(f, false);
+    info.emit(f.provenance);
+    info.reason(f.visibilityReason);
   }
-  Bytes raw{0x83, 3};
-  Json::to_cbor(w.pool, raw);
-  raw.insert(raw.end(), w.body.begin(), w.body.end());
-  require(raw.size() <= limit, "oversize public frame");
   if (kept != block.count) std::erase_if(baseline, removed);
+  w.binary(simplify && !block.kind ? simplify(baseline, block.bounds)
+                                   : Bytes{});
+  PublicFrame frame{w.finish(4), info.finish(3)};
+  require(frame.core.size() + frame.inspection.size() <= limit,
+          "oversize public frame");
   std::vector<Feature> check(kept);
-  decodePublic(raw, check, block.kind, block.scale, {}, limits);
+  auto budget =
+      decodePublic(frame.core, check, block.kind, block.scale, {}, limits);
+  decodeInspection(frame.inspection, check, {}, budget);
   require(check == baseline, "public frame changed ordered features");
-  return raw;
+  return frame;
 }
 
 Json unpack(const Block &block, std::vector<Feature> &paths) {

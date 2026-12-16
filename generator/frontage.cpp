@@ -38,7 +38,7 @@ bool ordinary(const J &tags) {
 }
 } // namespace
 
-osea::source::Omitted selectApproach(const osea::Tile &tile, vector<Block> &blocks) {
+Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
   const auto &b = tile.bounds;
   const double dy = 111320, dx = dy * std::cos((b[1] + b[3]) * .00872664626);
   const double width = (b[2] - b[0]) * dx, height = (b[3] - b[1]) * dy;
@@ -47,34 +47,79 @@ osea::source::Omitted selectApproach(const osea::Tile &tile, vector<Block> &bloc
   };
   vector<House> houses;
   vector<Point> walls;
-  selectPassage(tile, 4, blocks, [&](const string &id, const J &tags,
-                                      bool context, const vector<osea::Path> &paths) {
-    if (paths.size() != 1 || paths.front().kind != osea::Path::exterior)
-      return;
-    auto &ring = paths.front().points;
-    House h{id, walls.size(), walls.size() + ring.size(),
-            width, height, 0, 0, !context || !ordinary(tags)};
-    for (auto p : ring) {
-      auto v = metres(p);
-      h.left = std::min(h.left, v.x);
-      h.bottom = std::min(h.bottom, v.y);
-      h.right = std::max(h.right, v.x);
-      h.top = std::max(h.top, v.y);
-      walls.push_back(v);
-    }
-    // No neighbour's real shoreline is available at this resolution.
-    // Keep cut footprints and those a ray from the next tile could reach.
-    h.keep |= h.left < reach || h.bottom < reach || h.right > width - reach ||
-              h.top > height - reach;
-    houses.push_back(std::move(h));
-  });
-  if (houses.size() < dense) return {};
+  vector<Point> smallCentres;
+  Selection result;
+  selectPassage(
+      tile, 4, blocks,
+      [&](const string &id, const string &kind, const J &tags, bool context,
+          const vector<osea::Path> &paths) {
+        if (str(tags, "leisure") == "marina" ||
+            one(kind,
+                {"Berth", "HarbourFacility", "FloatingDock", "DryDock"}) ||
+            (kind == "DockArea" && (str(tags, "water") == "dock" ||
+                                    str(tags, "waterway") == "dock")) ||
+            one(str(tags, "man_made"), {"quay", "wharf"}) ||
+            one(str(tags, "seamark:type"),
+                {"berth", "harbour", "marina", "quay", "floating_dock"}))
+          result.berthing = true;
+        if (kind == "Road" && context && !hasFeatureName(tags) &&
+            one(str(tags, "highway"),
+                {"track", "service", "living_street", "residential",
+                 "pedestrian", "unclassified"}) &&
+            std::ranges::none_of(tags.items(), [](const auto &e) {
+              return e.key().starts_with("seamark:") ||
+                     e.key().starts_with("ref:") ||
+                     one(e.key(), {"ref", "bridge", "tunnel", "ford", "port",
+                                   "harbour", "access:boat", "ferry"});
+            })) {
+          result.omitted.insert(id);
+        }
+        if (kind != "Building" || paths.size() != 1 ||
+            paths.front().kind != osea::Path::exterior)
+          return;
+        auto &ring = paths.front().points;
+        House h{id,
+                walls.size(),
+                walls.size() + ring.size(),
+                width,
+                height,
+                0,
+                0,
+                !context || !ordinary(tags)};
+        for (auto p : ring) {
+          auto v = metres(p);
+          h.left = std::min(h.left, v.x);
+          h.bottom = std::min(h.bottom, v.y);
+          h.right = std::max(h.right, v.x);
+          h.top = std::max(h.top, v.y);
+          walls.push_back(v);
+        }
+        // No neighbour's real shoreline is available at this resolution.
+        // Keep cut footprints and those a ray from the next tile could reach.
+        h.keep |= h.left < reach || h.bottom < reach ||
+                  h.right > width - reach || h.top > height - reach;
+        // Tiny detached outbuildings are poor visual marks. Keep edge
+        // fragments, landmarks and associated structures at every size.
+        if (!h.keep && std::max(h.right - h.left, h.top - h.bottom) < 9) {
+          // Count the footprint for density without letting its walls
+          // obscure a retained building behind it.
+          smallCentres.push_back({(h.left + h.right) / 2, (h.bottom + h.top) / 2});
+          result.omitted.insert(id);
+          walls.resize(h.begin);
+          return;
+        }
+        houses.push_back(std::move(h));
+      });
+  if (houses.empty() || houses.size() + smallCentres.size() < dense)
+    return result;
 
   const int cols = int(width / bin) + 1, rows = int(height / bin) + 1;
   vector<Bin> grid(size_t(cols) * rows);
   auto at = [&](int x, int y) -> Bin & { return grid.at(y * cols + x); };
   auto column = [&](double x) { return std::clamp(int(x / bin), 0, cols - 1); };
   auto row = [&](double y) { return std::clamp(int(y / bin), 0, rows - 1); };
+  for (auto p : smallCentres)
+    ++at(column(p.x), row(p.y)).centres;
   for (unsigned i = 0; i < houses.size(); ++i) {
     auto &h = houses[i];
     int cx = column((h.left + h.right) / 2), cy = row((h.bottom + h.top) / 2);
@@ -110,7 +155,8 @@ osea::source::Omitted selectApproach(const osea::Tile &tile, vector<Block> &bloc
     h.keep = count < (listed ? dense : unlistedDense);
     urban |= !h.keep;
   }
-  if (!urban) return {};
+  if (!urban)
+    return result;
 
   // Use only genuine coast segments of the corrected Full surface.
   // Artificial edges of clipped land polygons must never count as banks.
@@ -121,7 +167,8 @@ osea::source::Omitted selectApproach(const osea::Tile &tile, vector<Block> &bloc
   osea::source::read(tile, full, [&](osea::Feature &&f) {
     if (!f.realEdges.empty()) banks = std::move(f.realEdges);
   });
-  if (banks.empty()) return {};
+  if (banks.empty())
+    return result;
 
   // A cross-section intersects walls at p + t*d = a + u*(z-a).
   // The closest wall on EACH side wins. Ring direction is immaterial.
@@ -162,9 +209,9 @@ osea::source::Omitted selectApproach(const osea::Tile &tile, vector<Block> &bloc
         cast(p, {d.y / length, -d.x / length});
       }
     }
-  osea::source::Omitted omit;
   for (auto &h : houses)
-    if (!h.keep) omit.insert(std::move(h.id));
-  return omit;
+    if (!h.keep)
+      result.omitted.insert(std::move(h.id));
+  return result;
 }
 } // namespace chart

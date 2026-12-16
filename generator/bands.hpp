@@ -3,7 +3,12 @@
 
 namespace chart {
 using Block = osea::source::Block;
-osea::source::Omitted selectApproach(const osea::Tile &, vector<Block> &);
+struct Selection {
+  osea::source::Omitted omitted;
+  bool berthing = false;
+};
+Selection selectDetail(const osea::Tile &, vector<Block> &);
+Bytes approachMask(const vector<osea::Feature> &, Box);
 void regionalNames(const vector<const osea::Tile *> &, Box, unsigned,
                    const Geography &, vector<Block> &);
 Bytes encodeSections(Box, const vector<Block> &, unsigned band, size_t &raw);
