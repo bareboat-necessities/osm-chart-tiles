@@ -147,6 +147,7 @@ inline void each(Raw g, const auto &f) {
 Geo collect(vector<Geo> &&, int kind = GEOS_GEOMETRYCOLLECTION);
 Geo dissolve(vector<Geo> &&);
 Geo polygonal(Raw);
+Geo surface(Geo);
 Geo line(const vector<XY> &, bool closed = false);
 Geo polygon(const vector<XY> &);
 XY anchor(Raw);

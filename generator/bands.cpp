@@ -87,12 +87,12 @@ struct Pack {
 };
 
 Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sheet,
-                 const Geography &geography, PassageIndex &passage) {
+                 const Geography &geography, PassageIndex &passage) try {
   const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
   vector<Block> blocks;
   Selection selection;
   if (band <= 3) {
-    auto land = sheet(b, osea::bands.at(band - 1).surface);
+    auto land = surface(sheet(b, osea::bands.at(band - 1).surface));
     vector<Geo> water;
     for (auto cell : cells) {
       auto &entry = passage.at(cell->bounds);
@@ -103,7 +103,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
     Geo original;
     if (!water.empty() && !empty(land.get())) {
       original = std::move(land);
-      land = minus(original.get(), dissolve(std::move(water)).get());
+      auto mask = surface(dissolve(std::move(water)));
+      land = surface(minus(original.get(), mask.get()));
     }
     blocks.insert(blocks.begin(),
                   surfaceBlock(land.get(), b, id, 0, 6, false, nullptr, original.get()));
@@ -162,6 +163,9 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   if (omitted)
     row["omittedContext"] = omitted;
   return {std::move(row), std::move(bytes)};
+} catch (const std::exception &e) {
+  throw std::runtime_error("b" + std::to_string(band) + "_" + tileId(b) +
+                           ".osea: " + e.what());
 }
 
 // Only the writer chooses pack boundaries. Allow workers to pass slow city

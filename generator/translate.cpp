@@ -52,7 +52,6 @@ struct Sheet {
     return entries;
   }
 };
-Geo surface(Geo g);
 Geo cut(Raw src, Box window, Raw frame) {
   auto b = extent(src);
   if (!touches(b, window))
@@ -340,19 +339,6 @@ struct Area {
   Geo clipped;
   double size;
 };
-// A precision overlay can collapse a narrow spit to a LineString alongside
-// the remaining polygons. Only the disjoint areas belong in the next mask.
-// Preserve all rings and their exact E7 vertices, including interior holes.
-Geo surface(Geo g) {
-  if (type(g.get()) == GEOS_POLYGON || type(g.get()) == GEOS_MULTIPOLYGON)
-    return g;
-  vector<Geo> polygons;
-  each(g.get(), [&](Raw part) {
-    if (type(part) == GEOS_POLYGON)
-      polygons.push_back(clone(part));
-  });
-  return collect(std::move(polygons), GEOS_MULTIPOLYGON);
-}
 Levels compose(const Basemap &map, Box window, Raw frame,
                vector<Object *> &waters, vector<Object *> &islands) {
   vector<Area> wet;

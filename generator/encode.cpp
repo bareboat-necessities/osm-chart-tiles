@@ -388,8 +388,8 @@ Bytes approachMask(const vector<osea::Feature> &features, Box b) {
 Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
                    bool deep, J *seams, Raw originalLand) {
   auto frame = rect(b);
-  auto dry = polygonal(clip(src, frame.get()).get());
-  auto wet = minus(frame.get(), dry.get());
+  auto dry = surface(polygonal(clip(src, frame.get()).get()));
+  auto wet = surface(minus(frame.get(), dry.get()));
   Paths land, water, edges;
   append(land, dry.get(), 2);
   append(water, wet.get(), 2);
@@ -666,7 +666,7 @@ void collectWater(const vector<osea::Path> &paths, vector<Geo> &areas) {
 // from a lake or river relation. Dissolve shared cell cuts before rendering.
 void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry) {
   if (areas.empty()) return;
-  auto mapped = dissolve(std::move(areas));
+  auto mapped = surface(dissolve(std::move(areas)));
   osea::source::Query q;
   q.features = false;
   q.level = osea::bands.back().surface;
