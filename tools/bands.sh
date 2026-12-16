@@ -8,6 +8,13 @@ trap 'rm -r "$state"' EXIT
 input=band-input/catalog.json
 parts=4
 case "$1" in
+check)
+    if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == workflow_run ]] &&
+        unchanged_bands "$RUNNER_TEMP/osea-receipt"; then
+        echo "Already verified this build and source snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+        echo 'verified=yes' >> "$GITHUB_OUTPUT"
+    fi
+    ;;
 plan)
     mkdir band-input
     open_release "$catalog_tag" read
@@ -35,12 +42,6 @@ plan)
         if verify_inventory "$state/live"; then
             cp "$state/active.json" band-input/live.json
             jq '.assets' "$state/active.json" > band-input/reuse.json
-            if [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != workflow_dispatch ]] &&
-                published_bands "$sha" "$state/active.json" "$state/frozen.json" "$RUNNER_TEMP/osea-receipt"; then
-                echo "Already verified this build and source snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
-                echo 'build=no' >> "$GITHUB_OUTPUT"
-                exit 0
-            fi
         fi
     fi
     echo 'build=yes' >> "$GITHUB_OUTPUT"

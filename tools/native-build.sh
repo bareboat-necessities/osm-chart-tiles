@@ -2,10 +2,20 @@
 # Ubuntu 24.04 Actions runners. Compile once and share within this run.
 set -euo pipefail
 source tools/ubuntu.sh
-ubuntu_apt update -qq
-ubuntu_apt install -y --no-install-recommends libssl-dev nlohmann-json3-dev libzstd-dev \
-    libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libsqlite3-dev libexpat1-dev zlib1g-dev \
-    libcairo2-dev libxml2-dev osmium-tool jq fonts-dejavu-core
+if [[ -n ${OSEA_PACKAGE_MANIFEST:-} ]]; then
+    cache=$RUNNER_TEMP/osea-debs
+    archives=$(mktemp -d)
+    chmod 755 "$archives"
+    seed_archives "$OSEA_PACKAGE_MANIFEST" "$cache" "$archives"
+    ubuntu_build_packages -o Dir::Cache::archives="$archives" -o APT::Keep-Downloaded-Packages=true
+    # Save only this resolution, excluding APT's lock and partial downloads.
+    if [[ -d $cache ]]; then mv "$cache" "$RUNNER_TEMP/osea-prior-debs"; fi
+    mkdir "$cache"
+    find "$archives" -maxdepth 1 -type f -name '*.deb' -exec cp -t "$cache" {} +
+else
+    ubuntu_apt update -qq
+    ubuntu_build_packages
+fi
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON
 cmake --build build --parallel 3
 install -m 755 build/generator/osea-translate .

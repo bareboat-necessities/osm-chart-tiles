@@ -65,8 +65,11 @@ download_asset() {
 # validate pins every URL to this repository and the expected region
 # or source index before any tag or filename is used in a path or API call.
 references() {
+    "$exe" "$validate_index" "$1" || return 1
+    catalog_references "$1"
+}
+catalog_references() {
     local file=$1 sha
-    "$exe" "$validate_index" "$file"
     sha=$(hash_file "$file")
     jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
         reduce (.assets | to_entries[]) as $a
@@ -163,6 +166,37 @@ published_bands() {
         jq -e --arg sha "$source" '.sourceCatalogSHA256==$sha and
             .progress.complete==true and .progress.pending==[]' "$active" >/dev/null &&
         check_bands "$frozen" "$active"
+}
+# Automatic follow-up runs can check the exact bytes already validated by
+# the publisher on this commit. A cache miss or any uncertainty takes the
+# normal native validation and generation path.
+unchanged_bands() {
+    local receipt=$1 input=$state/input.json active=$state/active.json
+    local frozen=$state/frozen.json sha
+    [[ -s $receipt ]] || return 1
+    open_release "$build_tag" read || return 1
+    retry download_asset "$build_tag" catalog.json "$input" || return 1
+    sha=$(hash_file "$input") || return 1
+    matches "$build_tag" "$sha.catalog.json" "$sha" || return 1
+    chart_product
+    open_release "$public_tag" read || return 1
+    retry download_asset "$public_tag" catalog.json "$active" || return 1
+    frozen_coverage > "$frozen" || return 1
+    published_bands "$sha" "$active" "$frozen" "$receipt" || return 1
+    check_coverage "$frozen" "$input" || return 1
+    check_coverage "$active" "$input" || return 1
+    # Never use unchecked strings as release tags or file paths. Only v4
+    # regional packs and the immutable catalog belong in this inventory.
+    jq -e --arg base "https://github.com/$repo/releases/download/" '
+        (.assets | length > 0) and all(.assets | to_entries[];
+            (.value.url | split("/")[-2]) as $tag |
+            .key == (.value.sha256 + ".pack") and
+            (.value.sha256 | test("^[a-f0-9]{64}$")) and
+            ($tag | test("^tiles-europe-v4-n[0-9]+-[ew][0-9]+$")) and
+            .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
+    catalog_references "$active" > "$state/live" || return 1
+    verify_inventory "$state/live" || return 1
+    require_current_input "$input"
 }
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then

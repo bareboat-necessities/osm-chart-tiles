@@ -172,8 +172,38 @@ compare_bands "$index" "$root/lost-detail.json" | grep -q 'packs changed'
     require_current_input "$root/work/catalog.json"
     cp "$root/complete.json" "$remote/$build_tag/catalog.json"
     reject require_current_input "$root/work/catalog.json"
+    cp "$root/work/catalog.json" "$remote/$build_tag/catalog.json"
 )
 
+# A duplicate trigger must be decidable without the compiler or generator.
+# Each check reads fresh release metadata, including the pack digests.
+(
+    exe="$root/no-native-tools"
+    probe() (
+        state=$(mktemp -d "$root/probe.XXXXXX")
+        unchanged_bands "$root/receipt"
+    )
+    active=$remote/$public_tag/catalog.json
+    cp "$root/complete.json" "$active"
+    immutable=$remote/$public_tag/$(hash_file "$active").catalog.json
+    cp "$active" "$immutable"
+    probe
+    GITHUB_SHA=other reject probe
+    mv "$immutable" "$root/saved.json"
+    reject probe
+    mv "$root/saved.json" "$immutable"
+    pack=$(jq -r '.assets | to_entries[0].value.url | split("/")[-2:] | join("/")' "$active")
+    cp "$remote/$pack" "$root/saved.pack"
+    echo corrupt > "$remote/$pack"
+    reject probe
+    mv "$root/saved.pack" "$remote/$pack"
+    cp "$root/lost-source.json" "$remote/$build_tag/catalog.json"
+    reject probe
+    cp "$root/work/catalog.json" "$remote/$build_tag/catalog.json"
+    probe
+    cp "$index" "$active"
+    reject probe
+)
 
 # Three rows of 16 small houses face the straight bank at 4.2 E. The rear
 # rows near The Hague are screened, except for a boathouse. A sparse pair

@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+      - run: bash tests/ubuntu.sh
+      - uses: ./.github/actions/native-packages
       - run: |
           bash tools/native-build.sh
           ctest --test-dir build --output-on-failure

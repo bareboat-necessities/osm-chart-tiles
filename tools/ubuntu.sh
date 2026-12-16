@@ -8,3 +8,26 @@ ubuntu_apt() {
     sudo apt-get -o Dir::Etc::sourcelist="$source" -o Dir::Etc::sourceparts=- \
         -o APT::Get::List-Cleanup=false -o Acquire::Retries=3 "$@"
 }
+ubuntu_build_packages() {
+    ubuntu_apt "$@" install -y --no-install-recommends libssl-dev nlohmann-json3-dev libzstd-dev \
+        libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libsqlite3-dev libexpat1-dev zlib1g-dev \
+        libcairo2-dev libxml2-dev osmium-tool jq fonts-dejavu-core
+}
+ubuntu_package_manifest() {
+    ubuntu_build_packages --print-uris -o Acquire::ForceHash=SHA256 |
+        awk '$4 ~ /^SHA256:/ {print substr($4,8) "  " $2}' | LC_ALL=C sort
+}
+# The restored directory never becomes APT's archive directory. Only copy
+# regular files matching a digest from this runner's current package indexes.
+seed_archives() {
+    local manifest=$1 cache=$2 archives=$3 digest file count=0
+    while read -r digest file; do
+        [[ $digest =~ ^[a-f0-9]{64}$ && $file =~ ^[a-z0-9][a-zA-Z0-9+.%_~-]*\.deb$ ]] || continue
+        [[ -f $cache/$file && ! -L $cache/$file ]] || continue
+        if printf '%s  %s\n' "$digest" "$cache/$file" | sha256sum --check --status; then
+            cp "$cache/$file" "$archives/"
+            count=$((count+1))
+        fi
+    done < "$manifest"
+    echo "Reused $count verified Ubuntu packages"
+}

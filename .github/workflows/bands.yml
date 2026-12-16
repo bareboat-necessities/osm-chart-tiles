@@ -24,7 +24,9 @@ on:
   pull_request:
     paths:
       - .github/workflows/bands.yml
+      - .github/actions/native-packages/action.yml
       - tools/bands.sh
+      - tools/release.sh
 permissions:
   contents: read
 concurrency:
@@ -121,14 +123,25 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache/restore@v4
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
         with:
           path: ${{ runner.temp }}/osea-receipt
           key: osea-published-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: osea-published-${{ github.sha }}-
-      - run: bash tools/native-build.sh
-      - run: ctest --test-dir build -R '^bands$' --output-on-failure
+      - id: previous
+        name: Check the live inventories before setting up a compiler
+        if: github.event_name == 'push' || github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/bands.sh check
+      - if: steps.previous.outputs.verified != 'yes'
+        uses: ./.github/actions/native-packages
+      - if: steps.previous.outputs.verified != 'yes'
+        run: |
+          bash tools/native-build.sh
+          ctest --test-dir build -R '^bands$' --output-on-failure
       - id: plan
+        if: steps.previous.outputs.verified != 'yes'
         name: Freeze the working catalog and verify existing assets
         env:
           GH_TOKEN: ${{ github.token }}

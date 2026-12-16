@@ -19,6 +19,7 @@ on:
       - src/frames.hpp
   pull_request:
     paths:
+      - .github/actions/native-packages/action.yml
       - .github/workflows/coast.yml
       - .github/workflows/route.yml
       - .github/workflows/route-batch.yml
@@ -60,6 +61,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/native-packages
       - run: bash tools/native-build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -86,6 +88,7 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - uses: ./.github/actions/native-packages
       - name: Build once while preparing the shared surface cache
         run: |
           bash tools/sources.sh surface cache &
