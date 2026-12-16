@@ -227,6 +227,149 @@ void put(Bytes &bytes, int64_t n, unsigned count = 4) {
     bytes.push_back(uint8_t(uint64_t(n) >> (8 * i)));
 }
 } // namespace
+// Approach reuses the Full vertices. One decision per E7 point keeps a
+// shoreline and both adjacent rings coincident, even in reverse traversal.
+Bytes approachMask(const vector<osea::Feature> &features, Box b) {
+  using P = osea::Point;
+  auto key = [](P p) {
+    return uint64_t(uint32_t(p.lonE7)) << 32 | uint32_t(p.latE7);
+  };
+  std::unordered_set<uint64_t> keep;
+  auto retain = [&](P p) { keep.insert(key(p)); };
+  auto selected = [&](P p) { return keep.contains(key(p)); };
+  if (features.size() < 2)
+    return {};
+  auto surface = [&](const osea::Feature &f, bool simplify, Paths &rings) {
+    vector<Geo> polygons;
+    Geo shell;
+    vector<Geo> holes;
+    auto close = [&] {
+      if (!shell)
+        return;
+      vector<GEOSGeometry *> raw;
+      for (auto &h : holes)
+        raw.push_back(h.release());
+      holes.clear();
+      polygons.push_back(take(GEOSGeom_createPolygon_r(
+          ctx(), shell.release(), raw.data(), raw.size())));
+    };
+    for (auto &path : f.geometry) {
+      vector<XY> pts;
+      auto &row = rings.emplace_back(vector<int32_t>{int(path.kind)});
+      int x = 0, y = 0;
+      for (auto p : path.points)
+        if (!simplify || selected(p)) {
+          pts.push_back({p.lonE7 / 1e7, p.latE7 / 1e7});
+          row.push_back(p.lonE7 - x);
+          row.push_back(p.latE7 - y);
+          x = p.lonE7;
+          y = p.latE7;
+        }
+      if (path.kind == osea::Path::exterior) {
+        close();
+        shell = line(pts, true);
+      } else
+        holes.push_back(line(pts, true));
+    }
+    close();
+    return collect(std::move(polygons), GEOS_MULTIPOLYGON);
+  };
+  // Simplify complementary polygons together. Preserve the entire outside
+  // edge, plus the start and end of every path used by the line renderer.
+  {
+    vector<Geo> polygons;
+    Paths original;
+    for (auto &f : features) {
+      polygons.push_back(surface(f, false, original));
+      for (auto *paths : {&f.geometry, &f.realEdges})
+        for (auto &path : *paths) {
+          for (auto p : path.points)
+            if (p.lonE7 == e7(b[0]) || p.lonE7 == e7(b[2]) ||
+                p.latE7 == e7(b[1]) || p.latE7 == e7(b[3]))
+              retain(p);
+          retain(path.points.front());
+          retain(path.points.back());
+        }
+    }
+    if (!balanced(original, {}, b))
+      return {};
+    auto coverage = collect(std::move(polygons));
+    Geo result(GEOSCoverageSimplifyVW_r(ctx(), coverage.get(), .000045, 1));
+    if (!result)
+      return {};
+    Paths output;
+    append(output, result.get(), 2);
+    for (auto &path : output) {
+      P p{};
+      for (size_t j = 1; j < path.size(); j += 2) {
+        p.lonE7 += path[j];
+        p.latE7 += path[j + 1];
+        retain(p);
+      }
+    }
+    for (auto &f : features)
+      for (auto &path : f.geometry)
+        if (std::count_if(path.points.begin(), path.points.end(), selected) < 4)
+          for (auto p : path.points)
+            retain(p);
+  }
+  // Reinstating a path endpoint can make the new chain touch a nearby
+  // bank. Restore the original vertices around that location, with a
+  // bounded number of attempts. Check the partition again after each edit.
+  for (int attempt = 0;; ++attempt) {
+    Paths rings;
+    double total = 0;
+    Geo conflict;
+    for (auto &f : features) {
+      auto g = surface(f, true, rings);
+      GEOSGeometry *location = nullptr;
+      auto ok = GEOSisValidDetail_r(ctx(), g.get(), 0, nullptr, &location);
+      conflict.reset(location);
+      if (ok != 1) {
+        if (!conflict || attempt == 3)
+          return {};
+        break;
+      }
+      total += area(g.get());
+    }
+    if (!conflict) {
+      if (std::abs(total - area(rect(b).get())) > 1e-11 ||
+          !balanced(rings, {}, b))
+        return {};
+      break;
+    }
+    double x, y;
+    if (!GEOSGeomGetX_r(ctx(), conflict.get(), &x) ||
+        !GEOSGeomGetY_r(ctx(), conflict.get(), &y))
+      return {};
+    auto before = keep.size();
+    for (auto &f : features)
+      for (auto &path : f.geometry)
+        for (auto p : path.points)
+          if (std::abs(p.lonE7 - e7(x)) <= 20000 &&
+              std::abs(p.latE7 - e7(y)) <= 20000)
+            retain(p);
+    if (keep.size() == before)
+      return {};
+  }
+  Bytes mask;
+  size_t count = 0, removed = 0;
+  for (auto &f : features)
+    for (auto *paths : {&f.geometry, &f.realEdges})
+      for (auto &path : *paths)
+        for (auto p : path.points) {
+          if (count % 8 == 0)
+            mask.push_back(0);
+          if (selected(p))
+            mask.back() |= 1u << (count % 8);
+          else
+            ++removed;
+          ++count;
+        }
+  if (!removed)
+    return {};
+  return mask;
+}
 Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
                    bool deep, J *seams) {
   auto frame = rect(b);
@@ -255,11 +398,13 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
 }
 Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
                      size_t &raw) {
-  Bytes bytes{'O', 'S', 'E', 'A', uint8_t(band ? 3 : 1), 0, uint8_t(band ? band : 1), 0};
+  Bytes bytes{
+      'O', 'S', 'E', 'A', uint8_t(band ? 4 : 1), 0, uint8_t(band ? band : 1),
+      0};
   for (double x : b)
     put(bytes, e7(x));
   put(bytes, sections.size());
-  size_t offset = 28 + 36 * sections.size();
+  size_t offset = 28 + (band ? 48 : 36) * sections.size();
   for (auto &block : sections) {
     put(bytes, block.kind, 1);
     put(bytes, block.lod, 1);
@@ -270,6 +415,11 @@ Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
     put(bytes, offset);
     put(bytes, block.compressed.size());
     put(bytes, block.size);
+    if (band) {
+      put(bytes, block.coreBytes);
+      put(bytes, block.coreRaw);
+      put(bytes, block.localScale ? block.localScale : block.scale);
+    }
     raw += block.size;
     offset += block.compressed.size();
   }
@@ -466,9 +616,10 @@ Paths deltas(const vector<osea::Path> &source) {
 // A working frame may contain a channel, roads and a local buoy at the
 // same scale. Move only qualifying rows and never append a second copy.
 void promote(Block &&block, unsigned band, vector<Block> &out,
-             const BuildingVisitor &building) {
-  auto floor = osea::bands.at(band - 1).floor;
-  if (!block.kind || block.scale >= osea::bands.at(band - 2).floor) {
+             const DetailVisitor &observe) {
+  auto floor = observe ? 0 : osea::bands.at(band - 1).floor;
+  if (!block.kind ||
+      (!observe && block.scale >= osea::bands.at(band - 2).floor)) {
     out.push_back(std::move(block));
     return;
   }
@@ -486,16 +637,17 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
     // Skip ordinary context only after identifying its type. Even the
     // lowest visibility frames can also contain a short navigation line.
     bool hidden = block.scale <= floor && (kind == "Building" || kind == "Road");
-    bool footprint = building && kind == "Building";
-    if (hidden && !footprint) continue;
+    if (hidden)
+      continue;
     J tags = J::object();
     for (auto &kv : row.at(3)) tags[get(kv.at(0))] = get(kv.at(1));
-    if (footprint) {
-      bool context = row.at(4).empty() &&
-          row.at(10).get_ref<const string &>().starts_with("waterfront footprint");
-      building(row.at(0).get_ref<const string &>(), tags, context, paths[i].geometry);
+    if (observe) {
+      bool context =
+          row.at(4).empty() &&
+          row.at(10).get_ref<const string &>().starts_with("waterfront ");
+      observe(row.at(0).get_ref<const string &>(), kind, tags, context,
+              paths[i].geometry);
     }
-    if (hidden) continue;
     unsigned scale = passageScale(kind, tags, block.scale);
     if (scale > floor) groups[scale].push_back(i);
   }
@@ -513,28 +665,26 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
         for (auto &v : kv) v = pool.intern(get(v));
       if (scale != block.scale) {
         row.at(2)["scaleMinimum"] = scale;
-        row.at(10).get_ref<string &>() += " passage visibility";
+        if (!observe)
+          row.at(10).get_ref<string &>() += " passage visibility";
       }
       row.at(8) = deltas(paths[i].geometry);
       row.at(9) = deltas(paths[i].realEdges);
       pool.rows.push_back(std::move(row));
     }
     out.push_back(pool.finish(1, 0, scale, block.bounds, 6));
+    out.back().localScale = block.scale;
   }
 }
 } // namespace
 
 void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out,
-                   const BuildingVisitor &building) {
-  if (band == 6) {
-    osea::source::select(tile, band, out);
-    return;
-  }
+                   const DetailVisitor &observe) {
   vector<Block> input;
   osea::source::select(tile, band, input);
   for (auto &block : input) {
     // Retain ordinary local records already in the selected band.
-    promote(std::move(block), band, out, building);
+    promote(std::move(block), band, out, observe);
   }
 }
 

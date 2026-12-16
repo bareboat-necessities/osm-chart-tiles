@@ -3,7 +3,7 @@
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
 build_tag=tiles-europe-build-v2
-public_tag=tiles-europe-catalog-v3
+public_tag=tiles-europe-catalog-v4
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -40,7 +40,7 @@ open_release() {
         case $tag in
             "$public_tag") title='European chart catalog' ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            tiles-europe-v3-*) title="European scale bands · ${tag#tiles-europe-v3-} · 15° square from southwest corner" ;;
+            tiles-europe-v4-*) title="European scale bands · ${tag#tiles-europe-v4-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
@@ -106,61 +106,58 @@ check_coverage() {
             else true end
         end' "$2" >/dev/null
 }
-# The rollout may retire only the outside ring. Derive inclusion from the
-# aligned tile ID, never the padded symbol reach or a candidate-supplied mask.
+# A physical detail tile carries two or three logical views. Derive the
+# expected Coastal parents independently from the working cell IDs.
 check_bands() {
     jq -e --slurpfile prior "$1" '
+        def xy:
+            capture("^(b[1-4]_)?(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
+            [(.x|tonumber),(.y|tonumber)];
         def inside:
-            capture("^b[1-6]_(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") //
-                error("Bad tile ID") |
-            (.x|tonumber) as $x | (.y|tonumber) as $y |
+            xy as [$x,$y] |
             $x >= -300000000 and $x < 600000000 and $y >= 300000000 and $y < 750000000;
-        def same_content($old; $row):
-            ($row.omittedBuildings // 0) as $n |
-            $row.display == $old.display and
-            (if $prior[0].frontagePolicy == 1 then
-                $row.features == $old.features and $n == ($old.omittedBuildings // 0)
-             else
-                ($row.features + $n) == $old.features
-             end);
+        def coastal:
+            xy | map((. / 12500000 | floor) * 12500000) | "b3_\(.[0])_\(.[1]).osea";
+        def count: type=="number" and .>=0 and .==floor;
         . as $next | .tiles | INDEX(.id) as $rows |
-        [$prior[0].tiles[] | select(.id | inside)] as $kept |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256) as $same |
-        $next.publicBounds == [-30,30,60,75] and
-        $next.frontagePolicy == 1 and
+        $next.format==4 and $next.schema==4 and
+        $next.publicBounds == [-30,30,60,75] and $next.frontagePolicy == 2 and
+        ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
-            ((has("omittedBuildings") | not) or
-             ((.id|test("^b[456]_")) and
-              (.omittedBuildings | type=="number" and .>0 and .==floor)))) and
+            (.features|type=="array" and all(.[];count)) and
+            (if (.id|startswith("b4_")) then
+                (.features|length==2 or length==3) and (.features==(.features|sort)) and
+                ((.omittedContext//0)|count)
+             else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
         ($next.sourceRegions | length) == $next.sourceCellCount and
-        all($next.sourceRegions | keys[]; . as $id |
-            all("b4_", "b5_", "b6_"; $rows[. + $id] != null)) and
-        ([$next.tiles[]|select(.id|test("^b[456]_"))]|length)==(3*$next.sourceCellCount) and
-        ([$next.assets[].band] | unique) == [1,2,3,4,5,6] and
+        all($next.sourceRegions | keys[]; $rows["b4_"+.] != null and $rows[coastal] != null) and
+        ([$next.tiles[]|select(.id|startswith("b4_"))]|length)==$next.sourceCellCount and
+        ([$next.assets[].band] | unique) == [1,2,3,4] and
         ([$next.tiles[]|select(.id|startswith("b1_"))]|length)==18 and
         ([$next.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
-        ($same | not or ($next.tiles|length)==($kept|length)) and
-        all($kept[]; . as $old |
-            $rows[$old.id] as $row | $row != null and
-            (($same|not) or same_content($old; $row)))
+        (($same|not) or ($next.tiles|length)==($prior[0].tiles|length)) and
+        all($prior[0].sourceRegions|keys[]; $rows["b4_"+.]!=null) and
+        all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
+            $row != null and (($same|not) or
+             ($row.display==$old.display and $row.features==$old.features and
+              $row.omittedContext==$old.omittedContext)))
     ' "$2" >/dev/null
 }
 publication_baseline() {
-    local tag=$catalog_tag
-    if ! jq -e 'has("catalog.json")' "$state/assets/$tag" >/dev/null; then
-        tag=tiles-europe-catalog-v2
-        open_release "$tag" read
-    fi
-    retry download_asset "$tag" catalog.json "$state/active.json"
-    if [[ $tag == "$catalog_tag" ]]; then
+    if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
+        retry download_asset "$catalog_tag" catalog.json "$state/active.json"
         references "$state/active.json" > "$state/live"
     else
-        # Only consult the old coverage manifest. No v2 reader or old
-        # asset URLs participate in v3 publication or garbage collection.
-        jq -e '.format==2 and .schema==2 and (.tiles|length)>0' "$state/active.json" >/dev/null
+        # Frozen footprint only. Inclusive runs of quarter-degree columns
+        # keyed by quarter-degree row, independent of the release service.
+        jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
+             range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
+             select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
+            "$config/coverage.json" > "$state/active.json"
     fi
-    echo "Coverage baseline $tag $(hash_file "$state/active.json")"
+    echo "Coverage baseline $(hash_file "$state/active.json")"
     check_coverage "$state/active.json" "$1"
 }
 baseline() {

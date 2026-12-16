@@ -8,10 +8,18 @@ struct Block {
   Bounds bounds;
   size_t size;
   std::vector<uint8_t> compressed;
+  unsigned localScale = 0;
+  unsigned coreBytes = 0, coreRaw = 0;
 };
 using Omitted = std::unordered_set<std::string>;
 // Return the number of retained rows separately. The input block stays valid.
-std::vector<uint8_t> publicFrame(const Block &, const Omitted &, unsigned &kept);
+struct PublicFrame {
+  std::vector<uint8_t> core, inspection;
+};
+using DetailMask =
+    std::function<std::vector<uint8_t>(const std::vector<Feature> &, Bounds)>;
+PublicFrame publicFrame(const Block &, const Omitted &, unsigned &kept,
+                        const DetailMask & = {});
 void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {

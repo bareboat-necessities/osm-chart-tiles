@@ -1,20 +1,35 @@
-# OSEA 3 scale charts
+# OSEA 4 scale charts
 
-The public entry point is `tiles-europe-catalog-v3/catalog.json`. The catalog contains format 3, schema 3 and the exact ordered [band definitions](../README.md#what-is-available). The exclusive lower bound is `above`. A zero scale selects band 6 for inspection. The landmark and nautical data are community contributions for evaluation only. All water is unsurveyed.
+The public entry point is `tiles-europe-catalog-v4/catalog.json`. Both `format` and `schema` must equal 4. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
 
-Each tile ID is `b<band>_<westE7>_<southE7>.osea`. Coordinates must be aligned to the band grid. The tile record supplies display reach, count, digest, pack, offset and length. The asset supplies the band, SHA-256, byte count and URL under `tiles-europe-v3-<latitude>-<longitude>`. A pack contains exactly one band from one 15° square. Active slices in catalog order partition the complete pack. The body contains a single surface frame followed by independently compressed thematic frames with SCAMIN greater than the band's lower bound. The header contains OSEA, little-endian uint16 version 3 and uint16 band number, then the same E7 bounds, block count, directory and E7 path encoding used in source production. The surface's directory level is zero. The display scale selects the tile before frame decoding.
+## Physical charts and views
 
-The optional metadata fields `geography`, `broadSurface` and `detailSurface` identify the reference archives, Full-derived shore tolerances for the broad bands and corrected regional Full frame used for Bands 4–6. The `surface` numbers in the public band table remain stable level identifiers. Supplementary reference records have `ne/<layer>/<ne_id>` IDs, a source tag and an empty OSM revision tuple.
+A catalog row names one physical slice by `b<band>_<westE7>_<southE7>.osea`, aligned to the band grid. The row gives display reach, SHA-256, pack, offset, length and an array of thematic counts called `features`. Each immutable pack contains one physical group in one [15° square](#geographic-releases). In catalog order its slices must partition all bytes. The asset supplies the group, SHA-256, size and geographic URL.
 
-The European publisher sets `publicBounds` to `[-30,30,60,75]` in degrees. Tile origins include the west and south edges and exclude the east and north edges. Neither padded display reach nor a feature crossing the boundary creates an additional tile. `sourceCellCount` and `sourceRegions` describe only the quarter-degree cells within these bounds.
+| Physical group | Feature counts in order | Logical views |
+|---|---|---|
+| 1, 2 or 3 | One count | The corresponding broad band |
+| 4 | Two counts | Approach and Harbor, with Harbor extending to the closest zoom |
+| 4 | Three counts | Approach, Harbor and Berthing |
 
-The public catalog sets `frontagePolicy` to 1. For affected detail tiles, `omittedBuildings` records the number of ordinary footprints removed by [waterfront selection](model.md#dense-waterfronts). A missing count means zero. `features` counts only the published thematic records. Publication checks the previous display bounds and the sum of retained and omitted records when first applying this policy to identical inputs. Subsequent identical-input runs must match both counts separately.
+`Catalog::open` exposes logical IDs numbered 1–6. The local views of a cell share one pack slice and one digest. An extracted file uses the logical ID as its filename. Use `Catalog::query` or `selects` for display selection. A zero denominator selects the finest available view with SCAMIN disabled. The [model](model.md#dense-waterfronts) explains the building and road selections. Policy 2 records deleted context once per physical slice as `omittedContext`. An absent count means zero.
 
-The regional pipeline uses multi-resolution working cells to check seams and preserve original records. Its index hash is recorded as `sourceCatalogSHA256`. Only the generator and its internal test utilities consume working cells.
+The public grid is half open at the north and east edges of `[-30,30,60,75]`. The publisher records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs. The private source index remains separate.
 
-## Public frame payload
+## Public header and directory
 
-Every public frame is a separate checksummed Zstandard stream. Its definite-length CBOR root is `[3, strings, rows]`. Version 3 must match both the tile header and the payload marker. Each selected frame is self-contained. A full verification decodes every frame. A query can omit whole frames by scale, surface selection or display envelope.
+The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 4, a bit mask with bit `band−1` for each supplied view, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
+
+| Byte | Field |
+|---|---|
+| 0, 1, 2 | Kind (surface 0 or thematic 1), view mask, uint16 row count |
+| 4 | SCAMIN for passage visibility, zero for surfaces |
+| 8 | Four signed E7 display bounds including symbol reach |
+| 24, 28, 32 | Byte offset within the slice, compressed and decoded block sizes |
+| 36, 40 | Compressed and decoded sizes of the core stream |
+| 44 | Original Berthing SCAMIN, otherwise the effective SCAMIN for broad charts |
+
+Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[4, strings, rows, approachMask]`. Supplementary inspection data are `[4, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
 
 The [vocabulary](../include/osea/vocabulary.hpp) assigns explicit unsigned IDs per domain. IDs are append-only. Encode a known symbol as a positive CBOR integer. For an unlisted spelling use `[0, index]` where the index identifies a string in this frame, starting at zero. Bare zero, invalid indices, unknown positive IDs, duplicate keys after expansion and duplicate numeric assignments are errors. The wire encoding is independent of the C++ enum layout. CBOR uses the shortest available unsigned integer encoding.
 
@@ -27,14 +42,14 @@ The standalone reader exports the [producer and product identities](../include/o
 | 2 | Flat alternating attribute symbols and typed values. Nested keys stay literal. Absent keys and explicit nulls are distinct. |
 | 3 | Flat alternating source symbols and string indices. OSM values retain their original spelling and script. |
 | 4 | Flat alternating association symbols and target IDs, preserving order |
-| 5 | Revision provenance |
-| 6–7 | E7 anchor pair or null, followed by the ownership boolean |
-| 8–9 | E7 delta paths and real shoreline edges using the path rules below |
-| 10 | Visibility reason as `[0, index]` or `[reasonID, extent]` |
+| 5–6 | E7 anchor pair or null, followed by the ownership boolean |
+| 7–8 | Geometry and real shoreline byte strings |
 
-A coded reason expands to its prefix followed by ` extent <extent>m range 0.000000NM` with the extent in unsigned decimal. Any other spelling uses a literal. Each thematic frame has one exact unsigned SCAMIN in its directory. The encoder checks equality before omitting that attribute. The reader reconstructs it and rejects an explicit second value. Surface attributes remain independent. The directory's thematic row sum must match the catalog feature count.
+The core source fields include names, translations and seamark tags. Each inspection row contains the other OSM tags, revision provenance and the visibility reason as `[0, index]` or `[reasonID, extent]`. Coded reasons expand to the fixed prefix and ` extent <extent>m range 0.000000NM`. The reader adds the passage visibility suffix only when applying a promoted threshold. Thematic SCAMIN comes from the directory. Duplicate attributes or tags are invalid.
 
-The reader charges expanded string references and values to a per-frame metadata budget. Geometry has separate coordinate, path and frame limits. The generator decodes the selected working rows first and compares every ordered public feature with that baseline before compression. This includes surfaces and unchanged Berthing rows. It verifies completed pack and tile digests with the public reader before writing the stable catalog. The first public snapshot also checks source cells and tile identities against the previous release, including feature counts and display bounds when both source catalog hashes agree.
+Geometry uses unsigned LEB128. Each byte string starts with a path count. Each path begins with `4 × point count + kind`, using the kinds described below. Start each path at (0, 0). An even command gives twice the ZigZag longitude delta, followed by the ZigZag latitude delta. Append the resulting E7 point to the frame's literal table. An odd command gives twice a zero-based literal index plus one. The next integer is twice a run length plus a reverse bit. Copy at least two existing literals in that direction. Only literal points enter the table. The final copied coordinate becomes the next delta origin. Counts, closure, coordinate ranges, references and exact end positions are checked.
+
+A nonempty surface mask contains one bit per original vertex, least significant bit first, in row order with geometry before real edges. Approach retains the marked vertices. Harbor and Berthing use the exact original E7 paths. The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area. An empty mask means every view uses the full surface. The producer round-trips the ordered full records before compression and verifies every view with the standalone reader before publishing the catalog last.
 
 ## Regional working format
 
@@ -50,7 +65,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Geographic releases
 
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v3-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v4-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
 
 The generator reads its separate working index from `tiles-europe-build-v2/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v2-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v2-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 

@@ -75,7 +75,7 @@ int main(int argc, char **argv) try {
         "osea-inspect TILE|CATALOG [--catalog-only] [--verify] [--dump] "
         "[--scale N] [--id ID] "
         "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
-        "[--features-only|--surfaces-only]");
+        "[--features-only|--surfaces-only] [--render-only]");
   dataset::Query q;
   std::optional<std::filesystem::path> output;
   bool validate = false, dump = false, catalogOnly = false;
@@ -103,6 +103,8 @@ int main(int argc, char **argv) try {
     else if (a == "--level")
       q.level = numeric<unsigned>(next());
 #endif
+    else if (a == "--render-only")
+      q.inspection = false;
     else if (a == "--features-only")
       q.surfaces = false;
     else if (a == "--surfaces-only")
