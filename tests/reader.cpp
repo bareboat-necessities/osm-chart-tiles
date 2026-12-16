@@ -17,6 +17,28 @@ template <class Fn> void rejects(Fn fn) {
   }
   check(false);
 }
+// A deep-water hint belongs only to the working preview. The public core
+// must carry the same full-pattern surface for either value of that hint.
+void waterPattern() {
+  auto encode = [](bool reduced) {
+    const auto empty = Json::array();
+    auto row = Json::array({"water", 0, {{"osea:reducePattern", reduced}},
+                            empty, empty, empty, nullptr, false,
+                            {{2, 0, 0, 100, 0, 0, 100, -100, -100}}, empty, ""});
+    auto raw = Json::to_cbor(Json::array({{"UnsurveyedArea"}, {row}}));
+    worker::Block block{0, 0, 1, 0, {0, 0, .25, .25}, raw.size(), {}};
+    auto &data = block.compressed;
+    data.resize(ZSTD_compressBound(raw.size()));
+    auto n = ZSTD_compress(data.data(), data.size(), raw.data(), raw.size(), 1);
+    check(!ZSTD_isError(n));
+    data.resize(n);
+    unsigned kept = 0;
+    auto result = worker::publicFrame(block, {}, kept);
+    check(kept == 1 && !result.core.empty());
+    return result.core;
+  };
+  check(encode(true) == encode(false));
+}
 // Repeat a synthetic shoreline at all five levels. Only the selected
 // level is decoded.
 void denseSurface(const Tile &source) {
@@ -124,6 +146,7 @@ int main(int argc, char **argv) try {
   auto other = std::async(std::launch::async, one);
   check(one() == other.get());
   worker::verify(t);
+  waterPattern();
   denseSurface(t);
   std::stop_source cancel;
   cancel.request_stop();

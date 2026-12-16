@@ -100,10 +100,13 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
       auto mask = std::move(entry.water[band - 1]);
       if (!mask.empty()) water.push_back(fromWkb(mask));
     }
-    if (!water.empty() && !empty(land.get()))
-      land = minus(land.get(), dissolve(std::move(water)).get());
+    Geo original;
+    if (!water.empty() && !empty(land.get())) {
+      original = std::move(land);
+      land = minus(original.get(), dissolve(std::move(water)).get());
+    }
     blocks.insert(blocks.begin(),
-                  surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
+                  surfaceBlock(land.get(), b, id, 0, 6, false, nullptr, original.get()));
   }
   if (band <= 2)
     regionalNames(cells, b, band, geography, passage, blocks);

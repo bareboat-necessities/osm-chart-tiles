@@ -2,7 +2,7 @@
 namespace chart {
 namespace {
 using Paths = vector<vector<int32_t>>;
-void path(Paths &paths, Raw g, int tag) {
+void path(Paths &paths, Raw g, int tag, const GEOSPreparedGeometry *original = nullptr) {
   auto seq = GEOSGeom_getCoordSeq_r(ctx(), g);
   unsigned n = 0;
   check(seq && GEOSCoordSeq_getSize_r(ctx(), seq, &n), "coordinate sequence");
@@ -16,6 +16,21 @@ void path(Paths &paths, Raw g, int tag) {
     int a = e7(lon), b = e7(lat);
     if (i && x == a && y == b)
       continue;
+    // An OSM correction may end on a working-cell cut when its neighbour
+    // has no matching polygon. Close the fill but never stroke that cut.
+    // Keep shores already present on the same meridian or parallel.
+    if (i && original && ((x == a && x % 2500000 == 0) ||
+                          (y == b && y % 2500000 == 0))) {
+      auto mid = take(GEOSGeom_createPointFromXY_r(
+          ctx(), (double(x) + a) / 2e7, (double(y) + b) / 2e7));
+      auto inside = GEOSPreparedContains_r(ctx(), original, mid.get());
+      check(inside != 2, "shoreline grid crossing");
+      if (inside) {
+        if (row.size() >= 5) paths.push_back(std::move(row));
+        row = {tag};
+        x = y = 0;
+      }
+    }
     row.push_back(a - x);
     row.push_back(b - y);
     x = a;
@@ -371,7 +386,7 @@ Bytes approachMask(const vector<osea::Feature> &features, Box b) {
   return mask;
 }
 Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
-                   bool deep, J *seams) {
+                   bool deep, J *seams, Raw originalLand) {
   auto frame = rect(b);
   auto dry = polygonal(clip(src, frame.get()).get());
   auto wet = minus(frame.get(), dry.get());
@@ -384,8 +399,16 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
             (balanced(land, water, b) ||
              area(clip(dry.get(), wet.get()).get()) < 1e-11),
         "surface partition");
-  if (!empty(src))
-    append(edges, clip(boundary(src).get(), frame.get()).get(), 1);
+  if (!empty(src)) {
+    auto coast = clip(boundary(src).get(), frame.get());
+    auto release = [](auto *p) { GEOSPreparedGeom_destroy_r(ctx(), p); };
+    std::unique_ptr<const GEOSPreparedGeometry, decltype(release)> original(
+        originalLand ? GEOSPrepare_r(ctx(), originalLand) : nullptr, release);
+    check(!originalLand || original, "prepare original shoreline");
+    each(coast.get(), [&](Raw p) {
+      if (dim(p) == 1) path(edges, p, 1, original.get());
+    });
+  }
   if (seams) signatures(*seams, i, b, land, edges);
   Pool data;
   if (!land.empty())

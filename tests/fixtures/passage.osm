@@ -55,6 +55,10 @@
   <node id="8135" version="1" lon="4.09" lat="52.05"/>
   <node id="8136" version="1" lon="4.09" lat="52.07"/>
   <node id="8137" version="1" lon="4.07" lat="52.07"/>
+  <node id="8140" version="1" lon="3.97" lat="52.12"/>
+  <node id="8141" version="1" lon="4.06" lat="52.12"/>
+  <node id="8142" version="1" lon="4.06" lat="52.16"/>
+  <node id="8143" version="1" lon="3.97" lat="52.16"/>
   <way id="8199" version="1">
     <nd ref="8106"/><nd ref="8107"/>
     <tag k="seamark:type" v="navigation_line"/>
@@ -98,5 +102,9 @@
   <way id="8208" version="1">
     <nd ref="8134"/><nd ref="8135"/><nd ref="8136"/><nd ref="8137"/><nd ref="8134"/>
     <tag k="place" v="island"/><tag k="name" v="Lake Island"/>
+  </way>
+  <way id="8209" version="1">
+    <nd ref="8140"/><nd ref="8141"/><nd ref="8142"/><nd ref="8143"/><nd ref="8140"/>
+    <tag k="natural" v="water"/><tag k="water" v="canal"/>
   </way>
 </osm>
