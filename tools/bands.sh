@@ -14,11 +14,7 @@ sha=$(hash_file "$state/input/catalog.json")
 matches "$catalog_tag" "$sha.catalog.json" "$sha"
 chart_product
 open_release "$catalog_tag" create
-if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
-    retry download_asset "$catalog_tag" catalog.json "$state/active.json"
-    references "$state/active.json" > "$state/live"
-    check_coverage "$state/active.json" "$state/input/catalog.json"
-fi
+publication_baseline "$state/input/catalog.json"
 jq -r '.assets | to_entries[] | select(.key|endswith(".pack")) |
        [.value.url,.key,.value.sha256] | @tsv' "$state/input/catalog.json" > "$state/downloads"
 export -f fetch hash_file
@@ -28,6 +24,7 @@ surface "$state/cache" broad
 rm -f "$state/cache/basemap_full.tar.xz"
 geography "$state/cache"
 "$exe" bands "$state/input" "$state/cache" "$state/charts"
+check_bands "$state/active.json" "$state/charts/catalog.json"
 rm -r "$state/input"
 publish_snapshot "$state/charts" | tee -a "$GITHUB_STEP_SUMMARY"
 jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |

@@ -51,7 +51,11 @@ struct Pack {
         selectPassage(*t, band, blocks);
     Box display = b;
     size_t count = 0, raw = 0;
-    for (const auto &block : blocks) {
+    for (auto &block : blocks) {
+      auto frame = osea::source::publicFrame(block);
+      block.size = frame.size();
+      block.compressed = compress(frame, 12);
+      check(block.compressed.size() <= osea::Limits{}.blockBytes, "oversize compressed frame");
       if (block.kind) count += block.count;
       expand(display, block.bounds);
     }
@@ -103,7 +107,7 @@ void publishBands(const File &src, const File &cache, const File &out) {
       check(fs::file_size(src / key) == a.at("bytes") &&
                 digest(src / key) == str(a, "sha256"), "bad source pack " + key);
   fs::create_directories(out);
-  J cat = {{"format", 2}, {"schema", 2}, {"bands", osea::bandTable()},
+  J cat = {{"format", 3}, {"schema", 3}, {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)}, {"sourceCellCount", input.tiles.size()},
            {"assets", J::object()}, {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",

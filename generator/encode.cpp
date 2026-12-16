@@ -255,7 +255,7 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
 }
 Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
                      size_t &raw) {
-  Bytes bytes{'O', 'S', 'E', 'A', uint8_t(band ? 2 : 1), 0, uint8_t(band ? band : 1), 0};
+  Bytes bytes{'O', 'S', 'E', 'A', uint8_t(band ? 3 : 1), 0, uint8_t(band ? band : 1), 0};
   for (double x : b)
     put(bytes, e7(x));
   put(bytes, sections.size());

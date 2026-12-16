@@ -1,12 +1,36 @@
-# OSEA 2 scale charts
+# OSEA 3 scale charts
 
-The public entry point is `tiles-europe-catalog-v2/catalog.json`. The catalog contains format 2, schema 2 and the exact ordered [band definitions](../README.md#what-is-available). The exclusive lower bound is `above`. A zero scale selects band 6 for inspection. The landmark and nautical data are community contributions for evaluation only. All water is unsurveyed.
+The public entry point is `tiles-europe-catalog-v3/catalog.json`. The catalog contains format 3, schema 3 and the exact ordered [band definitions](../README.md#what-is-available). The exclusive lower bound is `above`. A zero scale selects band 6 for inspection. The landmark and nautical data are community contributions for evaluation only. All water is unsurveyed.
 
-Each tile ID is `b<band>_<westE7>_<southE7>.osea`. Coordinates must be aligned to the band grid. The tile record supplies display reach, count, digest, pack, offset and length. The asset supplies the band, SHA-256, byte count and URL under `tiles-europe-v2-<latitude>-<longitude>`. A pack contains exactly one band from one 15° square. Active slices in catalog order partition the complete pack. The body contains a single surface frame followed by independently compressed thematic frames with SCAMIN greater than the band's lower bound. The header contains OSEA, little-endian uint16 version 2 and uint16 band number, then the same E7 bounds, block count, directory and row encoding used in source production. The surface's directory level is zero. The display scale selects the tile before frame decoding.
+Each tile ID is `b<band>_<westE7>_<southE7>.osea`. Coordinates must be aligned to the band grid. The tile record supplies display reach, count, digest, pack, offset and length. The asset supplies the band, SHA-256, byte count and URL under `tiles-europe-v3-<latitude>-<longitude>`. A pack contains exactly one band from one 15° square. Active slices in catalog order partition the complete pack. The body contains a single surface frame followed by independently compressed thematic frames with SCAMIN greater than the band's lower bound. The header contains OSEA, little-endian uint16 version 3 and uint16 band number, then the same E7 bounds, block count, directory and E7 path encoding used in source production. The surface's directory level is zero. The display scale selects the tile before frame decoding.
 
 The optional metadata fields `geography`, `broadSurface` and `detailSurface` identify the reference archives, Full-derived shore tolerances for the broad bands and corrected regional Full frame used for Bands 4–6. The `surface` numbers in the public band table remain stable level identifiers. Supplementary reference records have `ne/<layer>/<ne_id>` IDs, a source tag and an empty OSM revision tuple.
 
 The regional pipeline uses multi-resolution working cells to check seams and preserve original records. Its index hash is recorded as `sourceCatalogSHA256`. Only the generator and its internal test utilities consume working cells.
+
+## Public frame payload
+
+Every public frame is a separate checksummed Zstandard stream. Its definite-length CBOR root is `[3, strings, rows]`. Version 3 must match both the tile header and the payload marker. Each selected frame is self-contained. A full verification decodes every frame. A query can omit whole frames by scale, surface selection or display envelope.
+
+The [vocabulary](../include/osea/vocabulary.hpp) assigns explicit unsigned IDs per domain. IDs are append-only. Encode a known symbol as a positive CBOR integer. For an unlisted spelling use `[0, index]` where the index identifies a string in this frame, starting at zero. Bare zero, invalid indices, unknown positive IDs, duplicate keys after expansion and duplicate numeric assignments are errors. The wire encoding is independent of the C++ enum layout. CBOR uses the shortest available unsigned integer encoding.
+
+The standalone reader exports the [producer and product identities](../include/osea/identity.hpp) and all five vocabulary domains. `Feature::classCode` and `Association::code` carry the typed IDs alongside the original text. Known spellings in a literal escape resolve to the same IDs. Future spellings remain `Literal` with their exact text. Consumers can use `vocabulary::spelling` for attribute and source keys. Catalog IDs are separate from wire codes.
+
+| Row position | Meaning |
+|---|---|
+| 0 | Feature ID as text |
+| 1 | Class symbol |
+| 2 | Flat alternating attribute symbols and typed values. Nested keys stay literal. Absent keys and explicit nulls are distinct. |
+| 3 | Flat alternating source symbols and string indices. OSM values retain their original spelling and script. |
+| 4 | Flat alternating association symbols and target IDs, preserving order |
+| 5 | Revision provenance |
+| 6–7 | E7 anchor pair or null, followed by the ownership boolean |
+| 8–9 | E7 delta paths and real shoreline edges using the path rules below |
+| 10 | Visibility reason as `[0, index]` or `[reasonID, extent]` |
+
+A coded reason expands to its prefix followed by ` extent <extent>m range 0.000000NM` with the extent in unsigned decimal. Any other spelling uses a literal. Each thematic frame has one exact unsigned SCAMIN in its directory. The encoder checks equality before omitting that attribute. The reader reconstructs it and rejects an explicit second value. Surface attributes remain independent. The directory's thematic row sum must match the catalog feature count.
+
+The reader charges expanded string references and values to a per-frame metadata budget. Geometry has separate coordinate, path and frame limits. The generator decodes the selected working rows first and compares every ordered public feature with that baseline before compression. This includes surfaces and unchanged Berthing rows. It verifies completed pack and tile digests with the public reader before writing the stable catalog. The first public snapshot also checks source cells and tile identities against the previous release, including feature counts and display bounds when both source catalog hashes agree.
 
 ## Regional working format
 
@@ -22,7 +46,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Geographic releases
 
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v2-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v3-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
 
 The generator reads its separate working index from `tiles-europe-build-v2/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v2-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v2-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 
@@ -59,7 +83,7 @@ Immediately following are entries encoded by `<BBHI4iIII`.
 
 Ordered frames follow without gaps or trailing bytes. Each is a single Zstandard frame with a declared content size and checksum. Entries 0 through 4 cover Crude, Low, Medium, High and Full respectively. For denominators from 10,000,000, 1,500,000, 350,000, 90,000 and below 90,000, select the corresponding level. Thematic rows are sorted by descending scaleMinimum, anchor and ID. This separates overview surfaces and lets queries skip hidden blocks. Feature geometry has one resolution. The directory is a flat spatial index, and feature IDs are filtered after decompressing candidate blocks.
 
-## Frame payload
+## Working frame payload
 
 Use definite-length canonical CBOR. Integers are mathematical values using standard CBOR byte order. A payload is the array `[strings, rows]`. Interned strings are zero-based references into this block alone. Every row has 11 positions.
 
