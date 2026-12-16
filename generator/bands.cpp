@@ -6,6 +6,9 @@
 
 namespace chart {
 namespace {
+// Exactly the middle six columns and three rows of the original 15° grid.
+// Every public step divides 15°, so the same edges work in all six bands.
+constexpr Box scope{-30, 30, 60, 75};
 using Group = vector<const osea::Tile *>;
 using Grid = map<Box, Group>;
 Box parent(Box box, double step) {
@@ -106,8 +109,12 @@ void publishBands(const File &src, const File &cache, const File &out) {
     if (key.ends_with(".pack"))
       check(fs::file_size(src / key) == a.at("bytes") &&
                 digest(src / key) == str(a, "sha256"), "bad source pack " + key);
+  std::erase_if(input.tiles, [](const auto &t) {
+    return !owns(scope, {t.bounds[0], t.bounds[1]});
+  });
+  check(!input.tiles.empty(), "no working cells inside the public grid");
   fs::create_directories(out);
-  J cat = {{"format", 3}, {"schema", 3}, {"bands", osea::bandTable()},
+  J cat = {{"format", 3}, {"schema", 3}, {"publicBounds", scope}, {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)}, {"sourceCellCount", input.tiles.size()},
            {"assets", J::object()}, {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
@@ -119,7 +126,8 @@ void publishBands(const File &src, const File &cache, const File &out) {
   {
     auto source = readJson(index);
     for (auto &tile : source.at("tiles"))
-      cat["sourceRegions"][str(tile, "id")] = tile.at("region");
+      if (auto b = tile.at("bounds").get<Box>(); owns(scope, {b[0], b[1]}))
+        cat["sourceRegions"][str(tile, "id")] = tile.at("region");
   }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
   const auto sheet = sheetReader(cache);
@@ -132,12 +140,11 @@ void publishBands(const File &src, const File &cache, const File &out) {
     auto group = [&](Box b) -> Group & {
       return areas[parent(b, 15)][parent(b, spec.step)];
     };
-    // Uninterrupted broad coverage, including open sea, the Atlantic
-    // islands and the Arctic. Detail never claims missing source cells.
+    // Only the two broad bands fill gaps between working cells.
     if (band <= 2)
-      for (int x = -32; x < 75; ++x)
-        for (int y = 27; y < 83; ++y)
-          group(bounds(4 * x, 4 * y));
+      for (double x = scope[0]; x < scope[2]; x += spec.step)
+        for (double y = scope[1]; y < scope[3]; y += spec.step)
+          group({x, y, x + spec.step, y + spec.step});
     for (auto &tile : input.tiles)
       group(tile.bounds).push_back(&tile);
     size_t start = cat.at("tiles").size();

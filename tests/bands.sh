@@ -77,7 +77,10 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"
 expect '.format==3 and .schema==3 and all(.assets[]; .url|contains("tiles-europe-v3-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4,5,6] and
-  ([.tiles[]|select(.id|startswith("b1_"))]|length)==40 and
+  .publicBounds==[-30,30,60,75] and
+  ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
+    ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
+  ([.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
   ([.tiles[]|select(.id|startswith("b6_"))]|length)==2' "$index"
 for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:6; do
     scale=${pair%:*}
@@ -99,12 +102,18 @@ source tools/release.sh
 source tests/mock-releases.sh
 chart_product
 mkdir "$remote/tiles-europe-catalog-v2"
-jq '.format=2 | .schema=2' "$index" > "$remote/tiles-europe-catalog-v2/catalog.json"
+jq '.format=2 | .schema=2 | del(.publicBounds) |
+    .tiles += [{id:"b1_-450000000_300000000.osea"},{id:"b2_0_250000000.osea"},
+               {id:"b3_600000000_450000000.osea"},{id:"b6_0_750000000.osea"}]' "$index" > "$remote/tiles-europe-catalog-v2/catalog.json"
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
 check_bands "$state/active.json" "$index"
 jq 'del(.tiles[0])' "$index" > "$root/missing.json"
 reject check_bands "$state/active.json" "$root/missing.json"
+jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.json"
+reject check_bands "$state/active.json" "$root/lost-detail.json"
+jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_600000000_300000000.osea"}]' "$index" > "$root/outside.json"
+reject check_bands "$state/active.json" "$root/outside.json"
 jq '.tiles[0].features+=1' "$index" > "$root/different.json"
 reject check_bands "$state/active.json" "$root/different.json"
 jq 'del(.tiles[0])' "$root/work/catalog.json" > "$root/lost-source.json"
