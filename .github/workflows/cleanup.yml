@@ -1,4 +1,7 @@
 name: Clean up failed and cancelled runs
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run &&
+      'Preview cleanup of failed and cancelled runs' || 'Clean up failed and cancelled runs' }}
 on:
   push:
     branches: [main]
@@ -14,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Preview eligible runs without deleting them
+        description: Preview only (leave unchecked to delete failed and cancelled runs at least eight hours old)
         type: boolean
-        default: true
+        default: false
 
 permissions:
   actions: read
@@ -71,7 +74,15 @@ jobs:
               core.info(`Branch ${branch} — scanned ${seen}, eligible ${eligible}`)
             }
             core.info(`Found ${history.size} ordinary runs and ${sources.size} coastal sources`)
-            if (process.env.DRY_RUN !== 'false') return []
+            const preview = process.env.DRY_RUN !== 'false'
+            const scanned = [...branches.values()].reduce((sum, stats) => sum + stats.seen, 0)
+            await core.summary
+              .addHeading(preview ? 'Preview only — no runs deleted' : 'Cleanup across all branches', 3)
+              .addRaw(`Scanned ${scanned} runs across ${branches.size} branches. ` +
+                `Found ${history.size + sources.size} failed or cancelled runs last updated on or before ` +
+                `${new Date(cutoff).toISOString()}.`)
+              .write()
+            if (preview) return []
             const batches = []
             // Bound each job's API work and one-second deletion delays.
             for (const group of [history, sources]) {
@@ -113,7 +124,9 @@ jobs:
               const query = {...context.repo, workflow_id: 'rolling.yml', branch: 'main', per_page: 100}
               for await (const {data} of github.paginate.iterator(actions.listWorkflowRuns, query)) {
                 if (data.some(run => run.status !== 'completed')) {
-                  core.info('Deferring source deletion while a manual resume is pending')
+                  const message = 'Deferring source deletion while a manual resume is pending'
+                  core.info(message)
+                  await core.summary.addRaw(message).write()
                   return
                 }
               }
@@ -138,3 +151,4 @@ jobs:
               }
             }
             core.info(`Deleted ${count} workflow runs`)
+            await core.summary.addRaw(`Deleted ${count} workflow runs in this batch.`).write()
