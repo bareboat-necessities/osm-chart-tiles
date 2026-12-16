@@ -160,6 +160,19 @@ published_bands "$sha" "$root/complete.json" "$root/frozen.json" "$root/receipt"
 reject published_bands "other" "$root/complete.json" "$root/frozen.json" "$root/receipt"
 reject published_bands "$sha" "$root/missing.json" "$root/frozen.json" "$root/receipt"
 GITHUB_SHA=other reject published_bands "$sha" "$root/complete.json" "$root/frozen.json" "$root/receipt"
+compare_bands "$index" "$index" | grep -q 'Identical catalog'
+reject compare_bands "$index" "$root/different.json"
+compare_bands "$index" "$root/lost-detail.json" | grep -q 'packs changed'
+# A delayed retry cannot roll back a newer working snapshot even when
+# every source cell is present and the saved candidate verifies.
+(
+    open_release "$build_tag" create
+    cp "$root/work/catalog.json" "$remote/$build_tag/$sha.catalog.json"
+    cp "$root/work/catalog.json" "$remote/$build_tag/catalog.json"
+    require_current_input "$root/work/catalog.json"
+    cp "$root/complete.json" "$remote/$build_tag/catalog.json"
+    reject require_current_input "$root/work/catalog.json"
+)
 
 
 # Three rows of 16 small houses face the straight bank at 4.2 E. The rear

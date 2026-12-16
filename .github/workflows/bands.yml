@@ -166,7 +166,6 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - run: bash tools/native-runtime.sh bands
       - name: Encode and verify whole geographic regions
         run: bash tools/bands.sh part ${{ matrix.part }}
       - uses: actions/upload-artifact@v4

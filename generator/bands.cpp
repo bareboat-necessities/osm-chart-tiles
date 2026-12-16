@@ -154,8 +154,9 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   return {std::move(row), std::move(bytes)};
 }
 
-// Only the writer chooses pack boundaries. At most two slices per worker
-// can be waiting or in flight, even when the first cell takes much longer.
+// Only the writer chooses pack boundaries. Allow workers to pass slow city
+// tiles, but stop assigning work at 128 MiB of ready data or eight tasks
+// per worker. Each active encoder may still produce one bounded slice.
 void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
               const Geography &geography, unsigned jobs) {
   struct Task {
@@ -166,7 +167,8 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
   for (const auto &[region, grid] : areas)
     for (const auto &[box, cells] : grid)
       tasks.push_back({box, &cells});
-  vector<std::optional<Slice>> ready(2 * jobs);
+  vector<std::optional<Slice>> ready(8 * jobs);
+  size_t buffered = 0;
   size_t next = 0, written = 0;
   std::mutex mutex;
   std::condition_variable_any changed;
@@ -176,13 +178,15 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
       for (;;) {
         std::unique_lock lock(mutex);
         changed.wait(lock, stop, [&] {
-          return error || next == tasks.size() || next - written < ready.size();
+          return error || next == tasks.size() ||
+                 (next - written < ready.size() && buffered < (128u << 20));
         });
         if (stop.stop_requested() || error || next == tasks.size()) return;
         const auto i = next++;
         lock.unlock();
         auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells, sheet, geography);
         lock.lock();
+        buffered += slice.bytes.size();
         ready[i % ready.size()].emplace(std::move(slice));
         changed.notify_all();
       }
@@ -203,6 +207,7 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
       changed.wait(lock, [&] { return error || slot.has_value(); });
       if (error) std::rethrow_exception(error);
       auto result = std::move(*slot);
+      buffered -= result.bytes.size();
       slot.reset();
       ++written;
       lock.unlock();
@@ -224,7 +229,19 @@ void verifyPacks(const File &file) {
       size_t i = next++;
       if (i >= c.tiles.size()) return;
       try {
-        osea::verify(c.tiles[i]);
+        const auto &tile = c.tiles[i];
+        if (tile.band <= 4) {
+          // verify() checks both streams and the original geometry of every
+          // block, including blocks hidden at Approach. The later views
+          // share this exact range and digest by construction in Catalog.
+          osea::verify(tile);
+        } else {
+          // Check the mask, directory and expected count for every sibling
+          // without inflating the same validated streams two more times.
+          osea::Query directory;
+          directory.surfaces = directory.features = false;
+          osea::read(tile, directory, {});
+        }
       } catch (...) {
         std::lock_guard guard(lock);
         error = std::current_exception();

@@ -2,7 +2,7 @@
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-build_tag=tiles-europe-build-v2
+build_tag=tiles-europe-build
 public_tag=tiles-europe-catalog-v4
 catalog_tag=$build_tag
 validate_index=validate
@@ -247,6 +247,41 @@ stage_release() {
     inventory "$tag"
     while read -r key; do write_asset "$tag" "$dir/$key"; done < "$state/missing"
 }
+# A retried publisher may be holding a plan that a later run superseded.
+# Re-read the working pointer before committing even if uploads took time.
+require_current_input() {
+    local sha
+    sha=$(hash_file "$1") || return 1
+    if [[ -f $state/ids/$build_tag ]]; then
+        inventory "$build_tag" || return 1
+    else
+        open_release "$build_tag" read || return 1
+    fi
+    if ! matches "$build_tag" catalog.json "$sha" ||
+       ! matches "$build_tag" "$sha.catalog.json" "$sha"; then
+        echo "Working catalog changed. Run a new plan before publishing." >&2
+        return 1
+    fi
+}
+compare_bands() {
+    local prior=$1 next=$2
+    if [[ ! -s $prior ]]; then
+        echo "No verified public baseline is available for comparison"
+    elif [[ $(jq -er .sourceCatalogSHA256 "$prior") == $(jq -er .sourceCatalogSHA256 "$next") ]]; then
+        if ! cmp -s "$prior" "$next"; then
+            echo "Catalog mismatch for the same working snapshot" >&2
+            return 1
+        fi
+        echo "Identical catalog and all pack digests for the same source snapshot"
+    else
+        echo "Source snapshots differ. Full catalog hashes are not comparable."
+        if jq -e --slurpfile prior "$prior" '.assets==$prior[0].assets and .tiles==$prior[0].tiles' "$next" >/dev/null; then
+            echo "All pack digests and chart rows still match"
+        else
+            echo "Chart rows or packs changed between snapshots"
+        fi
+    fi
+}
 publish_snapshot() {
     local dir=$1 next=$1/catalog.json tag
     references "$next" > "$state/next"
@@ -260,6 +295,7 @@ publish_snapshot() {
     done < "$state/tags"
     stage_release "$catalog_tag" "$dir"
     verify_inventory "$state/next"
+    if [[ -n ${2:-} ]]; then require_current_input "$2"; fi
     write_asset "$catalog_tag" "$next"
     retry download_asset "$catalog_tag" catalog.json "$state/check"
     cmp "$next" "$state/check"

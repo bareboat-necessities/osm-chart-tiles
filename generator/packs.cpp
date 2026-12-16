@@ -3,7 +3,7 @@ namespace chart {
 namespace {
 const string baseURL = "https://github.com/bareboat-necessities/"
                        "osm-chart-tiles/releases/download/";
-const string buildTag = "tiles-europe-build-v2";
+const string buildTag = "tiles-europe-build";
 
 // Only the producer uses these inputs. Group by longitude to keep each
 // inventory small and separate from the public 15° scale-band releases.

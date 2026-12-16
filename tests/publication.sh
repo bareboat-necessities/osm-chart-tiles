@@ -264,10 +264,10 @@ expect '.reusedTiles==3 and .changedTiles==1' "$root/delta"
 expect 'any(.assets[];has("unused")) and (.sources["coast-west"].revisions.a.url=="test")' "$root/next/catalog.json"
 # Use the real publisher with tag-scoped paginated API responses.
 source tests/mock-releases.sh
-[[ $catalog_tag == tiles-europe-build-v2 ]]
+[[ $catalog_tag == tiles-europe-build ]]
 expect 'all(.assets|to_entries[]|select(.key|endswith(".preservation.json"));
-    .value.url|contains("/tiles-europe-build-v2/"))' "$root/first/catalog.json"
-expect '([.tiles[].url|split("/")[-2]]|unique)==["tiles-europe-build-v2-e0","tiles-europe-build-v2-w15"]' "$root/first/catalog.json"
+    .value.url|contains("/tiles-europe-build/"))' "$root/first/catalog.json"
+expect '([.tiles[].url|split("/")[-2]]|unique)==["tiles-europe-build-e0","tiles-europe-build-w15"]' "$root/first/catalog.json"
 "$exe" repack "$root/first" "$root/regrouped"
 "$exe" audit "$root/regrouped"
 [[ $("$exe" unchanged "$root/first/catalog.json" "$root/regrouped/catalog.json") == yes ]]
@@ -294,7 +294,7 @@ install_tiles "$root/cache"
 "$exe" audit "$root/cache"
 install_tiles "$root/packs" packs
 [[ -z $(find "$root/packs" -name '*.preservation.json') ]]
-echo 'broken' > "$(find "$remote/tiles-europe-build-v2-w15" -name '*.pack' -print -quit)"
+echo 'broken' > "$(find "$remote/tiles-europe-build-w15" -name '*.pack' -print -quit)"
 reject install_tiles "$root/broken"
 [[ ! -e $root/broken/catalog.json ]]
 printf '{' > "$remote/$catalog_tag/catalog.json"
@@ -305,8 +305,8 @@ cmp "$root/cache/catalog.json" "$root/next/catalog.json"
 
 # A thousand unrelated assets in one area block that area alone.
 cp "$state/live" "$state/next"
-east=tiles-europe-build-v2-e0
-west=tiles-europe-build-v2-w15
+east=tiles-europe-build-e0
+west=tiles-europe-build-w15
 jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$state/assets/$east"
 [[ $(projected_count "$east") -gt 1000 && $(projected_count "$west") == 1 ]]
 # Model an inventory that remains full after a refresh.
@@ -316,9 +316,10 @@ jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$st
 mkdir "$root/invalid"
 cp "$root/first/"*.{pack,preservation.json} "$root/invalid/"
 for change in '.mapping=3' '.scamin=5' '.bindingIndex="stale"' 'del(.sourceOrder)' \
-              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-v2-e0"; "tiles-europe-v1-n0-e0")' \
-              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-v2-e0"; "tiles-europe-v2-n0-e0")' \
-              '(.assets[].url) |= sub("tiles-europe-build-v2/"; "tiles-europe-evidence-v1/")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build"; "tiles-europe-build-v2")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-v1-n0-e0")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-v2-n0-e0")' \
+              '(.assets[].url) |= sub("tiles-europe-build/"; "tiles-europe-evidence-v1/")' \
               '.tiles[0].url="https://example.org"' 'del(.sourceInventory)' 'del(.tiles[0].seams)'; do
     jq -cS "del(.generation) | $change" "$root/first/catalog.json" > "$root/body"
     jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/invalid/catalog.json"
