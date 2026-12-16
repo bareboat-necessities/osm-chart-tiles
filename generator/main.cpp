@@ -1,5 +1,6 @@
 #include "pipeline.hpp"
 #include "bands.hpp"
+#include <charconv>
 namespace chart {
 File config;
 }
@@ -12,8 +13,21 @@ int main(int argc, char **argv) try {
   policy = readJson(config / "translation.json");
   bindings = readJson(config / "bindings.json");
   string cmd = argc > 1 ? argv[1] : "";
-  if (cmd == "bands" && argc == 5)
-    publishBands(argv[2], argv[3], argv[4]);
+  auto number = [](std::string_view value) {
+    unsigned result{};
+    auto end = value.data() + value.size();
+    auto parsed = std::from_chars(value.data(), end, result);
+    check(parsed.ec == std::errc{} && parsed.ptr == end, "invalid band argument");
+    return result;
+  };
+  if (cmd == "bands" && (argc == 5 || argc == 6 || argc == 8)) {
+    BandPart part;
+    if (argc == 8) part = {number(argv[6]), number(argv[7])};
+    publishBands(argv[2], argv[3], argv[4], argc >= 6 ? number(argv[5]) : 4, part);
+  } else if (cmd == "band-inputs" && argc == 5)
+    bandInputs(argv[2], {number(argv[3]), number(argv[4])});
+  else if (cmd == "join-bands" && argc >= 6)
+    joinBands(argv[2], argv[3], vector<File>(argv + 4, argv + argc));
   else if (cmd == "validate-bands" && argc == 3)
     osea::Catalog::open(argv[2]);
   else if (cmd == "route" && argc == 6)

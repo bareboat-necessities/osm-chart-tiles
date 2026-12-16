@@ -119,6 +119,9 @@ void reference(Geography &out, const string &layer, OGRFeatureH f) {
                    {"language", field(f, "name_en").empty() ? "und" : "eng"}}});
   }
   c.attrs["scaleMinimum"] = c.scale;
+  r.label = dim(o.geometry.get()) == 0;
+  r.shape = wkb(o.geometry.get());
+  o.geometry.reset();
   out.push_back(std::move(r));
 }
 } // namespace

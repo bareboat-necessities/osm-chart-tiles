@@ -1,5 +1,6 @@
 #include "pipeline.hpp"
 #include "bands.hpp"
+#include "shore_index.hpp"
 #include <atomic>
 #include <cstring>
 #include <fcntl.h>
@@ -22,15 +23,12 @@ Dataset openData(const File &f, unsigned type) {
 }
 struct Sheet {
   File path;
-  struct Entry {
-    Box b;
-    int id;
-  };
-  vector<Entry> entries;
-  map<int, vector<size_t>> stripes;
-  explicit Sheet(const File &p) : path(p) {
+  ShoreIndex index;
+  explicit Sheet(const File &p) : path(p), index(readEntries(p)) {}
+  static vector<ShoreIndex::Entry> readEntries(const File &path) {
+    vector<ShoreIndex::Entry> entries;
     // The pinned polygon SHX stores record offsets in big-endian 16-bit words.
-    auto idx = p;
+    auto idx = path;
     idx.replace_extension(".shx");
     std::ifstream f(idx, std::ios::binary);
     f.seekg(100);
@@ -51,14 +49,7 @@ struct Sheet {
       std::memcpy(b.data(), data + off, sizeof(b));
       entries.push_back({b, id++});
     }
-    check(!entries.empty(), "missing shape index");
-    std::sort(entries.begin(), entries.end(),
-              [](auto &a, auto &b) { return a.b[0] < b.b[0]; });
-    for (size_t i = 0; i < entries.size(); ++i) {
-      const auto &b = entries[i].b;
-      for (int x = floor(b[0]); x <= floor(b[2]); ++x)
-        stripes[x].push_back(i);
-    }
+    return entries;
   }
 };
 Geo surface(Geo g);
@@ -103,48 +94,34 @@ Geo base(const Sheet &sheet, Box b, Raw frame, double tolerance = 0) {
     db = openData(sheet.path, GDAL_OF_VECTOR);
   auto layer = GDALDatasetGetLayer(db.get(), 0);
   vector<Geo> pieces;
-  for (int x = floor(b[0]); x <= floor(b[2]); ++x) {
-    auto stripe = sheet.stripes.find(x);
-    if (stripe == sheet.stripes.end())
-      continue;
-    for (auto index : stripe->second) {
-      auto &entry = sheet.entries[index];
-      if (x != int(floor(std::max(entry.b[0], b[0]))))
-        continue;
-      if (entry.b[0] > b[2])
-        break;
-      if (!touches(entry.b, b))
-        continue;
-      if (tolerance && std::max(entry.b[2] - entry.b[0], entry.b[3] - entry.b[1]) < tolerance)
-        continue;
-      auto item = cache.records.find(entry.id);
-      if (item == cache.records.end()) {
-        std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
-            OGR_L_GetFeature(layer, entry.id), OGR_F_Destroy);
-        check(bool(feature), "basemap record");
-        auto geometry = OGR_F_GetGeometryRef(feature.get());
-        check(geometry, "null basemap record");
-        Bytes data(OGR_G_WkbSize(geometry));
-        check(OGR_G_ExportToWkb(geometry, wkbNDR, data.data()) == OGRERR_NONE,
-              "basemap WKB");
-        if (cache.bytes + data.size() > (12u << 20) ||
-            cache.records.size() >= 48) {
-          cache.records.clear();
-          cache.bytes = 0;
-        }
-        cache.bytes += data.size();
-        auto shape = fromWkb(data);
-        // Reduce an entire immutable Full sheet record before cutting it.
-        // Adjacent charts therefore evaluate exactly the same line at a seam.
-        if (tolerance)
-          shape = take(GEOSSimplify_r(ctx(), shape.get(), tolerance));
-        item = cache.records.emplace(entry.id, std::move(shape)).first;
+  for (int id : sheet.index.query(b, tolerance)) {
+    auto item = cache.records.find(id);
+    if (item == cache.records.end()) {
+      std::unique_ptr<void, decltype(&OGR_F_Destroy)> feature(
+          OGR_L_GetFeature(layer, id), OGR_F_Destroy);
+      check(bool(feature), "basemap record");
+      auto geometry = OGR_F_GetGeometryRef(feature.get());
+      check(geometry, "null basemap record");
+      Bytes data(OGR_G_WkbSize(geometry));
+      check(OGR_G_ExportToWkb(geometry, wkbNDR, data.data()) == OGRERR_NONE,
+            "basemap WKB");
+      if (cache.bytes + data.size() > (12u << 20) ||
+          cache.records.size() >= 48) {
+        cache.records.clear();
+        cache.bytes = 0;
       }
-      if (empty(item->second.get())) continue;
-      auto piece = cut(item->second.get(), b, frame);
-      if (!empty(piece.get()))
-        pieces.push_back(std::move(piece));
+      cache.bytes += data.size();
+      auto shape = fromWkb(data);
+      // Reduce an entire immutable Full sheet record before cutting it.
+      // Adjacent charts therefore evaluate exactly the same line at a seam.
+      if (tolerance)
+        shape = take(GEOSSimplify_r(ctx(), shape.get(), tolerance));
+      item = cache.records.emplace(id, std::move(shape)).first;
     }
+    if (empty(item->second.get())) continue;
+    auto piece = cut(item->second.get(), b, frame);
+    if (!empty(piece.get()))
+      pieces.push_back(std::move(piece));
   }
   return dissolve(std::move(pieces));
 }

@@ -16,5 +16,10 @@ Block surfaceBlock(Raw, Box, const string &, unsigned, int, bool, J *);
 inline constexpr std::array broadTolerance{.006, .0015, .00045};
 using SheetReader = std::function<Geo(Box, unsigned)>;
 SheetReader sheetReader(const File &);
-void publishBands(const File &, const File &, const File &);
+struct BandPart {
+  unsigned number = 0, count = 1;
+};
+void bandInputs(const File &, BandPart);
+void publishBands(const File &, const File &, const File &, unsigned, BandPart);
+void joinBands(const File &, const File &, const vector<File> &);
 } // namespace chart
