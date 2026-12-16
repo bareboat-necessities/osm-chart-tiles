@@ -139,10 +139,11 @@ publish_snapshot "$root/result"
 mkdir "$root/urban"
 fixture=$root/urban
 awk '
-function house(id,x,y,type,    j) {
+function house(id,x,y,type,    j,width) {
+    width=(id==9611 ? .00011 : .00016)
     for(j=0;j<4;j++)
         printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
-            id*10+j,x-(j>=2)*.00016,y+(j==1 || j==2)*.000043
+            id*10+j,x-(j>=2)*width,y+(j==1 || j==2)*.000043
     printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
     for(j=0;j<=4;j++) printf "<nd ref=\"%d\"/>",id*10+(j%4)
     print "</way>"
@@ -155,6 +156,24 @@ BEGIN {
                   r==2 && i==8 ? "boathouse" : "yes")
     house(9300,4.19990,52.06,"yes")
     house(9301,4.19955,52.06,"yes")
+    # 23 ordinary footprints plus one small shed reach the threshold.
+    # The other group of 23 stays unscreened.
+    for(i=0;i<12;i++) {
+        house(9600+i,4.19990,52.09+i*.000052,"yes")
+        house(9620+i,4.19955,52.09+i*.000052,"yes")
+        house(9700+i,4.19990,52.11+i*.000052,"yes")
+        if (i<11) house(9720+i,4.19955,52.11+i*.000052,"yes")
+    }
+    for(i=0;i<3;i++) {
+        id=9800+i
+        for(j=0;j<2;j++)
+            printf "<node id=\"%d\" version=\"1\" lon=\"4.1998\" lat=\"%.7f\"/>\n",
+                id*10+j,52.13+i*.001+j*.0005
+        printf "<way id=\"%d\" version=\"1\"><nd ref=\"%d\"/><nd ref=\"%d\"/><tag k=\"highway\" v=\"service\"/>",id,id*10,id*10+1
+        if (i==0) printf "<tag k=\"official_name\" v=\"Harbor Service Road\"/>"
+        if (i==1) printf "<tag k=\"ref:local\" v=\"Q7\"/>"
+        print "</way>"
+    }
     for(r=0;r<3;r++) {
         for(i=0;i<9;i++)
             house(9400+r*10+i,4.19990-r*.00021,52.205+i*.000075,"yes")
@@ -164,7 +183,8 @@ BEGIN {
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==119'
+rows '[.[]|select(.type=="Building")]|length==166'
+rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
 "$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
 next=$root/urban-bands/catalog.json
@@ -174,10 +194,14 @@ for scale in 16000 5000; do
       jq -se '([.[]|select(.type=="Building")|.id]|sort) ==
         (([range(9000;9016)|"w\(.)/Building"] +
           ["w9208/Building","w9300/Building","w9301/Building"] +
+          [range(9600;9611)|"w\(.)/Building"] + ["w9631/Building"] +
+          [range(9700;9712),range(9720;9731)|"w\(.)/Building"] +
           [range(0;3) as $r|range(0;9)|"w\(9400+10*$r+.)/Building"] +
           [range(9500;9514)|"w\(.)/Building"])|sort)' >/dev/null
 done
-expect '.frontagePolicy==2 and ([.tiles[].omittedContext|numbers]==[59]) and
+"$charts" "$next" --features-only --scale 1 --dump |
+    jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null
+expect '.frontagePolicy==2 and ([.tiles[].omittedContext|numbers]==[72]) and
     all(.tiles[]|select(.id|startswith("b4_")); (.features|length)==2)' "$next"
 "$charts" "$next" --scale 5000 --extract "$root/local" --surfaces-only
 [[ -n $(find "$root/local" -name "b5_*.osea") && -z $(find "$root/local" -name "b6_*.osea") ]]

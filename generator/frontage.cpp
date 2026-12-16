@@ -47,6 +47,7 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
   };
   vector<House> houses;
   vector<Point> walls;
+  vector<Point> smallCentres;
   Selection result;
   selectPassage(
       tile, 4, blocks,
@@ -61,13 +62,13 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
             one(str(tags, "seamark:type"),
                 {"berth", "harbour", "marina", "quay", "floating_dock"}))
           result.berthing = true;
-        if (kind == "Road" && context &&
+        if (kind == "Road" && context && !hasFeatureName(tags) &&
             one(str(tags, "highway"),
                 {"track", "service", "living_street", "residential",
                  "pedestrian", "unclassified"}) &&
             std::ranges::none_of(tags.items(), [](const auto &e) {
               return e.key().starts_with("seamark:") ||
-                     e.key().starts_with("name") ||
+                     e.key().starts_with("ref:") ||
                      one(e.key(), {"ref", "bridge", "tunnel", "ford", "port",
                                    "harbour", "access:boat", "ferry"});
             })) {
@@ -100,13 +101,16 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
         // Tiny detached outbuildings are poor visual marks. Keep edge
         // fragments, landmarks and associated structures at every size.
         if (!h.keep && std::max(h.right - h.left, h.top - h.bottom) < 9) {
+          // Count the footprint for density without letting its walls
+          // obscure a retained building behind it.
+          smallCentres.push_back({(h.left + h.right) / 2, (h.bottom + h.top) / 2});
           result.omitted.insert(id);
           walls.resize(h.begin);
           return;
         }
         houses.push_back(std::move(h));
       });
-  if (houses.size() < dense)
+  if (houses.empty() || houses.size() + smallCentres.size() < dense)
     return result;
 
   const int cols = int(width / bin) + 1, rows = int(height / bin) + 1;
@@ -114,6 +118,8 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
   auto at = [&](int x, int y) -> Bin & { return grid.at(y * cols + x); };
   auto column = [&](double x) { return std::clamp(int(x / bin), 0, cols - 1); };
   auto row = [&](double y) { return std::clamp(int(y / bin), 0, rows - 1); };
+  for (auto p : smallCentres)
+    ++at(column(p.x), row(p.y)).centres;
   for (unsigned i = 0; i < houses.size(); ++i) {
     auto &h = houses[i];
     int cx = column((h.left + h.right) / 2), cy = row((h.bottom + h.top) / 2);

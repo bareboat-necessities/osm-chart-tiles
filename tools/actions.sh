@@ -72,8 +72,12 @@ dispatch() {
 watch_public_coverage() {
     local index=$state/public-start.json
     if open_release "$public_tag" read &&
-       retry download_asset "$public_tag" catalog.json "$index" &&
-       ! check_coverage "$index" "$state/prior/catalog.json" 2>/dev/null; then
+       jq -e 'has("catalog.json")' "$state/assets/$public_tag" >/dev/null; then
+        retry download_asset "$public_tag" catalog.json "$index" || return 0
+    else
+        frozen_coverage > "$index"
+    fi
+    if ! check_coverage "$index" "$state/prior/catalog.json" 2>/dev/null; then
         mv "$index" "$state/await-coverage"
     fi
 }

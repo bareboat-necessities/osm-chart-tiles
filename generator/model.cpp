@@ -115,6 +115,7 @@ bool mark(const string &k) {
   return k.ends_with("Buoy") || k.ends_with("Beacon");
 }
 } // namespace
+bool hasFeatureName(const J &tags) { return named(tags); }
 int roadClass(std::string_view h) {
   if (h == "motorway" || h == "motorway_link")
     return 1;

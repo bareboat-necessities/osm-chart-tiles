@@ -193,7 +193,8 @@ reject check_coverage "$root/bad-public" "$root/first/catalog.json"
 (
     source tools/actions.sh
     state=$root/resume
-    mkdir -p "$state/prior"
+    mkdir -p "$state/prior" "$state/assets"
+    echo '{"catalog.json":{}}' > "$state/assets/$public_tag"
     open_release() { [[ $1 == "$public_tag" && $2 == read ]]; }
     download_asset() { cp "$root/public" "$3"; }
     dispatch() { [[ $1 == bands && $2 == '{}' ]] && echo "$1" >> "$state/events"; }
@@ -206,6 +207,22 @@ reject check_coverage "$root/bad-public" "$root/first/catalog.json"
     publish_recovered_coverage
     watch_public_coverage
     [[ $(cat "$state/events") == bands && ! -e $state/await-coverage ]]
+    # Before the first catalog, handle both a missing release and a
+    # release containing staged immutable assets but no catalog pointer.
+    echo '{"0":[[0,1]]}' > "$config/coverage.json"
+    echo '{}' > "$state/assets/$public_tag"
+    for stage in missing staged; do
+        open_release() { [[ $stage == staged ]]; }
+        rm "$state/events"
+        cp "$root/subset/catalog.json" "$state/prior/catalog.json"
+        watch_public_coverage
+        publish_recovered_coverage
+        [[ ! -e $state/events && -f $state/await-coverage ]]
+        cp "$root/first/catalog.json" "$state/prior/catalog.json"
+        publish_recovered_coverage
+        publish_recovered_coverage
+        [[ $(cat "$state/events") == bands && ! -e $state/await-coverage ]]
+    done
 )
 "$exe" remaining "$plan" "$root/first/catalog.json" > "$root/work"
 expect '.missingTiles==0 and .inputs==[] and (.done|length)==3' "$root/work"

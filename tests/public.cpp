@@ -71,7 +71,7 @@ int main(int argc, char **argv) try {
        empty,
        {950, 12}});
   auto write = [&](const Json &feature, unsigned version = 4,
-                   bool mixed = false) {
+                   bool mixed = false, unsigned views = bandBit(6)) {
     Json surface = Json::array({"water",
                                 literal,
                                 empty,
@@ -96,7 +96,7 @@ int main(int argc, char **argv) try {
     };
     file.write("OSEA", 4);
     put(version, 2);
-    put(32, 2);
+    put(views, 2);
     bbox();
     put(2);
     std::string payload;
@@ -123,7 +123,7 @@ int main(int argc, char **argv) try {
       };
       auto z = compress(raw), extra = compress(info);
       put(i, 1);
-      put(32, 1);
+      put(blockViews(views, i * 10000), 1);
       put(1, 2);
       put(i * 10000);
       bbox();
@@ -172,6 +172,30 @@ int main(int argc, char **argv) try {
   }
   reject(verifyTile);
   check(read(t, core, [](Feature &&) {}).features == 1);
+  // A standalone Approach file shares Harbor's payload. A normal read
+  // skips the Harbor-only block, but verification must check both streams.
+  {
+    auto approach = tileIdentity("b4_0_0.osea");
+    approach.file = t.file;
+    approach.featureCount = 0;
+    write(row, 4, false, detailViews);
+    verify(approach);
+    auto surface = read(approach, {}, [](Feature &&) {});
+    check(surface.blocks == 1);
+    Limits budget;
+    budget.totalBytes = surface.decoded;
+    reject([&] { verify(approach, budget); });
+    for (bool coreDamage : {true, false}) {
+      write(row, 4, coreDamage, detailViews);
+      if (!coreDamage) {
+        std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
+        bad.seekp(-1, std::ios::end);
+        bad.put(char(0xff));
+      }
+      check(read(approach, {}, [](Feature &&) {}).blocks == 1);
+      reject([&] { verify(approach); });
+    }
+  }
   for (auto bytes :
        {Json::binary({1, 9, 1, 4}), Json::binary({1, 4, 8}),
         Json::binary({1, 4, 8, 6, 1}), Json::binary({1, 4, 136, 0, 6})}) {

@@ -145,17 +145,20 @@ check_bands() {
               $row.omittedContext==$old.omittedContext)))
     ' "$2" >/dev/null
 }
+# Inclusive runs of quarter-degree columns keyed by quarter-degree row.
+# The coordinator and publisher must agree before the first v4 release.
+frozen_coverage() {
+    jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
+         range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
+         select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
+        "$config/coverage.json"
+}
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         retry download_asset "$catalog_tag" catalog.json "$state/active.json"
         references "$state/active.json" > "$state/live"
     else
-        # Frozen footprint only. Inclusive runs of quarter-degree columns
-        # keyed by quarter-degree row, independent of the release service.
-        jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
-             range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
-             select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
-            "$config/coverage.json" > "$state/active.json"
+        frozen_coverage > "$state/active.json"
     fi
     echo "Coverage baseline $(hash_file "$state/active.json")"
     check_coverage "$state/active.json" "$1"
