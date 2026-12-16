@@ -324,7 +324,7 @@ struct Basemap {
       }
       levels.emplace_back(shape);
     }
-    auto controls = readJson(config / "europe-v1.json");
+    auto controls = cfg("europe");
     band = controls.at("shoreMetres");
     roadBand = controls.at("roadMetres");
     check(roadBand >= 0 && roadBand <= 1000,
@@ -695,7 +695,7 @@ void windows(const File &cache, const File &out, const vector<string> &regions,
              int level, bool bathy) {
   auto base = basemap(cache);
   auto lock = readJson(cache / "lock.json");
-  auto specs = readJson(config / "europe-v1.json");
+  auto specs = cfg("europe");
   for (const auto &name : regions)
     check(specs.at("regions").contains(name), "unknown region " + name);
   fs::create_directories(out);

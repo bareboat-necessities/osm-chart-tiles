@@ -10,7 +10,7 @@ if ldd ./osea-translate | grep 'not found'; then
     ubuntu_apt install -y --no-install-recommends "${gdal:?missing GDAL runtime package}" libcairo2 libxml2
 fi
 if [[ ${1:-} == bands ]]; then exit 0; fi
-jq -e --slurpfile controls config/europe-v1.json \
+jq -e --slurpfile controls config/europe.json \
     --arg translation "$(sha256sum config/translation.json | cut -d' ' -f1)" \
     --arg bindings "$(sha256sum config/bindings.json | cut -d' ' -f1)" '
     .translationSha256 == $translation and .bindingIndex == $bindings and

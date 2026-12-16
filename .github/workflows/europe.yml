@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       region:
-        description: Region name from europe-v1.json or all
+        description: Region name from europe.json or all
         default: all
         required: true
 permissions:
@@ -21,7 +21,7 @@ jobs:
         run: |
           shards=$(jq -ce --arg k "$REGION" '.regions | if $k=="all" then
             keys as $keys | [range(0;length;5) as $i| $keys[$i:$i+5]|join(" ")]
-            elif has($k) then [$k] else error("unknown region") end' config/europe-v1.json)
+            elif has($k) then [$k] else error("unknown region") end' config/europe.json)
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
   generate:
     needs: plan

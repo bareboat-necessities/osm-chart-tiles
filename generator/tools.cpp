@@ -178,7 +178,7 @@ void preview(File path, File image, Names regions) {
   auto &meta = catalog.metadata;
   vector<pair<string, Box>> views;
   if (regions == Names{"controls"}) {
-    auto controls = cfg("europe-v1");
+    auto controls = cfg("europe");
     for (auto &[name, s] : controls.at("regions").items())
       views.emplace_back(name, s.at("view").get<Box>());
   } else if (meta.contains("coastalPolicy")) {

@@ -66,8 +66,8 @@ reject "$exe" build "$root/absent-plan" 0 "$root" "$root" "$root/plan-error" 1
 grep -q 'cannot read.*absent-plan' "$root/plan-error/worker-0.failure.txt"
 
 # Exercise the actual PBF admission gate, routing, clipping and reader.
-jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe-v1.json" config/europe-v1.json > "$root/bands"
-mv "$root/bands" "$OSEA_CONFIG/europe-v1.json"
+jq -s '.[0] + (.[1]|{shoreMetres,roadMetres})' "$OSEA_CONFIG/europe.json" config/europe.json > "$root/bands"
+mv "$root/bands" "$OSEA_CONFIG/europe.json"
 pbf coastal_context a
 jq '.jobs["0"].inputs=["a"] | .jobs["0"].cells[][1]=["a"]' "$plan" > "$root/context"
 "$exe" route "$root/context" a "$root/a.osm.pbf" "$root"

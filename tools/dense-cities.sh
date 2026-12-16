@@ -26,7 +26,7 @@ HEADER
 # Keep cities whose radius intersects at least one planned public detail
 # cell. Grid runs are [south, west, east) in quarter-degree units.
 ogr2ogr -f GeoJSON -spat -30 30 60 75 /vsistdout/ "/vsizip/$file" |
-jq -er --slurpfile coast "$config/coast-grid-v1.json" --slurpfile inland "$config/inland-grid-v1.json" '
+jq -er --slurpfile coast "$config/coast-grid.json" --slurpfile inland "$config/inland-grid.json" '
     def key($x;$y): "\($x),\($y)";
     def squared: . * .;
     def distance($p;$cell): ([0, $cell/4-$p, $p-($cell+1)/4] | max);
