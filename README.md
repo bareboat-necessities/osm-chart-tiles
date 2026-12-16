@@ -90,7 +90,7 @@ Use `--verify` without a scale to verify all six bands. A scale of zero selects 
 
 ```sh
 # GEOS 3.12 or newer is required by the generator.
-sudo apt-get install libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libexpat1-dev zlib1g-dev libcairo2-dev libxml2-dev curl jq osmium-tool fonts-dejavu-core unzip xz-utils
+sudo apt-get install libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libsqlite3-dev libexpat1-dev zlib1g-dev libcairo2-dev libxml2-dev curl jq osmium-tool fonts-dejavu-core unzip xz-utils
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DBUILD_TESTING=ON
 cmake --build build -j4
 export OSEA_TRANSLATE="$PWD/build/generator/osea-translate"
@@ -105,6 +105,10 @@ bash tools/sources.sh geography cache
 "$OSEA_TRANSLATE" bands out-release cache out-charts
 build/osea-inspect out-charts/catalog.json --verify
 ```
+
+The optional final worker count for `bands` ranges from 1 to 8 and defaults to 4. The generator uses an in-memory SQLite R-tree over groups of nearby shoreline records. It checks the original double-precision bounds and restores the original clipping order before reading geometry. SQLite is a generator dependency only.
+
+The European publisher freezes the working catalog once. Four native runners divide the 18 geographic regions by compressed input size and download the packs their regions need. Workers encode tiles concurrently, then one writer per runner packs the results in fixed order. Each runner verifies its local output, including packs that already exist in the release. The final job checks the exact cell set, joins the catalogs in geographic order and verifies release assets before moving the public pointer. A second automatic trigger can reuse a successful publication with the same revision and the same source and public catalog hashes. A manual run always rebuilds.
 
 For a single region add `venice` after `out` in acquisition and generation. Append `venice` to the pack command. Use new output directories per build. Five global shapefile archives and optional ETOPO need several GiB of scratch space. Source manifests separate basemap and OSM dates. A refresh replaces mutable API inputs. Offline generation uses a frozen lock and refuses differing hashes. The C++ translator reads XML and PBF with libosmium and keeps a sparse location index. Coastal workers use a sorted, memory-mapped revision journal to suppress obsolete copies. Snapshot preparation extracts relation members from larger city PBFs and archives only the relevant subsets. Reference inputs cannot introduce unrelated businesses, streets or buildings as independent features.
 

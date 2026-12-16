@@ -36,6 +36,25 @@ JSON
 "$exe" pack "$out" "$root/work" test
 "$exe" bands "$root/work" "$root" "$root/result"
 index=$root/result/catalog.json
+# Neither the number of workers nor the 15-degree area partition can
+# alter pack order, catalog metadata, or relative byte offsets.
+"$exe" bands "$root/work" "$root" "$root/serial" 1
+diff -qr "$root/result" "$root/serial"
+reject "$exe" bands "$root/work" "$root" "$root/bad" 0
+reject "$exe" bands "$root/work" "$root" "$root/bad" 9
+reject "$exe" band-inputs "$root/work/catalog.json" 4 4
+for part in 0 1 2 3; do
+    "$exe" band-inputs "$root/work/catalog.json" "$part" 4 > "$root/downloads-$part"
+    "$exe" bands "$root/work" "$root" "$root/part-$part" 2 "$part" 4
+    for file in "$root/part-$part/"*.pack; do cmp "$file" "$root/result/${file##*/}"; done
+done
+cmp <(cat "$root"/downloads-* | cut -f2 | sort -u) \
+    <(jq -r '.assets | keys[] | select(endswith(".pack"))' "$root/work/catalog.json")
+"$exe" join-bands "$root/work/catalog.json" "$root/merged" "$root"/part-*/catalog.json
+cmp "$index" "$root/merged/catalog.json"
+reject "$exe" join-bands "$root/work/catalog.json" "$root/bad" "$root"/part-{0,1,2,2}/catalog.json
+jq '.tiles[0].features[0]+=1' "$root/part-0/catalog.json" > "$root/altered.json"
+reject "$exe" join-bands "$root/work/catalog.json" "$root/bad" "$root/altered.json" "$root"/part-{1,2,3}/catalog.json
 "$charts" "$index" --verify
 for scale in 30000000 5000000 2000000 700001 700000 200001 200000 65000 15000; do
     "$charts" "$index" --features-only --scale "$scale" --dump | jq -s . > "$root/visible"
@@ -132,6 +151,16 @@ rm "$root/uploads"
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]
+# A successful receipt applies only to the exact working and public inputs.
+sha=$(hash_file "$root/work/catalog.json")
+jq '.progress = {complete:true,pending:[]}' "$index" > "$root/complete.json"
+printf '%s %s %s\n' "$GITHUB_SHA" "$sha" "$(hash_file "$root/complete.json")" > "$root/receipt"
+frozen_coverage > "$root/frozen.json"
+published_bands "$sha" "$root/complete.json" "$root/frozen.json" "$root/receipt"
+reject published_bands "other" "$root/complete.json" "$root/frozen.json" "$root/receipt"
+reject published_bands "$sha" "$root/missing.json" "$root/frozen.json" "$root/receipt"
+GITHUB_SHA=other reject published_bands "$sha" "$root/complete.json" "$root/frozen.json" "$root/receipt"
+
 
 # Three rows of 16 small houses face the straight bank at 4.2 E. The rear
 # rows near The Hague are screened, except for a boathouse. A sparse pair

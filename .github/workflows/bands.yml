@@ -7,6 +7,7 @@ on:
     paths:
       - tools/bands.sh
       - generator/bands.*
+      - generator/shore_index.*
       - generator/frontage.cpp
       - generator/dense_cities.inc
       - generator/geography.*
@@ -20,10 +21,14 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/bands.yml
+      - tools/bands.sh
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: european-scale-bands
+  group: ${{ github.event_name == 'pull_request' && format('bands-test-{0}', github.event.number) || 'european-scale-bands' }}
   cancel-in-progress: false
 jobs:
   supersede:
@@ -97,22 +102,125 @@ jobs:
               }
               if (!done) core.setFailed(`Could not confirm that run ${id} stopped`)
             }
-  publish:
+  plan:
     if: >-
-      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'workflow_run' ||
-       (github.event.workflow_run.head_repository.full_name == github.repository &&
-        github.event.workflow_run.event != 'pull_request' &&
-        github.event.workflow_run.conclusion != 'cancelled'))
+      github.repository == 'bareboat-necessities/osm-chart-tiles' &&
+      ((github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.ref == 'refs/heads/main' &&
+        (github.event_name != 'workflow_run' ||
+         (github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.event != 'pull_request' &&
+          github.event.workflow_run.conclusion != 'cancelled'))))
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 20
+    outputs:
+      build: ${{ steps.plan.outputs.build }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/cache/restore@v4
+        if: github.event_name != 'pull_request'
+        with:
+          path: ${{ runner.temp }}/osea-receipt
+          key: osea-published-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: osea-published-${{ github.sha }}-
       - run: bash tools/native-build.sh
       - run: ctest --test-dir build -R '^bands$' --output-on-failure
-      - name: Rebuild all six bands, verify each chart and publish the catalog last
+      - id: plan
+        name: Freeze the working catalog and verify existing assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/bands.sh
+        run: bash tools/bands.sh plan
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.build == 'yes'
+        with:
+          name: band-input
+          path: |
+            osea-translate
+            osea-inspect
+            band-input/
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: band-input
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: bash tools/native-runtime.sh bands
+      - name: Encode and verify whole geographic regions
+        run: bash tools/bands.sh part ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: band-${{ matrix.part }}
+          path: |
+            result/catalog.json
+            result/*.pack
+          compression-level: 0
+          retention-days: 1
+          overwrite: true
+          if-no-files-found: error
+  compare:
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: band-input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: band-[0-3]
+          path: results
+      - run: bash tools/native-runtime.sh bands
+      - run: bash tools/bands.sh compare
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: band-input
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: band-[0-3]
+          path: results
+      - run: bash tools/native-runtime.sh bands
+      - name: Verify coverage and publish the catalog last
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/bands.sh publish
+      - uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/osea-receipt
+          key: osea-published-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}

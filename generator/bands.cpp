@@ -1,6 +1,7 @@
 #include "bands.hpp"
 #include "pipeline.hpp"
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
 
@@ -18,6 +19,41 @@ Box parent(Box box, double step) {
   }
   return box;
 }
+// Never split a 15-degree area across writers. Pack boundaries and row
+// order are therefore identical for any partition count.
+struct Partition {
+  set<Box> regions;
+  set<string> packs;
+  Partition(const vector<osea::Tile> &input, BandPart part) {
+    map<Box, uint64_t> cost;
+    for (double x = scope[0]; x < scope[2]; x += 15)
+      for (double y = scope[1]; y < scope[3]; y += 15)
+        cost[{x, y, x + 15, y + 15}] = 1;
+    check(part.count && part.count <= cost.size() && part.number < part.count,
+          "invalid band partition");
+    for (auto &t : input)
+      if (auto it = cost.find(parent(t.bounds, 15)); it != cost.end())
+        it->second += t.length;
+    vector<pair<uint64_t, Box>> largest;
+    for (auto &[region, bytes] : cost) largest.emplace_back(bytes, region);
+    std::sort(largest.rbegin(), largest.rend());
+    vector<uint64_t> loads(part.count);
+    for (auto &[bytes, region] : largest) {
+      auto it = std::min_element(loads.begin(), loads.end());
+      if (it == loads.begin() + part.number) regions.insert(region);
+      *it += bytes;
+    }
+    for (auto &t : input)
+      if (regions.contains(parent(t.bounds, 15)))
+        packs.insert(t.file.filename().string());
+  }
+};
+
+struct Slice {
+  J row;
+  Bytes bytes;
+};
+
 struct Pack {
   J &manifest;
   J &tiles;
@@ -41,80 +77,141 @@ struct Pack {
     data.clear();
     rows.clear();
   }
-  void append(Box b, const Group &cells, const SheetReader &sheet,
-              const Geography &geography) {
-    const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
-    vector<Block> blocks;
-    Selection selection;
-    if (band <= 3) {
-      auto land = sheet(b, osea::bands.at(band - 1).surface);
-      blocks.push_back(surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
-    }
-    if (band <= 2)
-      regionalNames(cells, b, band, geography, blocks);
-    else if (band == 4) {
-      check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
-      selection = selectDetail(*cells.front(), blocks);
-    } else {
-      for (auto t : cells)
-        selectPassage(*t, band, blocks);
-    }
-    unsigned last = band < 4 ? band : selection.berthing ? 6 : 5;
-    unsigned views = band < 4 ? osea::bandBit(band)
-                              : osea::detailViews |
-                                    (selection.berthing ? osea::bandBit(6) : 0);
-    vector<size_t> counts(last - band + 1);
-    Box display = b;
-    size_t raw = 0, omitted = 0;
-    for (auto &block : blocks) {
-      expand(display, block.bounds);
-      unsigned kept;
-      auto frame = osea::source::publicFrame(
-          block, selection.omitted, kept, band == 4 ? approachMask : nullptr);
-      omitted += block.count - kept;
-      block.count = kept;
-      if (!kept)
-        continue;
-      // Each block belongs to every view whose visibility interval it
-      // intersects. Without local berth evidence Harbor extends to scale 1.
-      if (band < 4)
-        block.localScale = block.scale;
-      block.lod = osea::blockViews(views, block.scale);
-      for (unsigned view = band; view <= last; ++view) {
-        if (!(block.lod & osea::bandBit(view)))
-          continue;
-        if (block.kind)
-          counts[view - band] += kept;
-      }
-      check(block.lod, "unreferenced public block");
-      auto extra = compress(frame.inspection, 9);
-      block.compressed = compress(frame.core, 12);
-      block.coreBytes = block.compressed.size();
-      block.coreRaw = frame.core.size();
-      block.compressed.insert(block.compressed.end(), extra.begin(),
-                              extra.end());
-      block.size = frame.core.size() + frame.inspection.size();
-      check(block.compressed.size() <= osea::Limits{}.blockBytes,
-            "oversize compressed frame");
-    }
-    std::erase_if(blocks, [](auto &block) { return !block.count; });
-    auto bytes = encodeSections(b, blocks, views, raw);
-    check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
-              blocks.size() <= osea::Limits{}.maxBlocks,
-          "oversize " + id);
-    if (data.size() + bytes.size() > (32u << 20))
+  void append(Slice slice) {
+    if (data.size() + slice.bytes.size() > (32u << 20))
       flush();
-    rows.push_back({{"id", id},
-                    {"display", display},
-                    {"features", counts},
-                    {"sha256", hash(bytes)},
-                    {"offset", data.size()},
-                    {"length", bytes.size()}});
-    if (omitted)
-      rows.back()["omittedContext"] = omitted;
-    data.insert(data.end(), bytes.begin(), bytes.end());
+    slice.row["offset"] = data.size();
+    rows.push_back(std::move(slice.row));
+    data.insert(data.end(), slice.bytes.begin(), slice.bytes.end());
   }
 };
+
+Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sheet,
+                 const Geography &geography) {
+  const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
+  vector<Block> blocks;
+  Selection selection;
+  if (band <= 3) {
+    auto land = sheet(b, osea::bands.at(band - 1).surface);
+    blocks.push_back(surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
+  }
+  if (band <= 2)
+    regionalNames(cells, b, band, geography, blocks);
+  else if (band == 4) {
+    check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
+    selection = selectDetail(*cells.front(), blocks);
+  } else {
+    for (auto t : cells)
+      selectPassage(*t, band, blocks);
+  }
+  unsigned last = band < 4 ? band : selection.berthing ? 6 : 5;
+  unsigned views = band < 4 ? osea::bandBit(band)
+                            : osea::detailViews |
+                                  (selection.berthing ? osea::bandBit(6) : 0);
+  vector<size_t> counts(last - band + 1);
+  Box display = b;
+  size_t raw = 0, omitted = 0;
+  for (auto &block : blocks) {
+    expand(display, block.bounds);
+    unsigned kept;
+    auto frame = osea::source::publicFrame(
+        block, selection.omitted, kept, band == 4 ? approachMask : nullptr);
+    omitted += block.count - kept;
+    block.count = kept;
+    if (!kept)
+      continue;
+    // Each block belongs to every view whose visibility interval it
+    // intersects. Without local berth evidence Harbor extends to scale 1.
+    if (band < 4)
+      block.localScale = block.scale;
+    block.lod = osea::blockViews(views, block.scale);
+    for (unsigned view = band; view <= last; ++view) {
+      if (!(block.lod & osea::bandBit(view)))
+        continue;
+      if (block.kind)
+        counts[view - band] += kept;
+    }
+    check(block.lod, "unreferenced public block");
+    auto extra = compress(frame.inspection, 9);
+    block.compressed = compress(frame.core, 12);
+    block.coreBytes = block.compressed.size();
+    block.coreRaw = frame.core.size();
+    block.compressed.insert(block.compressed.end(), extra.begin(),
+                            extra.end());
+    block.size = frame.core.size() + frame.inspection.size();
+    check(block.compressed.size() <= osea::Limits{}.blockBytes,
+          "oversize compressed frame");
+  }
+  std::erase_if(blocks, [](auto &block) { return !block.count; });
+  auto bytes = encodeSections(b, blocks, views, raw);
+  check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
+            blocks.size() <= osea::Limits{}.maxBlocks,
+        "oversize " + id);
+  J row = {{"id", id}, {"display", display}, {"features", counts},
+           {"sha256", hash(bytes)}, {"length", bytes.size()}};
+  if (omitted)
+    row["omittedContext"] = omitted;
+  return {std::move(row), std::move(bytes)};
+}
+
+// Only the writer chooses pack boundaries. At most two slices per worker
+// can be waiting or in flight, even when the first cell takes much longer.
+void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
+              const Geography &geography, unsigned jobs) {
+  struct Task {
+    Box bounds;
+    const Group *cells;
+  };
+  vector<Task> tasks;
+  for (const auto &[region, grid] : areas)
+    for (const auto &[box, cells] : grid)
+      tasks.push_back({box, &cells});
+  vector<std::optional<Slice>> ready(2 * jobs);
+  size_t next = 0, written = 0;
+  std::mutex mutex;
+  std::condition_variable_any changed;
+  std::exception_ptr error;
+  auto worker = [&](std::stop_token stop) {
+    try {
+      for (;;) {
+        std::unique_lock lock(mutex);
+        changed.wait(lock, stop, [&] {
+          return error || next == tasks.size() || next - written < ready.size();
+        });
+        if (stop.stop_requested() || error || next == tasks.size()) return;
+        const auto i = next++;
+        lock.unlock();
+        auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells, sheet, geography);
+        lock.lock();
+        ready[i % ready.size()].emplace(std::move(slice));
+        changed.notify_all();
+      }
+    } catch (...) {
+      std::lock_guard lock(mutex);
+      if (!error) error = std::current_exception();
+      changed.notify_all();
+    }
+  };
+  vector<std::jthread> workers;
+  for (size_t i = 0; i < std::min<size_t>(jobs, tasks.size()); ++i)
+    workers.emplace_back(worker);
+  for (const auto &[region, grid] : areas) {
+    pack.region = region;
+    for (size_t i = 0; i < grid.size(); ++i) {
+      std::unique_lock lock(mutex);
+      auto &slot = ready[written % ready.size()];
+      changed.wait(lock, [&] { return error || slot.has_value(); });
+      if (error) std::rethrow_exception(error);
+      auto result = std::move(*slot);
+      slot.reset();
+      ++written;
+      lock.unlock();
+      changed.notify_all();
+      pack.append(std::move(result));
+    }
+    pack.flush();
+  }
+}
 void verifyPacks(const File &file) {
   auto c = osea::Catalog::open(file);
   for (auto &[key, a] : c.metadata.at("assets").items())
@@ -143,15 +240,31 @@ void verifyPacks(const File &file) {
   if (error) std::rethrow_exception(error);
 }
 } // namespace
-void publishBands(const File &src, const File &cache, const File &out) {
+void bandInputs(const File &index, BandPart part) {
+  validateCatalog(index);
+  auto input = osea::source::Catalog::open(index);
+  const Partition assigned(input.tiles, part);
+  for (auto &name : assigned.packs) {
+    auto &a = input.metadata.at("assets").at(name);
+    std::cout << str(a, "url") << '\t' << name << '\t' << str(a, "sha256") << '\n';
+  }
+  check(bool(std::cout.flush()), "cannot write band inputs");
+}
+
+void publishBands(const File &src, const File &cache, const File &out,
+                  unsigned jobs, BandPart part) {
+  check(jobs >= 1 && jobs <= 8, "band worker count must be between 1 and 8");
+  const auto started = Clock::now();
   auto index = src / "catalog.json";
   validateCatalog(index);
   auto input = osea::source::Catalog::open(index);
   check(!input.tiles.empty(), "empty source grid");
-  for (auto &[key, a] : input.metadata.at("assets").items())
-    if (key.ends_with(".pack"))
-      check(fs::file_size(src / key) == a.at("bytes") &&
-                digest(src / key) == str(a, "sha256"), "bad source pack " + key);
+  const Partition assigned(input.tiles, part);
+  for (auto &key : assigned.packs) {
+    auto &a = input.metadata.at("assets").at(key);
+    check(fs::file_size(src / key) == a.at("bytes") &&
+              digest(src / key) == str(a, "sha256"), "bad source pack " + key);
+  }
   std::erase_if(input.tiles, [](const auto &t) {
     return !owns(scope, {t.bounds[0], t.bounds[1]});
   });
@@ -191,24 +304,26 @@ void publishBands(const File &src, const File &cache, const File &out) {
   static_assert(osea::bands[3].step == osea::bands[4].step &&
                 osea::bands[4].step == osea::bands[5].step);
   for (unsigned band = 1; band <= 4; ++band) {
+    const auto begin = Clock::now();
     const auto &spec = osea::bands[band - 1];
     map<Box, Grid> areas;
-    auto group = [&](Box b) -> Group & {
-      return areas[parent(b, 15)][parent(b, spec.step)];
+    auto group = [&](Box b, const osea::Tile *tile) {
+      auto region = parent(b, 15);
+      if (!assigned.regions.contains(region)) return;
+      auto &cells = areas[region][parent(b, spec.step)];
+      if (tile) cells.push_back(tile);
     };
     // Only the two broad bands fill gaps between working cells.
     if (band <= 2)
       for (double x = scope[0]; x < scope[2]; x += spec.step)
         for (double y = scope[1]; y < scope[3]; y += spec.step)
-          group({x, y, x + spec.step, y + spec.step});
+          group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
-      group(tile.bounds).push_back(&tile);
-    for (auto &[region, grid] : areas) {
-      Pack pack{cat, tables[band - 1], out, band, region};
-      for (auto &[box, cells] : grid)
-        pack.append(box, cells, sheet, geography);
-      pack.flush();
-    }
+      group(tile.bounds, &tile);
+    Pack pack{cat, tables[band - 1], out, band, {}};
+    generate(areas, pack, sheet, geography, jobs);
+    std::cout << spec.name << " group encoded in "
+              << seconds(begin) << " s" << std::endl;
   }
   for (size_t i = 0; i < tables.size(); ++i) {
     std::cout << osea::bands[i].name << " " << tables[i].size() << " charts" << std::endl;
@@ -219,7 +334,71 @@ void publishBands(const File &src, const File &cache, const File &out) {
   check(data.size() <= osea::Limits{}.catalogBytes, "oversize scale catalog");
   auto immutable = out / (hash(data) + ".catalog.json");
   save(immutable, data);
+  const auto verifyStart = Clock::now();
   verifyPacks(immutable);
+  std::cout << "Verified in " << seconds(verifyStart) << " s, total " << seconds(started) << " s" << std::endl;
   save(out / "catalog.json", data);
+}
+
+// Each worker verifies its own immutable packs. Recheck their manifests
+// against the frozen working catalog before exposing the combined result.
+void joinBands(const File &input, const File &out, const vector<File> &files) {
+  validateCatalog(input);
+  auto source = osea::source::Catalog::open(input);
+  const auto sourceHash = digest(input);
+  check(files.size() >= 2 && files.size() <= 18, "invalid partition count");
+  J manifest;
+  J assets = J::object();
+  map<std::tuple<unsigned, Box, Box>, J> tiles;
+  for (unsigned i = 0; i < files.size(); ++i) {
+    const Partition assigned(source.tiles, {i, unsigned(files.size())});
+    osea::Catalog::open(files[i]);
+    auto part = readJson(files[i]);
+    auto generation = str(part, "generation");
+    part.erase("generation");
+    check(generation == hash(serial(part)) && str(part, "sourceCatalogSHA256") == sourceHash,
+          "band partition from another source or modified in transit");
+    for (auto &[key, a] : part.at("assets").items()) {
+      check(!assets.contains(key), "duplicate band pack");
+      assets[key] = std::move(a);
+    }
+    for (auto &row : part.at("tiles")) {
+      auto tile = osea::tileIdentity(row.at("id"));
+      auto region = parent(tile.bounds, 15);
+      check(assigned.regions.contains(region) &&
+                tiles.emplace(std::tuple{tile.band, region, tile.bounds}, std::move(row)).second,
+            "duplicate or misplaced chart");
+    }
+    part.erase("assets");
+    part.erase("tiles");
+    if (i == 0) manifest = std::move(part);
+    else check(part == manifest, "inconsistent partition metadata");
+  }
+  set<std::tuple<unsigned, Box, Box>> expected;
+  for (unsigned band : {1u, 2u, 3u, 4u}) {
+    double step = osea::bands.at(band - 1).step;
+    if (band < 3) {
+      for (double x = scope[0]; x < scope[2]; x += step)
+        for (double y = scope[1]; y < scope[3]; y += step) {
+          Box b{x, y, x + step, y + step};
+          expected.emplace(band, parent(b, 15), b);
+        }
+    } else {
+      for (auto &t : source.tiles)
+        if (owns(scope, {t.bounds[0], t.bounds[1]}))
+          expected.emplace(band, parent(t.bounds, 15), parent(t.bounds, step));
+    }
+  }
+  check(tiles.size() == expected.size(), "incomplete partition set");
+  manifest["assets"] = std::move(assets);
+  for (const auto &key : expected)
+    manifest["tiles"].push_back(std::move(tiles.at(key)));
+  manifest["generation"] = hash(serial(manifest));
+  const auto bytes = serial(manifest);
+  fs::create_directories(out);
+  auto index = out / (hash(bytes) + ".catalog.json");
+  save(index, bytes);
+  osea::Catalog::open(index);
+  save(out / "catalog.json", bytes);
 }
 } // namespace chart

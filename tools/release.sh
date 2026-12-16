@@ -82,8 +82,8 @@ missing() {
 verify_inventory() {
     local refs=$1 tag
     while read -r tag; do
-        open_release "$tag" read
-        missing "$tag" "$refs" > "$state/missing"
+        open_release "$tag" read || return 1
+        missing "$tag" "$refs" > "$state/missing" || return 1
         if [[ -s $state/missing ]]; then
             echo "Unverified release assets in $tag" >&2
             cat "$state/missing" >&2
@@ -152,6 +152,17 @@ frozen_coverage() {
          range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
          select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
         "$config/coverage.json"
+}
+# The receipt is a performance hint from a successful publication on main.
+# Require the exact revision and both catalog hashes, a complete, independently
+# checked footprint and the live asset inventory before skipping a duplicate.
+published_bands() {
+    local source=$1 active=$2 frozen=$3 receipt=$4
+    [[ -f $receipt ]] &&
+        [[ $(<"$receipt") == "$GITHUB_SHA $source $(hash_file "$active")" ]] &&
+        jq -e --arg sha "$source" '.sourceCatalogSHA256==$sha and
+            .progress.complete==true and .progress.pending==[]' "$active" >/dev/null &&
+        check_bands "$frozen" "$active"
 }
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then

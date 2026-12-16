@@ -9,6 +9,7 @@ if ldd ./osea-translate | grep 'not found'; then
     gdal=$(apt-cache depends libgdal-dev | awk '/Depends: libgdal[0-9]/ {print $2}')
     ubuntu_apt install -y --no-install-recommends "${gdal:?missing GDAL runtime package}" libcairo2 libxml2
 fi
+if [[ ${1:-} == bands ]]; then exit 0; fi
 jq -e --slurpfile controls config/europe-v1.json \
     --arg translation "$(sha256sum config/translation.json | cut -d' ' -f1)" \
     --arg bindings "$(sha256sum config/bindings.json | cut -d' ' -f1)" '

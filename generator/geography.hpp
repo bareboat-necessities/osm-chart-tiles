@@ -7,6 +7,9 @@ namespace chart {
 struct Reference {
   Object object;
   Component component;
+  // The worker doing the clipping owns its GEOS geometry and context.
+  Bytes shape;
+  bool label{};
 };
 using Geography = vector<Reference>;
 Geography loadGeography(const File &cache, J &catalog);

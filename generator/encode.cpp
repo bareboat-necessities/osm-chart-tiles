@@ -716,7 +716,7 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
   for (const auto &r : geography) {
     const auto &o = r.object;
     if (unsigned(r.component.scale) <= floor || !touches(o.box, b)) continue;
-    if (dim(o.geometry.get()) == 0) {
+    if (r.label) {
       if (!owns(b, o.xy)) continue;
       for (auto key : {"name", "wikidata"})
         if (!str(o.tags, key).empty()) labels[str(o.tags, key)].push_back(&r);
@@ -789,10 +789,10 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
   for (auto *r : references) {
     if (matched.contains(r)) continue;
     const auto &o = r->object;
-    bool label = dim(o.geometry.get()) == 0;
+    bool label = r->label;
     if (label) match(o.tags, o.xy, r->component.scale, r->component.kind);
     Shape shape;
-    fragment(shape, o.geometry.get(), b, frame.get());
+    fragment(shape, fromWkb(r->shape).get(), b, frame.get());
     if (!shape.paths.empty()) push(o.key, r->component, shape.paths, o, label, b);
   }
   for (auto &[scale, pool] : pools)
