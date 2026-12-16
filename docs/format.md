@@ -6,6 +6,10 @@ Each tile ID is `b<band>_<westE7>_<southE7>.osea`. Coordinates must be aligned t
 
 The optional metadata fields `geography`, `broadSurface` and `detailSurface` identify the reference archives, Full-derived shore tolerances for the broad bands and corrected regional Full frame used for Bands 4–6. The `surface` numbers in the public band table remain stable level identifiers. Supplementary reference records have `ne/<layer>/<ne_id>` IDs, a source tag and an empty OSM revision tuple.
 
+The European publisher sets `publicBounds` to `[-30,30,60,75]` in degrees. Tile origins include the west and south edges and exclude the east and north edges. Neither padded display reach nor a feature crossing the boundary creates an additional tile. `sourceCellCount` and `sourceRegions` describe only the quarter-degree cells within these bounds.
+
+The public catalog sets `frontagePolicy` to 1. For affected detail tiles, `omittedBuildings` records the number of ordinary footprints removed by [waterfront selection](model.md#dense-waterfronts). A missing count means zero. `features` counts only the published thematic records. Publication checks the previous display bounds and the sum of retained and omitted records when first applying this policy to identical inputs. Subsequent identical-input runs must match both counts separately.
+
 The regional pipeline uses multi-resolution working cells to check seams and preserve original records. Its index hash is recorded as `sourceCatalogSHA256`. Only the generator and its internal test utilities consume working cells.
 
 ## Public frame payload

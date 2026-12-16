@@ -253,7 +253,8 @@ struct FrameWriter {
 
 // Every selected frame, including identical passage rows and all surfaces,
 // crosses the same boundary. Only the checked E7 path bytes are copied.
-std::vector<uint8_t> publicFrame(const Block &block) {
+std::vector<uint8_t> publicFrame(const Block &block, const Omitted &omit,
+                                 unsigned &kept) {
   const Limits limits;
   const auto limit = block.kind ? limits.blockBytes : limits.surfaceBytes;
   require(block.kind <= 1 && block.count &&
@@ -272,10 +273,18 @@ std::vector<uint8_t> publicFrame(const Block &block) {
   std::vector<std::pair<size_t, size_t>> ranges;
   auto doc = decodeFrame(input, baseline, {}, &ranges);
   workingRows(doc, baseline, block.kind, block.scale, {});
+  // Compact the comparison rows in the same order as their original CBOR
+  // geometry ranges. Never rewrite a kept path or emit an empty directory entry.
+  auto removed = [&](const Feature &f) {
+    return f.classCode == Class::KBuilding && omit.contains(f.id);
+  };
+  kept = block.count - std::count_if(baseline.begin(), baseline.end(), removed);
+  if (!kept) return {};
   FrameWriter w;
-  w.array(block.count);
+  w.array(kept);
   for (size_t i = 0; i < block.count; ++i) {
     const auto &f = baseline[i];
+    if (removed(f)) continue;
     const auto &row = doc.at(1).at(i);
     w.array(11);
     w.emit(row.at(0));
@@ -309,7 +318,8 @@ std::vector<uint8_t> publicFrame(const Block &block) {
   Json::to_cbor(w.pool, raw);
   raw.insert(raw.end(), w.body.begin(), w.body.end());
   require(raw.size() <= limit, "oversize public frame");
-  std::vector<Feature> check(block.count);
+  if (kept != block.count) std::erase_if(baseline, removed);
+  std::vector<Feature> check(kept);
   decodePublic(raw, check, block.kind, block.scale, {}, limits);
   require(check == baseline, "public frame changed ordered features");
   return raw;

@@ -70,7 +70,25 @@ changes requires regenerating the affected tiles.
 
 ## Public band selection
 
-The publisher reads the verified regional cells at every release. It applies [passage visibility](../generator/passage.cpp) to individual records. Raising the scale minimum for one fairway leaves nearby buoys and buildings at their original thresholds. A feature crossing a cell edge keeps its ID, fragments and single label owner. An explicit major light or a lighthouse with a reported range of 10 to 100 NM inclusive qualifies from General. A lit buoy alone does not qualify. The light records keep their colours, sector limits, rhythm, source and associations. Band 3 retains its Coastal name and adds approach context, including bay and channel names, shipping lanes, fairways, navigation lines and selected ferry routes. Berthing keeps the complete original features and 0.25° grid.
+The publisher reads the verified regional cells at every release. It applies [passage visibility](../generator/passage.cpp) to individual records. Raising the scale minimum for one fairway leaves nearby buoys and buildings at their original thresholds. A feature crossing a cell edge keeps its ID, fragments and single label owner. An explicit major light or a lighthouse with a reported range of 10 to 100 NM inclusive qualifies from General. A lit buoy alone does not qualify. The light records keep their colours, sector limits, rhythm, source and associations. Band 3 retains its Coastal name and adds approach context, including bay and channel names, shipping lanes, fairways, navigation lines and selected ferry routes. Berthing keeps the 0.25° grid and the original detail of retained features.
+
+### Dense waterfronts
+
+[The compiled city list](../generator/dense_cities.inc) provides centres and search radii for the European grid. A location qualifies only if the nearby waterfront actually has dense development. The publisher counts simple building footprints by the centre of their bounding box in a 5 × 5 neighbourhood of 40 m bins. Within the radius of a listed city it requires at least 24 footprints. Outside those radii, 40 footprints qualify independently. This lets unlisted canal towns qualify while leaving quiet stretches inside cities alone.
+
+The [frontage selector](../generator/frontage.cpp) samples real shoreline segments at intervals up to 2 m. It tests the perpendicular in both directions and keeps the first wall hit on each side within 80 m. A gap or a bend can expose another building. The decision is made once on the corrected Full shoreline before choosing which of those buildings are visible at each scale. All three detail bands share that selection. The existing SCAMIN and geometry of each retained feature stay intact.
+
+Only ordinary single-ring building context can be removed. The publisher preserves complex footprints, seamarks, linked features, designated landmark and marine building types, and footprints within 80 m of a cell edge where the adjacent shoreline is unavailable. A cell with no real shoreline evidence keeps all buildings. Roads keep their independent 200 m policy. The unfiltered regional sources remain available for subsequent builds.
+
+The list uses Natural Earth populated places from [the pinned geography archive](../config/geography.json). It includes national capitals and places with `pop_max` of at least 25,000 whose search circle overlaps a planned public coastal or inland cell. The search radii are 5 km, 8 km from 200,000 and 12 km from one million. They describe the area to test for density. To refresh after a geography or source-grid update, install GDAL command-line tools and run these commands from the repository root.
+
+```sh
+bash tools/dense-cities.sh cache/geography > cities.inc && mv cities.inc generator/dense_cities.inc
+```
+
+The C++ build checks ranges, ordering and duplicate entries. Regular builds read the checked-in table offline.
+
+### Shorelines and reference geography
 
 Bands 1–3 use the same OpenCPN OSMSHP Full source as the detailed shoreline. The publisher simplifies each complete input record at 0.006°, 0.0015° and 0.00045° respectively before clipping, then reconstructs complementary land and unsurveyed water. The catalog's surface ordinals 0–2 identify the three levels of generalization. Small islands and narrow channels can disappear at these scales. Approach, Harbor and Berthing share the same regional Full frame with local OSM water and island corrections. Named river and canal axes use the retained OSM paths.
 

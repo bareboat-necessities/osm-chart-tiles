@@ -7,6 +7,8 @@ on:
     paths:
       - tools/bands.sh
       - generator/bands.*
+      - generator/frontage.cpp
+      - generator/dense_cities.inc
       - generator/geography.*
       - generator/passage.cpp
       - generator/encode.cpp

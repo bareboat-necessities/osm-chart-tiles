@@ -106,17 +106,44 @@ check_coverage() {
             else true end
         end' "$2" >/dev/null
 }
-# Compare identifiers even when the first v3 snapshot has no predecessor at
-# the new tag. A matching working index also pins feature counts and reach.
+# The rollout may retire only the outside ring. Derive inclusion from the
+# aligned tile ID, never the padded symbol reach or a candidate-supplied mask.
 check_bands() {
     jq -e --slurpfile prior "$1" '
+        def inside:
+            capture("^b[1-6]_(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") //
+                error("Bad tile ID") |
+            (.x|tonumber) as $x | (.y|tonumber) as $y |
+            $x >= -300000000 and $x < 600000000 and $y >= 300000000 and $y < 750000000;
+        def same_content($old; $row):
+            ($row.omittedBuildings // 0) as $n |
+            $row.display == $old.display and
+            (if $prior[0].frontagePolicy == 1 then
+                $row.features == $old.features and $n == ($old.omittedBuildings // 0)
+             else
+                ($row.features + $n) == $old.features
+             end);
         . as $next | .tiles | INDEX(.id) as $rows |
+        [$prior[0].tiles[] | select(.id | inside)] as $kept |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256) as $same |
+        $next.publicBounds == [-30,30,60,75] and
+        $next.frontagePolicy == 1 and
+        all($next.tiles[]; (.id | inside) and
+            ((has("omittedBuildings") | not) or
+             ((.id|test("^b[456]_")) and
+              (.omittedBuildings | type=="number" and .>0 and .==floor)))) and
+        ($next.sourceRegions | type) == "object" and
+        ($next.sourceRegions | length) == $next.sourceCellCount and
+        all($next.sourceRegions | keys[]; . as $id |
+            all("b4_", "b5_", "b6_"; $rows[. + $id] != null)) and
+        ([$next.tiles[]|select(.id|test("^b[456]_"))]|length)==(3*$next.sourceCellCount) and
         ([$next.assets[].band] | unique) == [1,2,3,4,5,6] and
-        ($same | not or ($next.tiles|length)==($prior[0].tiles|length)) and
-        all($prior[0].tiles[]; . as $old |
+        ([$next.tiles[]|select(.id|startswith("b1_"))]|length)==18 and
+        ([$next.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
+        ($same | not or ($next.tiles|length)==($kept|length)) and
+        all($kept[]; . as $old |
             $rows[$old.id] as $row | $row != null and
-            (($same|not) or ($row.features==$old.features and $row.display==$old.display)))
+            (($same|not) or same_content($old; $row)))
     ' "$2" >/dev/null
 }
 publication_baseline() {

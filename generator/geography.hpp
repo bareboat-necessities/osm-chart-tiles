@@ -12,5 +12,10 @@ using Geography = vector<Reference>;
 Geography loadGeography(const File &cache, J &catalog);
 bool keyLight(const J &tags);
 unsigned passageScale(const string &kind, const J &tags, unsigned scale);
-void selectPassage(const osea::Tile &, unsigned, vector<osea::source::Block> &);
+// Observe footprints before scale selection while Approach already has the
+// working paths decoded. This includes the smallest Berthing-only houses.
+using BuildingVisitor = std::function<void(const string &, const J &, bool,
+                                           const vector<osea::Path> &)>;
+void selectPassage(const osea::Tile &, unsigned, vector<osea::source::Block> &,
+                   const BuildingVisitor & = {});
 } // namespace chart
