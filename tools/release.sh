@@ -2,7 +2,7 @@
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-build_tag=tiles-europe-build-v2
+build_tag=tiles-europe-build
 public_tag=tiles-europe-catalog-v4
 catalog_tag=$build_tag
 validate_index=validate
