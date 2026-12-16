@@ -316,10 +316,10 @@ jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$st
 mkdir "$root/invalid"
 cp "$root/first/"*.{pack,preservation.json} "$root/invalid/"
 for change in '.mapping=3' '.scamin=5' '.bindingIndex="stale"' 'del(.sourceOrder)' \
-              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build"; "tiles-europe-build-v2")' \
-              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-v1-n0-e0")' \
-              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-v2-n0-e0")' \
-              '(.assets[].url) |= sub("tiles-europe-build/"; "tiles-europe-evidence-v1/")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build"; "tiles-europe-build-staging")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-preview-n0-e0")' \
+              '(.assets[].url,.tiles[].url) |= sub("tiles-europe-build-e0"; "tiles-europe-v4-n0-e0")' \
+              '(.assets[].url) |= sub("tiles-europe-build/"; "tiles-europe-evidence/")' \
               '.tiles[0].url="https://example.org"' 'del(.sourceInventory)' 'del(.tiles[0].seams)'; do
     jq -cS "del(.generation) | $change" "$root/first/catalog.json" > "$root/body"
     jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/invalid/catalog.json"

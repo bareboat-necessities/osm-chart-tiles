@@ -49,7 +49,7 @@ geography() {
     done < <(jq -r '.[] | [.url,.sha256] | @tsv' "$config/geography.json")
 }
 freeze() {
-    local cache=$1 out=$2 name=$3 refresh=$4
+    local cache=$1 out=$2 name=$3 refresh=$4 filter
     local lock=$cache/lock.json region item url file i=0 old date sha source final stamp target
     local primary=()
     region=$(jq -ce --arg k "$name" '.regions[$k] // error("unknown region")' "$config/europe.json")
@@ -57,6 +57,11 @@ freeze() {
     while read -r item; do
         if [[ $refresh == yes ]]; then
             item=$(jq -c 'if (.refreshUrl//.origin) then {url:(.refreshUrl//.origin),archive:true} else . end' <<< "$item")
+        fi
+        filter=$(jq -r '.filter // empty' <<< "$item")
+        if [[ -n $filter && $filter != relation-member-subset ]]; then
+            echo "Unknown OSM input filter for $name: $filter" >&2
+            return 1
         fi
         url=$(jq -er .url <<< "$item")
         file=$name$i.osm
@@ -71,12 +76,12 @@ freeze() {
         date=$(date -ur "$source" +%FT%TZ)
         item=$(jq -c --arg f "$file" --arg h "$sha" --arg d "$date" '.+{file:$f,sha256:$h,date:(.date//$d)}' <<< "$item")
         if ! jq -e '.referencesOnly' <<< "$item" >/dev/null; then primary+=("$source"); fi
-        if jq -e '.filter=="relation-members-v1" or .archive or (.url|startswith("https://api.openstreetmap.org/"))' <<< "$item" >/dev/null; then
+        if [[ -n $filter ]] || jq -e '.archive or (.url|startswith("https://api.openstreetmap.org/"))' <<< "$item" >/dev/null; then
             if [[ $source == *.pbf ]]; then
                 stamp=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$source")
                 item=$(jq -c --arg d "$stamp" '.sourceDate=$d' <<< "$item")
             fi
-            if jq -e '.filter=="relation-members-v1"' <<< "$item" >/dev/null; then
+            if [[ $filter == relation-member-subset ]]; then
                 "$exe" seeds "${primary[@]}" > "$cache/$name.ids"
                 target=$cache/$name-references.osm.pbf
                 if [[ -s $cache/$name.ids ]]; then

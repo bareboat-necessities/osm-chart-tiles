@@ -87,3 +87,18 @@ setup '[1,1,1.25,1.25]' -1 -1 1 0.125
 [[ $("$exe" seeds "$fixture/source.osm") == r55 ]]
 window refs source larger
 rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="r55/RestrictedArea"'
+# Freeze a real reference subset without downloading the city extract.
+source tools/sources.sh
+pbf larger city
+cp "$fixture/source.osm" "$root/test0.osm"
+jq -n --arg primary "$(hash_file "$root/test0.osm")" --arg city "$(hash_file "$root/city.osm.pbf")" \
+    --arg filter "$(jq -er '.regions.helsinki.inputs[] | .filter // empty' config/europe.json)" '
+    {regions:{test:{inputs:[{url:"https://example.org/test.osm",sha256:$primary},
+        {url:"https://example.org/city.osm.pbf",sha256:$city,referencesOnly:true,filter:$filter}]}}}' \
+    > "$config/europe.json"
+freeze "$root" "$root" test no
+expect '.test.inputs[1] | .seedRelations==1 and .matchedRelations==1 and .snapshot!=null' "$root/lock.json"
+[[ $(osmium cat -f opl "$root/test-references.osm.pbf" | cut -d' ' -f1 | paste -sd,) == n1,n2,n3,w5,r55 ]]
+jq '.regions.test.inputs[1].filter="unknown"' "$config/europe.json" > "$root/invalid-filter.json"
+mv "$root/invalid-filter.json" "$config/europe.json"
+reject freeze "$root" "$root" test no
