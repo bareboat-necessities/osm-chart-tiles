@@ -87,22 +87,38 @@ struct Pack {
 };
 
 Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sheet,
-                 const Geography &geography) {
+                 const Geography &geography, PassageIndex &passage) try {
   const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
   vector<Block> blocks;
   Selection selection;
   if (band <= 3) {
-    auto land = sheet(b, osea::bands.at(band - 1).surface);
-    blocks.push_back(surfaceBlock(land.get(), b, id, 0, 6, false, nullptr));
+    auto land = surface(sheet(b, osea::bands.at(band - 1).surface));
+    vector<Geo> water;
+    vector<GridBank> banks;
+    for (auto cell : cells) {
+      auto &entry = passage.at(cell->bounds);
+      if (band == 3) entry = selectPassage(*cell, band, blocks);
+      auto mask = std::move(entry.water[band - 1]);
+      if (!mask.empty()) {
+        water.push_back(fromWkb(mask));
+        banks.insert(banks.end(), entry.banks.begin(), entry.banks.end());
+      }
+    }
+    Geo original;
+    if (!water.empty() && !empty(land.get())) {
+      original = std::move(land);
+      auto mask = surface(dissolve(std::move(water)));
+      land = surface(minus(original.get(), mask.get()));
+    }
+    blocks.insert(blocks.begin(),
+                  surfaceBlock(land.get(), b, id, 0, 6, false, nullptr,
+                               original.get(), banks));
   }
   if (band <= 2)
-    regionalNames(cells, b, band, geography, blocks);
+    regionalNames(cells, b, band, geography, passage, blocks);
   else if (band == 4) {
     check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
     selection = selectDetail(*cells.front(), blocks);
-  } else {
-    for (auto t : cells)
-      selectPassage(*t, band, blocks);
   }
   unsigned last = band < 4 ? band : selection.berthing ? 6 : 5;
   unsigned views = band < 4 ? osea::bandBit(band)
@@ -152,13 +168,16 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   if (omitted)
     row["omittedContext"] = omitted;
   return {std::move(row), std::move(bytes)};
+} catch (const std::exception &e) {
+  throw std::runtime_error("b" + std::to_string(band) + "_" + tileId(b) +
+                           ".osea: " + e.what());
 }
 
 // Only the writer chooses pack boundaries. Allow workers to pass slow city
 // tiles, but stop assigning work at 128 MiB of ready data or eight tasks
 // per worker. Each active encoder may still produce one bounded slice.
 void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
-              const Geography &geography, unsigned jobs) {
+              const Geography &geography, PassageIndex &passage, unsigned jobs) {
   struct Task {
     Box bounds;
     const Group *cells;
@@ -184,7 +203,8 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
         if (stop.stop_requested() || error || next == tasks.size()) return;
         const auto i = next++;
         lock.unlock();
-        auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells, sheet, geography);
+        auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells,
+                                sheet, geography, passage);
         lock.lock();
         buffered += slice.bytes.size();
         ready[i % ready.size()].emplace(std::move(slice));
@@ -313,20 +333,27 @@ void publishBands(const File &src, const File &cache, const File &out,
   cat["detailSurface"] = {{"source", "OSMSHP Full"},
                           {"regionalCorrections", true},
                           {"approachToleranceDegrees", .000045}};
-  cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance}};
+  cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance},
+                         {"regionalWaterCorrections", true}};
   cat["frontagePolicy"] = 2;
+  cat["passagePolicy"] = 2;
   // The three detail bands share the same grid. Decide frontage once for
   // each working cell, then release its index before opening the next one.
   std::array<J, 4> tables;
   static_assert(osea::bands[3].step == osea::bands[4].step &&
                 osea::bands[4].step == osea::bands[5].step);
-  for (unsigned band = 1; band <= 4; ++band) {
+  // Index promotions during the existing Coastal scan. Broad bands can
+  // then skip local frames without discarding low-ranked route fragments.
+  // The final catalog is still assembled in band order.
+  PassageIndex passage;
+  for (unsigned band : {3u, 1u, 2u, 4u}) {
     const auto begin = Clock::now();
     const auto &spec = osea::bands[band - 1];
     map<Box, Grid> areas;
     auto group = [&](Box b, const osea::Tile *tile) {
       auto region = parent(b, 15);
       if (!assigned.regions.contains(region)) return;
+      if (band == 3) passage.try_emplace(b);
       auto &cells = areas[region][parent(b, spec.step)];
       if (tile) cells.push_back(tile);
     };
@@ -338,7 +365,7 @@ void publishBands(const File &src, const File &cache, const File &out,
     for (auto &tile : input.tiles)
       group(tile.bounds, &tile);
     Pack pack{cat, tables[band - 1], out, band, {}};
-    generate(areas, pack, sheet, geography, jobs);
+    generate(areas, pack, sheet, geography, passage, jobs);
     std::cout << spec.name << " group encoded in "
               << seconds(begin) << " s" << std::endl;
   }

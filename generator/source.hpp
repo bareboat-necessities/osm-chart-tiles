@@ -1,5 +1,6 @@
 #pragma once
 #include <osea/reader.hpp>
+#include <span>
 #include <unordered_set>
 // Multi-resolution working cells belong to the regional generator only.
 namespace osea::source {
@@ -24,6 +25,9 @@ void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {
   std::optional<unsigned> level;
+  // Optional per-frame upper bounds for publication. The caller still
+  // applies the passage policy to individual rows within a matching frame.
+  std::span<const unsigned> passageScales;
 };
 struct Catalog {
   Json metadata;

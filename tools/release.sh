@@ -122,9 +122,17 @@ check_bands() {
         def coastal:
             xy | map((. / 12500000 | floor) * 12500000) | "b3_\(.[0])_\(.[1]).osea";
         def count: type=="number" and .>=0 and .==floor;
+        # The first passage-policy refresh may add visible rows and light
+        # reach, but may never shrink a view or change its omitted context.
+        def extends($old):
+            (.features|length)==($old.features|length) and
+            .features as $counts |
+            all($counts|keys[]; $counts[.] >= $old.features[.]) and
+            .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
+            .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
         . as $next | .tiles | INDEX(.id) as $rows |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256) as $same |
-        $next.format==4 and $next.schema==4 and
+        $next.format==4 and $next.schema==4 and $next.passagePolicy==2 and
         $next.publicBounds == [-30,30,60,75] and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
@@ -144,8 +152,9 @@ check_bands() {
         all($prior[0].sourceRegions|keys[]; $rows["b4_"+.]!=null) and
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
             $row != null and (($same|not) or
-             ($row.display==$old.display and $row.features==$old.features and
-              $row.omittedContext==$old.omittedContext)))
+             ($row.omittedContext==$old.omittedContext and
+              (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
+               else $row.display==$old.display and $row.features==$old.features end))))
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
@@ -302,6 +311,11 @@ compare_bands() {
     if [[ ! -s $prior ]]; then
         echo "No verified public baseline is available for comparison"
     elif [[ $(jq -er .sourceCatalogSHA256 "$prior") == $(jq -er .sourceCatalogSHA256 "$next") ]]; then
+        if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then
+            check_bands "$prior" "$next" || return 1
+            echo "Passage policy updated with all existing coverage and view counts preserved or expanded"
+            return 0
+        fi
         if ! cmp -s "$prior" "$next"; then
             echo "Catalog mismatch for the same working snapshot" >&2
             return 1

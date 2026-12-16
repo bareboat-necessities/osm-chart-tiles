@@ -19,6 +19,8 @@ Stats readFrames(Decode decode, unsigned version, unsigned surfaces,
     require(t.bounds == tileBox, "catalog tile mismatch");
   auto n = le(&h[24]);
   require(n >= surfaces && n <= limits.maxBlocks, "block count exceeds bounds");
+  require(q.passageScales.empty() || q.passageScales.size() == n - surfaces,
+          "passage index size mismatch");
   auto dir = in.get(28, 36ull * n);
   std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> ctx(ZSTD_createDCtx(),
                                                            ZSTD_freeDCtx);
@@ -47,9 +49,11 @@ Stats readFrames(Decode decode, unsigned version, unsigned surfaces,
     expected += len;
     if (kind)
       thematic += count;
+    auto visible = kind && !q.passageScales.empty()
+                       ? q.passageScales[i - surfaces] : scale;
     if (!intersects(bounds, q.bounds) ||
         (kind == 0 ? (!q.surfaces || lod != level)
-                   : (!q.features || q.scale > scale)))
+                   : (!q.features || q.scale > visible)))
       continue;
     require(raw <= limits.totalBytes - stats.decoded,
             "decompression budget exceeded");
@@ -454,6 +458,12 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
   std::vector<Feature> baseline(block.count);
   auto doc = decodeFrame(input, baseline, {});
   workingRows(doc, baseline, block.kind, block.scale, {});
+  // A working cell can carry a deep-water preview hint. No public OSEA
+  // water has a survey, even where ETOPO suggests a deep, open sea.
+  if (!block.kind)
+    for (auto &f : baseline)
+      if (f.classCode == Class::KUnsurveyedArea)
+        f.attributes["osea:reducePattern"] = false;
   auto removed = [&](const Feature &f) {
     return (f.classCode == Class::KBuilding || f.classCode == Class::KRoad) &&
            omit.contains(f.id);
