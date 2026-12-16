@@ -1,0 +1,22 @@
+name: Cache Ubuntu build packages
+description: Resolve current dependencies and reuse matching archives on native runners
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      run: |
+        source tools/ubuntu.sh
+        ubuntu_apt update -qq
+        manifest="$RUNNER_TEMP/osea-packages.sha256"
+        ubuntu_package_manifest > "$manifest"
+        if [[ -s $manifest ]]; then
+          echo "digest=$(sha256sum "$manifest" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+        fi
+        echo "OSEA_PACKAGE_MANIFEST=$manifest" >> "$GITHUB_ENV"
+    - uses: actions/cache@v4
+      if: steps.plan.outputs.digest != ''
+      with:
+        path: ${{ runner.temp }}/osea-debs
+        key: osea-noble-${{ runner.arch }}-${{ steps.plan.outputs.digest }}
+        restore-keys: osea-noble-${{ runner.arch }}-

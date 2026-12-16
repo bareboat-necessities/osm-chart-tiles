@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: ./.github/actions/native-packages
       - name: Build an independent reader for release validation
         run: bash tools/native-build.sh
       - name: Start ready regions and publish verified changes
