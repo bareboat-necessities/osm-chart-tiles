@@ -26,8 +26,8 @@ void unpack(const J &grid, auto emit) {
   }
 }
 J pinned(string pilot, string day) {
-  auto coast = cfg("coast-grid-v1"), inland = cfg("inland-grid-v1"),
-       p = cfg("coast-v1"), ext = cfg("inland-v1");
+  auto coast = cfg("coast-grid"), inland = cfg("inland-grid"),
+       p = cfg("coast"), ext = cfg("inland");
   check(coast.at("policySha256") == signature(p) &&
             inland.at("policySha256") == signature(ext),
         "regenerate coverage grid");
@@ -61,7 +61,7 @@ J pinned(string pilot, string day) {
   };
   for (auto &view : ext.at("windows"))
     cells(view.get<Box>(), required);
-  auto controls = cfg("europe-v1");
+  auto controls = cfg("europe");
   for (auto &[name, r] : controls.at("regions").items())
     if (name != "offshore")
       cells(r.at("view").get<Box>(), required);
@@ -111,7 +111,7 @@ J pinned(string pilot, string day) {
 }
 J regional(J plan) {
   set<Cell> coast;
-  unpack(cfg("coast-grid-v1"), [&](Cell c, auto &) { coast.insert(c); });
+  unpack(cfg("coast-grid"), [&](Cell c, auto &) { coast.insert(c); });
   map<pair<string, Names>, vector<Cell>> groups;
   for (auto &job : plan.at("jobs"))
     for (auto &v : job.at("cells")) {

@@ -106,7 +106,7 @@ preview() {
             tag=$(jq -r --arg k "$key" '.assets[$k].url | split("/")[-2]' "$dir/catalog.json")
             retry download_asset "$tag" "$key" "$dir/$key"
         fi
-    done < <(jq -r --slurpfile views config/europe-v1.json '
+    done < <(jq -r --slurpfile views config/europe.json '
         [$views[0].regions[].view] as $views |
         [.tiles[] | .bounds as $b | select(any($views[];
         .[0]<$b[2] and .[2]>$b[0] and .[1]<$b[3] and .[3]>$b[1]))|.pack]|unique[]' "$dir/catalog.json")

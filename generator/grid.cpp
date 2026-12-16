@@ -89,7 +89,7 @@ set<Cell> coastMask(File cache, const J &p) {
   };
   features(cache / "shp/basemap_full.shp", b,
            [&](auto, auto g) { vertices(vertices, g); });
-  auto controls = cfg("europe-v1");
+  auto controls = cfg("europe");
   for (string name : p.at("retainWindows"))
     cells(controls.at("regions").at(name).at("view").get<Box>(),
           [&](Cell c) { shore.insert(c); });
@@ -132,7 +132,7 @@ set<Cell> inlandMask(File cache, const J &p) {
           });
         });
   }
-  auto coast = cfg("coast-grid-v1");
+  auto coast = cfg("coast-grid");
   for (auto &row : coast.at("coverage"))
     for (auto &run : row.at(1))
       for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
@@ -142,7 +142,7 @@ set<Cell> inlandMask(File cache, const J &p) {
 } // namespace
 void grid(const File &cache, const File &target, bool inland) {
   GDALAllRegister();
-  auto coast = cfg("coast-v1"), p = inland ? cfg("inland-v1") : coast;
+  auto coast = cfg("coast"), p = inland ? cfg("inland") : coast;
   auto work = inland ? inlandMask(cache, p) : coastMask(cache, p);
   set<string> needed;
   for (auto &v : coast.at("sourceGroups"))

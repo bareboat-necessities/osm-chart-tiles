@@ -52,7 +52,7 @@ freeze() {
     local cache=$1 out=$2 name=$3 refresh=$4
     local lock=$cache/lock.json region item url file i=0 old date sha source final stamp target
     local primary=()
-    region=$(jq -ce --arg k "$name" '.regions[$k] // error("unknown region")' "$config/europe-v1.json")
+    region=$(jq -ce --arg k "$name" '.regions[$k] // error("unknown region")' "$config/europe.json")
     [[ -f $lock ]] || echo '{}' > "$lock"
     while read -r item; do
         if [[ $refresh == yes ]]; then
@@ -142,10 +142,10 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
         restore) restore "$2" "$3" ;;
         grid)
             mkdir -p "$3"
-            fetch "$(jq -r .index "$config/coast-v1.json")" "$3/geofabrik.json" "" 25165824
+            fetch "$(jq -r .index "$config/coast.json")" "$3/geofabrik.json" "" 25165824
             if [[ $2 == coast ]]; then surface "$3"; else
                 for key in rivers_lake_centerlines lakes; do
-                    fetch "$(jq -r .selection.base "$config/inland-v1.json")$key.zip" "$3/$key.zip" "$(jq -r --arg k "$key" '.selection[$k]' "$config/inland-v1.json")"
+                    fetch "$(jq -r .selection.base "$config/inland.json")$key.zip" "$3/$key.zip" "$(jq -r --arg k "$key" '.selection[$k]' "$config/inland.json")"
                 done
             fi
             "$exe" grid "$2" "$3" "$4" ;;
@@ -162,7 +162,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
                     *) regions+=("$arg") ;;
                 esac
             done
-            if [[ ${#regions[@]} == 0 ]]; then mapfile -t regions < <(jq -r '.regions|keys[]' "$config/europe-v1.json"); fi
+            if [[ ${#regions[@]} == 0 ]]; then mapfile -t regions < <(jq -r '.regions|keys[]' "$config/europe.json"); fi
             for region in "${regions[@]}"; do freeze "$cache" "$out" "$region" "$refresh"; done ;;
         *) echo 'Expected freeze, surface, extract, grid or restore' >&2; exit 1 ;;
     esac

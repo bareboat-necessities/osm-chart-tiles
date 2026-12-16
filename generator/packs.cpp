@@ -37,7 +37,7 @@ void finish(const File &out, J &catalog) {
   save(out / "catalog.json", raw);
 }
 J templateCatalog() {
-  auto region = cfg("europe-v1");
+  auto region = cfg("europe");
   auto rev = std::getenv("GITHUB_SHA");
   return {
       {"format", 1},
@@ -128,7 +128,7 @@ struct Product {
   }
   void window(const string &key) {
     auto r = readJson(src / (key + ".region.json"));
-    auto spec = cfg("europe-v1").at("regions").at(key);
+    auto spec = cfg("europe").at("regions").at(key);
     check(r.at("region") == key && r.at("step") == cat.at("grid") &&
               r.at("sources").at("view") == spec.at("view"),
           "window identity");
@@ -263,7 +263,7 @@ struct Product {
   void coastal(const J &plan, const Names &jobs, const string &prior,
                bool rolling) {
     identity = hash(serial(plan));
-    auto controls = cfg("europe-v1");
+    auto controls = cfg("europe");
     check(plan.at("translationSha256") == digest(config / "translation.json") &&
               plan.at("bindingIndex") == cat.at("bindingIndex") &&
               plan.at("roadMetres") == controls.at("roadMetres") &&

@@ -5,10 +5,10 @@ on:
   push:
     branches: [main]
     paths:
-      - config/europe-v1.json
+      - config/europe.json
       - config/bindings.json
-      - config/coast-v1.json
-      - config/coast-grid-v1.json
+      - config/coast.json
+      - config/coast-grid.json
       - config/inland*.json
       - config/translation.json
       - generator/**
@@ -25,8 +25,6 @@ on:
       - .github/workflows/rolling.yml
       - .github/workflows/coordinator.yml
       - .github/workflows/regional.yml
-      - config/coast-v1.json
-      - config/coast-grid-v1.json
       - config/*.json
       - src/**
       - include/**
