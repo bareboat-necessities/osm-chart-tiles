@@ -71,7 +71,9 @@ int main(int argc, char **argv) try {
        empty,
        {950, 12}});
   auto write = [&](const Json &feature, unsigned version = 4,
-                   bool mixed = false, unsigned views = bandBit(6)) {
+                   bool mixed = false, unsigned views = bandBit(6),
+                   Json surfacePath = Json::binary({1, 4, 4, 2}),
+                   Json mask = Json::binary({})) {
     Json surface = Json::array({"water",
                                 literal,
                                 empty,
@@ -102,7 +104,7 @@ int main(int argc, char **argv) try {
     std::string payload;
     for (unsigned i = 0; i < 2; ++i) {
       const auto &r = i ? feature : surface;
-      auto path = i ? Json::binary({1, 4, 8, 6}) : Json::binary({1, 4, 4, 2});
+      auto path = i ? Json::binary({1, 4, 8, 6}) : surfacePath;
       if (r[8].is_binary())
         path = r[8];
       auto main = Json::array(
@@ -110,7 +112,7 @@ int main(int argc, char **argv) try {
       auto detail = Json::array({empty, r[5], r[10]});
       auto raw =
           Json::to_cbor(Json::array({mixed && i ? 3 : 4, strings,
-                                     Json::array({main}), Json::binary({})}));
+                                     Json::array({main}), i ? Json::binary({}) : mask}));
       auto info =
           Json::to_cbor(Json::array({4, strings, Json::array({detail})}));
       auto compress = [](const auto &bytes) {
@@ -195,6 +197,25 @@ int main(int argc, char **argv) try {
       check(read(approach, {}, [](Feature &&) {}).blocks == 1);
       reject([&] { verify(approach); });
     }
+    auto harbor = tileIdentity("b5_0_0.osea");
+    harbor.file = t.file;
+    harbor.featureCount = 1;
+    const auto point = Json::binary({1, 4, 4, 2});
+    write(row, 4, false, detailViews, point, Json::binary({1}));
+    verify(approach);
+    verify(harbor);
+    check(read(approach, {}, [](Feature &&f) {
+      check(f.geometry.front().points == std::vector<Point>{{1, 1}});
+    }).features == 1);
+    write(row, 4, false, detailViews, point, Json::binary({0}));
+    reject([&] { verify(approach); });
+    reject([&] { verify(harbor); });
+    // Clear the second vertex. Its negative longitude is outside this tile
+    // even though the remaining four vertices form an in-bounds triangle.
+    const auto ring = Json::binary({1, 22, 4, 2, 6, 0, 16, 0, 6, 4, 0, 3});
+    write(row, 4, false, detailViews, ring, Json::binary({29}));
+    reject([&] { verify(approach); });
+    reject([&] { verify(harbor); });
   }
   for (auto bytes :
        {Json::binary({1, 9, 1, 4}), Json::binary({1, 4, 8}),
