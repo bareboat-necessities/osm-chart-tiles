@@ -25,7 +25,7 @@
         {
           "url": "https://download.bbbike.org/osm/bbbike/Helsinki/Helsinki.osm.pbf",
           "referencesOnly": true,
-          "filter": "relation-members-v1"
+          "filter": "relation-member-subset"
         }
       ]
     },
@@ -69,7 +69,7 @@
         {
           "url": "https://download.bbbike.org/osm/bbbike/Rostock/Rostock.osm.pbf",
           "referencesOnly": true,
-          "filter": "relation-members-v1"
+          "filter": "relation-member-subset"
         }
       ]
     },
@@ -167,7 +167,7 @@
         {
           "url": "https://download.bbbike.org/osm/bbbike/Stockholm/Stockholm.osm.pbf",
           "referencesOnly": true,
-          "filter": "relation-members-v1"
+          "filter": "relation-member-subset"
         }
       ]
     },
