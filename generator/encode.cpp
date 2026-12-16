@@ -685,8 +685,15 @@ void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry
       });
       if (parts.empty()) continue;
       auto mask = collect(std::move(parts), GEOS_MULTIPOLYGON);
-      auto simple = take(GEOSTopologyPreserveSimplify_r(ctx(), mask.get(), tolerance / 4));
-      entry.water[i] = wkb(simple.get());
+      // Simplify adjacent rings together. GEOS 3.12 can move a hole
+      // outside its shell when simplifying an entire MultiPolygon with
+      // the line-based simplifier. Never turn such a hole into water by
+      // running MakeValid on the reduced shape.
+      Geo simple(GEOSCoverageSimplifyVW_r(ctx(), mask.get(), tolerance / 4, 0));
+      if (simple && !empty(simple.get()) && valid(simple.get()))
+        entry.water[i] = wkb(simple.get());
+      else
+        entry.water[i] = wkb(mask.get());
     }
   });
 }
