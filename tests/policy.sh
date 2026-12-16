@@ -99,6 +99,14 @@ jq -n --arg primary "$(hash_file "$root/test0.osm")" --arg city "$(hash_file "$r
 freeze "$root" "$root" test no
 expect '.test.inputs[1] | .seedRelations==1 and .matchedRelations==1 and .snapshot!=null' "$root/lock.json"
 [[ $(osmium cat -f opl "$root/test-references.osm.pbf" | cut -d' ' -f1 | paste -sd,) == n1,n2,n3,w5,r55 ]]
+jq '.regions.test.inputs[1].refreshUrl="https://example.org/latest/city.osm.pbf"' \
+    "$config/europe.json" > "$root/refresh.json"
+mv "$root/refresh.json" "$config/europe.json"
+fetch() { [[ -s $2 ]]; }
+freeze "$root" "$root" test yes
+expect '.test.inputs[1] | .referencesOnly and .archive and .matchedRelations==1 and
+    .filter=="relation-member-subset" and (.url | contains("/latest/"))' "$root/lock.json"
 jq '.regions.test.inputs[1].filter="unknown"' "$config/europe.json" > "$root/invalid-filter.json"
 mv "$root/invalid-filter.json" "$config/europe.json"
 reject freeze "$root" "$root" test no
+reject freeze "$root" "$root" test yes

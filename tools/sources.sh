@@ -55,13 +55,16 @@ freeze() {
     region=$(jq -ce --arg k "$name" '.regions[$k] // error("unknown region")' "$config/europe.json")
     [[ -f $lock ]] || echo '{}' > "$lock"
     while read -r item; do
-        if [[ $refresh == yes ]]; then
-            item=$(jq -c 'if (.refreshUrl//.origin) then {url:(.refreshUrl//.origin),archive:true} else . end' <<< "$item")
-        fi
-        filter=$(jq -r '.filter // empty' <<< "$item")
+        filter=$(jq -er 'if has("filter") then .filter else "" end' <<< "$item") || return 1
         if [[ -n $filter && $filter != relation-member-subset ]]; then
             echo "Unknown OSM input filter for $name: $filter" >&2
             return 1
+        fi
+        if [[ $refresh == yes ]]; then
+            # A new snapshot changes the bytes but keeps the input's role and filter.
+            item=$(jq -c 'if (.refreshUrl//.origin) then
+                .url=(.refreshUrl//.origin) | .archive=true | del(.refreshUrl,.origin,.date,.bytes,.sha256)
+                else . end' <<< "$item")
         fi
         url=$(jq -er .url <<< "$item")
         file=$name$i.osm
