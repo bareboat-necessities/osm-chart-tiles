@@ -94,6 +94,15 @@ inline constexpr unsigned detailViews = bandBit(4) | bandBit(5);
 inline constexpr bool selects(unsigned band, unsigned mask, unsigned wanted) {
   return band == wanted || (band == 5 && wanted == 6 && mask == detailViews);
 }
+// Passage visibility only promotes rows that would otherwise disappear
+// within this view. Berthing always uses the original local SCAMIN.
+inline constexpr unsigned viewScale(unsigned band, unsigned passage,
+                                    unsigned local) {
+  return band == 6 ||
+                 ((band == 4 || band == 5) && local >= bands[band - 2].floor)
+             ? local
+             : passage;
+}
 // A detail bundle retains all rows for its finest supplied view. Coarser
 // views contain only blocks intersecting their display interval.
 inline constexpr unsigned blockViews(unsigned views, unsigned scale) {

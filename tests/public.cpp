@@ -45,6 +45,11 @@ int main(int argc, char **argv) try {
   check(argc == 2);
   static_assert(blockViews(56, 15000) == 32 && blockViews(56, 15001) == 48 &&
                 blockViews(56, 65000) == 48 && blockViews(56, 65001) == 56);
+  static_assert(viewScale(4, 700000, 90000) == 700000 &&
+                viewScale(5, 700000, 90000) == 90000 &&
+                viewScale(5, 700000, 65000) == 65000 &&
+                viewScale(6, 700000, 12000) == 12000 &&
+                viewScale(4, 700000, 200000) == 200000);
   static_assert(blockViews(24, 1) == 16 && selects(5, 24, 6) &&
                 !selects(5, 56, 6));
   auto t = tileIdentity("b6_0_0.osea");

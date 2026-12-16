@@ -179,8 +179,7 @@ Stats read(const Tile &t, const Query &q, Visitor visit, Limits limits,
       continue;
     if (kind)
       thematic += n;
-    if (t.band == 6)
-      scale = local;
+    scale = viewScale(t.band, scale, local);
     if (!intersects(bounds, q.bounds) ||
         (kind ? !q.features || q.scale > scale : !q.surfaces))
       continue;
