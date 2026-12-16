@@ -6,8 +6,7 @@ chmod +x osea-translate osea-inspect
 bash tools/check-native.sh ./osea-translate ./osea-inspect
 if ldd ./osea-translate | grep 'not found'; then
     ubuntu_apt update -qq
-    gdal=$(apt-cache depends libgdal-dev | awk '/Depends: libgdal[0-9]/ {print $2}')
-    ubuntu_apt install -y --no-install-recommends "${gdal:?missing GDAL runtime package}" libcairo2 libxml2
+    install_runtime runtime-debs
 fi
 if [[ ${1:-} == bands ]]; then exit 0; fi
 jq -e --slurpfile controls config/europe.json \

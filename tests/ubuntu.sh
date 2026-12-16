@@ -21,3 +21,31 @@ ubuntu_package_manifest > manifest
 seed_archives manifest cache archives
 [[ $(ls -A archives) == ok_1%3a2.0+3_amd64.deb ]]
 cmp cache/ok_1%3a2.0+3_amd64.deb archives/ok_1%3a2.0+3_amd64.deb
+
+# The compiler and workers can have different package indexes. Only carry
+# the runtime dependencies, then accept just the subset still current.
+apt-cache() { echo '  Depends: libgdal34t64'; }
+ubuntu_apt() {
+    [[ $* == *'install -y --no-install-recommends libgdal34t64 libcairo2 libxml2' ]]
+    if [[ $1 == --print-uris ]]; then
+        printf "'https://example.org/archive' %s 4 SHA256:%s\n" gdal.deb "$sha" cairo.deb "$cairo"
+    elif [[ $1 == -o ]]; then
+        local pool=${2#Dir::Cache::archives=}
+        cmp cache/gdal.deb "$pool/gdal.deb"
+        [[ ! -e $pool/cairo.deb && ! -e $pool/unrelated.deb ]]
+        touch installed
+    else
+        touch direct
+    fi
+}
+cp cache/unrelated.deb cache/gdal.deb
+cp cache/unrelated.deb cache/cairo.deb
+cairo=$sha
+mkdir bundle
+ubuntu_package_manifest ubuntu_runtime_packages > runtime
+seed_archives runtime cache bundle
+[[ -e bundle/cairo.deb && -e bundle/gdal.deb && ! -e bundle/unrelated.deb ]]
+cairo=$(printf next | sha256sum | cut -d' ' -f1)
+TMPDIR=$root install_runtime bundle
+install_runtime absent
+[[ -e installed && -e direct ]]
