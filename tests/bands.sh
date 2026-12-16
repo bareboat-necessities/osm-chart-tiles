@@ -56,32 +56,59 @@ reject "$exe" join-bands "$root/work/catalog.json" "$root/bad" "$root"/part-{0,1
 jq '.tiles[0].features[0]+=1' "$root/part-0/catalog.json" > "$root/altered.json"
 reject "$exe" join-bands "$root/work/catalog.json" "$root/bad" "$root/altered.json" "$root"/part-{1,2,3}/catalog.json
 "$charts" "$index" --verify
-for scale in 30000000 5000000 2000000 700001 700000 200001 200000 65000 15000; do
+for scale in 30000000 10000001 10000000 5000001 5000000 2000001 2000000 700001 700000 200001 200000 65000 15000; do
     "$charts" "$index" --features-only --scale "$scale" --dump | jq -s . > "$root/visible"
     if (( scale >= 700001 )); then
         expect 'any(.[];.source.name=="Capital") and any(.[];.source.name=="Inland") and
           any(.[];.type=="LandElevation" and .attributes.elevation==4200) and
           any(.[];.type=="SeaAreaNamedWaterArea" and .source.name=="Test Sea" and .paths[0][0]==0) and
           ([.[]|select(.type=="AdministrationArea")|.paths[]]|sort)==[[1,-10000000,490000000,0,490000000],[1,0,490000000,10000000,490000000]]' "$root/visible"
-        expect 'all(.[];.source.name!="Local light" and .type!="LateralBuoy")' "$root/visible"
+        expect 'all(.[];.source.name!="Local light" and .source.name!="Short Light" and
+          .source.name!="Small Stream" and .type!="LateralBuoy" and (.id|startswith("n2/")|not))' "$root/visible"
     fi
     if (( scale <= 5000000 && scale >= 700001 )); then
         expect '[.[]|select(.source.name=="Port City")] | length==1 and
           .[0].id=="n8105/LandRegion" and .[0].attributes.scaleMinimum==6000000' "$root/visible"
     fi
-    if (( scale <= 2000000 )); then
+    if (( scale <= 10000000 )); then
         expect '([.[]|select(.type=="LightAllAround" and .source.name=="West Light")]|length)==1 and
-          any(.[];.type=="FogSignal" and .source.name=="West Light")' "$root/visible"
-    else
-        expect 'all(.[];.type!="LightAllAround")' "$root/visible"
-    fi
-    if (( scale <= 700000 )); then
-        expect 'any(.[];.type=="NavigationLine" and .id=="w8199/NavigationLine") and
-          any(.[];.source.name=="Outer Bay") and
+          any(.[];.type=="FogSignal" and .source.name=="West Light") and
+          any(.[];.type=="DeepWaterRouteCentreline" and .paths[0][0]==1) and
           any(.[];.type=="RecommendedRouteCentreline" and .source.name=="Inbound") and
+          ([.[]|select(.type=="TrafficSeparationSchemeLanePart")] |
+            length==2 and ([.[]|select(.owner)]|length)==1 and
+            all(.[];.paths[0][0]==2 and .edges[0][0]==1) and
+            all(.[].edges[];. as $p|any(range(1;length;2);$p[.]!=42500000)))' "$root/visible"
+    else
+        expect 'all(.[];.type!="LightAllAround" and .type!="RecommendedRouteCentreline")' "$root/visible"
+    fi
+    if (( scale <= 5000000 )); then
+        expect 'any(.[];.id=="n8120/LightSectored/sectors" and
+            .attributes.sectorCharacteristics[0].lightSector[0].valueOfNominalRange==10 and
+            .links[0]==["StructureEquipment","n8120/Landmark"]) and
+          any(.[];.id=="w8204/Canal" and .paths[0][0]==1) and
+          ([.[]|select(.id=="w8201/Canal" and .paths[0][0]==1)]|length)==2 and
           ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel")]|length)==2 and
           ([.[]|select(.type=="Fairway" and .source.name=="Marked Channel" and .owner)]|length)==1' "$root/visible"
+    else
+        expect 'all(.[];.source.name!="Sector Light" and .type!="Fairway")' "$root/visible"
     fi
+    if (( scale <= 2000000 )); then
+        expect 'any(.[];.id=="w8199/NavigationLine" and .paths[0][0]==1)' "$root/visible"
+    else
+        expect 'all(.[];.type!="NavigationLine")' "$root/visible"
+    fi
+    if (( scale <= 700000 )); then
+        expect 'any(.[];.source.name=="Outer Bay")' "$root/visible"
+    fi
+    # The reference sheet puts dry land here. The verified lake and the
+    # separate island must survive even when both names are below SCAMIN.
+    "$charts" "$index" --scale "$scale" --render-only --surfaces-only --dump --bounds 4.05 52.03 4.10 52.09 |
+        jq -se 'def ring($k;$x;$y): any(.paths[]; .[0]==$k and
+            (. as $p | any(range(1;length;2); $p[.]==$x and $p[.+1]==$y)));
+          any(.[];.type=="UnsurveyedArea" and .attributes["osea:reducePattern"]==false
+            and .attributes.scaleMinimum==null and ring(2;40400000;520200000) and ring(3;40700000;520500000)) and
+          any(.[];.type=="LandArea" and ring(2;40700000;520500000))' >/dev/null
 done
 # Both local views must use the exact corrected surface.
 for scale in 90000 22000 5000; do
@@ -132,6 +159,13 @@ jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_600000000_300000000.osea"}]'
 reject check_bands "$state/active.json" "$root/outside.json"
 jq '.tiles[0].features[0]+=1' "$index" > "$root/different.json"
 reject check_bands "$index" "$root/different.json"
+jq 'del(.passagePolicy)' "$index" > "$root/previous.json"
+check_bands "$root/previous.json" "$root/different.json"
+compare_bands "$root/previous.json" "$root/different.json" | grep -q "Passage policy updated"
+reject check_bands "$index" "$root/previous.json"
+jq 'del(.passagePolicy)' "$root/different.json" > "$root/more.json"
+reject check_bands "$root/more.json" "$index"
+reject compare_bands "$root/more.json" "$index"
 jq 'del(.tiles[0])' "$root/work/catalog.json" > "$root/lost-source.json"
 reject check_coverage "$state/active.json" "$root/lost-source.json"
 (

@@ -31,6 +31,30 @@
   <node id="8115" version="1" lon="4.3505" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
   <node id="8116" version="1" lon="4.3506" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
   <node id="8117" version="1" lon="4.3507" lat="52.121"><tag k="seamark:type" v="buoy_lateral"/></node>
+  <node id="8120" version="1" lon="4.26" lat="52.19">
+    <tag k="man_made" v="lighthouse"/>
+    <tag k="seamark:light:1:range" v="10"/>
+    <tag k="seamark:light:1:sector_start" v="90"/>
+    <tag k="seamark:light:1:sector_end" v="180"/>
+    <tag k="name" v="Sector Light"/>
+  </node>
+  <node id="8121" version="1" lon="4.27" lat="52.19">
+    <tag k="man_made" v="lighthouse"/>
+    <tag k="seamark:light:range" v="9.9"/>
+    <tag k="name" v="Short Light"/>
+  </node>
+  <node id="8122" version="1" lon="4.23" lat="52.15"/>
+  <node id="8123" version="1" lon="4.27" lat="52.15"/>
+  <node id="8124" version="1" lon="4.27" lat="52.16"/>
+  <node id="8125" version="1" lon="4.23" lat="52.16"/>
+  <node id="8130" version="1" lon="4.04" lat="52.02"/>
+  <node id="8131" version="1" lon="4.12" lat="52.02"/>
+  <node id="8132" version="1" lon="4.12" lat="52.10"/>
+  <node id="8133" version="1" lon="4.04" lat="52.10"/>
+  <node id="8134" version="1" lon="4.07" lat="52.05"/>
+  <node id="8135" version="1" lon="4.09" lat="52.05"/>
+  <node id="8136" version="1" lon="4.09" lat="52.07"/>
+  <node id="8137" version="1" lon="4.07" lat="52.07"/>
   <way id="8199" version="1">
     <nd ref="8106"/><nd ref="8107"/>
     <tag k="seamark:type" v="navigation_line"/>
@@ -49,5 +73,30 @@
     <nd ref="8103"/><nd ref="8104"/>
     <tag k="seamark:type" v="recommended_route_centreline"/>
     <tag k="name" v="Inbound"/>
+  </way>
+  <way id="8203" version="1">
+    <nd ref="8122"/><nd ref="8123"/><nd ref="8124"/><nd ref="8125"/><nd ref="8122"/>
+    <tag k="area" v="yes"/>
+    <tag k="seamark:type" v="separation_lane"/>
+  </way>
+  <way id="8204" version="1">
+    <nd ref="8106"/><nd ref="8107"/>
+    <tag k="waterway" v="canal"/><tag k="CEMT" v="Va"/>
+  </way>
+  <way id="8205" version="1">
+    <nd ref="8106"/><nd ref="8107"/>
+    <tag k="waterway" v="stream"/><tag k="name" v="Small Stream"/>
+  </way>
+  <way id="8206" version="1">
+    <nd ref="8106"/><nd ref="8107"/>
+    <tag k="seamark:type" v="deep_water_route_centreline"/>
+  </way>
+  <way id="8207" version="1">
+    <nd ref="8130"/><nd ref="8131"/><nd ref="8132"/><nd ref="8133"/><nd ref="8130"/>
+    <tag k="natural" v="water"/><tag k="water" v="lake"/>
+  </way>
+  <way id="8208" version="1">
+    <nd ref="8134"/><nd ref="8135"/><nd ref="8136"/><nd ref="8137"/><nd ref="8134"/>
+    <tag k="place" v="island"/><tag k="name" v="Lake Island"/>
   </way>
 </osm>

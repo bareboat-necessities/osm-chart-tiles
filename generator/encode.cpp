@@ -529,6 +529,36 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
                  {"reducePattern", deep}};
   return result;
 }
+namespace {
+// Read a single exterior followed by its holes, preserving their E7 grid.
+Geo pathPolygon(std::span<const osea::Path> rings) {
+  auto ring = [](const osea::Path &p) {
+    vector<XY> pts;
+    pts.reserve(p.points.size());
+    for (auto &v : p.points) pts.push_back({v.lonE7 / 1e7, v.latE7 / 1e7});
+    check(pts.size() >= 4 && pts.front() == pts.back(), "short surface ring");
+    return line(pts, true);
+  };
+  check(rings.front().kind == osea::Path::exterior, "missing exterior");
+  auto shell = ring(rings.front());
+  vector<Geo> holes;
+  for (auto &p : rings.subspan(1)) {
+    check(p.kind == osea::Path::hole, "bad surface hole");
+    holes.push_back(ring(p));
+  }
+  vector<GEOSGeometry *> raw;
+  for (auto &hole : holes) raw.push_back(hole.release());
+  return take(GEOSGeom_createPolygon_r(ctx(), shell.release(), raw.data(), raw.size()));
+}
+void polygons(std::span<const osea::Path> paths, const auto &visit) {
+  for (size_t i = 0; i < paths.size();) {
+    size_t first = i++;
+    if (paths[first].kind < osea::Path::exterior) continue;
+    while (i < paths.size() && paths[i].kind == osea::Path::hole) ++i;
+    visit(paths.subspan(first, i - first));
+  }
+}
+} // namespace
 void attest(const osea::Tile &tile, J &edges) {
   for (unsigned i = 0; i < 5; ++i) {
     Paths land, coast;
@@ -539,20 +569,11 @@ void attest(const osea::Tile &tile, J &edges) {
     q.features = false;
     osea::source::read(tile, q, [&](osea::Feature &&f) {
       check(one(f.type, {"LandArea", "UnsurveyedArea"}), "bad surface");
-      Geo shell;
-      vector<Geo> holes;
-      auto close = [&] {
-        if (!shell)
-          return;
-        vector<GEOSGeometry *> h;
-        for (auto &hole : holes)
-          h.push_back(hole.release());
-        holes.clear();
-        auto g = take(GEOSGeom_createPolygon_r(ctx(), shell.release(), h.data(),
-                                               h.size()));
+      polygons(f.geometry, [&](auto rings) {
+        auto g = pathPolygon(rings);
         total += area(g.get());
         areas.push_back(std::move(g));
-      };
+      });
       auto delta = [](auto &p) {
         vector<int32_t> d{int(p.kind)};
         int x = 0, y = 0;
@@ -565,22 +586,10 @@ void attest(const osea::Tile &tile, J &edges) {
         return d;
       };
       for (auto &p : f.geometry) {
+        check(p.kind >= osea::Path::exterior, "bad surface path");
         if (f.type == "LandArea")
           land.push_back(delta(p));
-        vector<XY> pts;
-        for (auto &v : p.points)
-          pts.push_back({v.lonE7 / 1e7, v.latE7 / 1e7});
-        check(pts.size() >= 4 && pts.front() == pts.back(),
-              "short surface ring");
-        if (p.kind == osea::Path::exterior) {
-          close();
-          shell = line(pts, true);
-        } else {
-          check(shell && p.kind == osea::Path::hole, "bad surface hole");
-          holes.push_back(line(pts, true));
-        }
       }
-      close();
       for (auto &p : f.realEdges)
         coast.push_back(delta(p));
     });
@@ -613,13 +622,58 @@ Paths deltas(const vector<osea::Path> &source) {
   return result;
 }
 
+// Limit corrections to actual water polygons, independent of label SCAMIN.
+// A route, light sector or river axis alone must never cut through land.
+void collectWater(const vector<osea::Path> &paths, vector<Geo> &areas) {
+  constexpr double minimum = 8 * broadTolerance[2] * broadTolerance[2];
+  polygons(paths, [&](auto rings) {
+    // Reject small ponds without allocating GEOS geometries for every ring.
+    auto &points = rings.front().points;
+    double twice = 0;
+    for (size_t i = 1; i < points.size(); ++i)
+      twice += double(points[i].lonE7 - points[i - 1].lonE7) *
+               (double(points[i].latE7) + points[i - 1].latE7);
+    if (std::abs(twice) >= 2e14 * minimum)
+      areas.push_back(polygonal(pathPolygon(rings).get()));
+  });
+}
+
+// Intersect mapped areas with the verified Full water mask before reducing
+// them. This retains explicit islands, including ones supplied separately
+// from a lake or river relation. Dissolve shared cell cuts before rendering.
+void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry) {
+  if (areas.empty()) return;
+  auto mapped = dissolve(std::move(areas));
+  osea::source::Query q;
+  q.features = false;
+  q.level = osea::bands.back().surface;
+  osea::source::read(tile, q, [&](osea::Feature &&f) {
+    if (f.type != "UnsurveyedArea") return;
+    vector<Geo> wet;
+    polygons(f.geometry, [&](auto rings) { wet.push_back(pathPolygon(rings)); });
+    auto full = collect(std::move(wet), GEOS_MULTIPOLYGON);
+    auto resolved = clip(mapped.get(), full.get());
+    for (size_t i = 0; i < broadTolerance.size(); ++i) {
+      auto tolerance = broadTolerance[i];
+      vector<Geo> parts;
+      each(resolved.get(), [&](Raw g) {
+        if (dim(g) == 2 && area(g) >= 8 * tolerance * tolerance)
+          parts.push_back(clone(g));
+      });
+      if (parts.empty()) continue;
+      auto mask = collect(std::move(parts), GEOS_MULTIPOLYGON);
+      auto simple = take(GEOSTopologyPreserveSimplify_r(ctx(), mask.get(), tolerance / 4));
+      entry.water[i] = wkb(simple.get());
+    }
+  });
+}
+
 // A working frame may contain a channel, roads and a local buoy at the
 // same scale. Move only qualifying rows and never append a second copy.
 void promote(Block &&block, unsigned band, vector<Block> &out,
-             const DetailVisitor &observe) {
+             const DetailVisitor &observe, vector<Geo> &areas) {
   auto floor = observe ? 0 : osea::bands.at(band - 1).floor;
-  if (!block.kind ||
-      (!observe && block.scale >= osea::bands.at(band - 2).floor)) {
+  if (!block.kind) {
     out.push_back(std::move(block));
     return;
   }
@@ -641,6 +695,8 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
       continue;
     J tags = J::object();
     for (auto &kv : row.at(3)) tags[get(kv.at(0))] = get(kv.at(1));
+    if (band == 3 && water(tags))
+      collectWater(paths[i].geometry, areas);
     if (observe) {
       bool context =
           row.at(4).empty() &&
@@ -678,30 +734,40 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
 }
 } // namespace
 
-void selectPassage(const osea::Tile &tile, unsigned band, vector<Block> &out,
-                   const DetailVisitor &observe) {
+PassageCell selectPassage(const osea::Tile &tile, unsigned band,
+                          vector<Block> &out, const DetailVisitor &observe) {
   vector<Block> input;
   osea::source::select(tile, band, input);
+  vector<Geo> areas;
+  PassageCell entry;
+  if (band == 3) entry.scales.reserve(input.size());
   for (auto &block : input) {
-    // Retain ordinary local records already in the selected band.
-    promote(std::move(block), band, out, observe);
+    auto first = out.size();
+    promote(std::move(block), band, out, observe, areas);
+    // promote emits its scale groups in ascending order. Coastal selection
+    // reads every thematic frame and none of the working surface frames.
+    if (band == 3)
+      entry.scales.push_back(first == out.size() ? 0 : out.back().scale);
   }
+  regionalWater(tile, std::move(areas), entry);
+  return entry;
 }
 
-// Broad charts carry individual name anchors, genuine river axes and
-// complete major lights. Never turn a clipped bay or river into a new coast.
+// Keep clipped routes and their genuine boundaries. A named body of water
+// supplies a label or a mapped axis, never an inferred shipping lane.
 void regionalNames(const vector<const osea::Tile *> &cells, Box b,
-                   unsigned band, const Geography &geography, vector<Block> &blocks) {
+                   unsigned band, const Geography &geography,
+                   const PassageIndex &passage, vector<Block> &blocks) {
   const unsigned floor = osea::bands.at(band - 1).floor;
   map<unsigned, Pool> pools;
   map<unsigned, Box> extents;
   auto push = [&](const string &id, const Component &c, const Paths &paths,
-                  const Object &o, bool owner, Box reach) {
+                  const Object &o, bool owner, Box reach, const Paths &edges) {
     unsigned scale = c.attrs.at("scaleMinimum");
     auto &pool = pools[scale];
     if (pool.rows.empty()) extents[scale] = reach;
     else expand(extents[scale], reach);
-    pool.push(id, c, paths, {}, &o, owner);
+    pool.push(id, c, paths, edges, &o, owner);
     if (pool.rows.size() == 64) {
       blocks.push_back(pool.finish(1, 0, scale, extents.at(scale), 5));
       pool = Pool{};
@@ -742,8 +808,9 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
   };
   osea::source::Query query;
   query.surfaces = false;
-  query.scale = band == 1 ? 499999 : 259999;
-  for (auto cell : cells)
+  query.scale = floor + 1;
+  for (auto cell : cells) {
+    query.passageScales = passage.at(cell->bounds).scales;
     osea::source::read(*cell, query, [&](osea::Feature &&f) {
       if (!f.anchor) return;
       unsigned prev = f.attributes.at("scaleMinimum");
@@ -751,15 +818,19 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       if (scale <= floor) return;
       // Equipment and structure share source tags and an anchor. Retain
       // both ends of the links, including radar and fog-signal components.
-      bool light = band == 2 && keyLight(f.source);
+      bool light = lightScale(f.source) != 0;
+      bool route = shippingRoute(f.type) || one(f.type, {"Fairway", "NavigationLine"});
       bool river = one(f.type, {"River", "Canal", "Tideway"});
-      if (!river && !light &&
+      if (!river && !light && !route &&
           !one(f.type, {"LandArea", "IslandGroup", "SeaAreaNamedWaterArea",
                         "LandRegion", "Lake", "BuiltUpArea"})) return;
       XY xy{f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
       bool owner = f.ownsSymbol && owns(b, xy);
-      Paths paths;
-      if (river) {
+      Paths paths, edges;
+      if (route) {
+        paths = deltas(f.geometry);
+        edges = deltas(f.realEdges);
+      } else if (river) {
         for (auto &p : f.geometry)
           if (p.kind == osea::Path::line) paths.push_back(deltas({p}).front());
       }
@@ -768,7 +839,7 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
             !owns(b, xy) || !ids.insert(f.id).second) return;
         paths = {{0, f.anchor->lonE7, f.anchor->latE7}};
       }
-      if (owner) scale = match(f.source, xy, scale, f.type);
+      if (owner && !route && !light) scale = match(f.source, xy, scale, f.type);
       Object o;
       o.tags = std::move(f.source);
       o.origin = std::move(f.provenance);
@@ -777,10 +848,11 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       c.attrs["scaleMinimum"] = scale;
       c.reason = std::move(f.visibilityReason);
       if (prev != scale) c.reason += " passage visibility";
-      if (light)
+      if (light || route)
         for (auto &link : f.associations) c.links.push_back({link.type, link.target});
-      push(f.id, c, paths, o, owner, light ? cell->display : b);
+      push(f.id, c, paths, o, owner, light ? cell->display : b, edges);
     });
+  }
   auto frame = rect(b);
   // Among matching supplemental labels, keep the broadest first.
   std::stable_sort(references.begin(), references.end(), [](auto *a, auto *z) {
@@ -793,7 +865,7 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
     if (label) match(o.tags, o.xy, r->component.scale, r->component.kind);
     Shape shape;
     fragment(shape, fromWkb(r->shape).get(), b, frame.get());
-    if (!shape.paths.empty()) push(o.key, r->component, shape.paths, o, label, b);
+    if (!shape.paths.empty()) push(o.key, r->component, shape.paths, o, label, b, {});
   }
   for (auto &[scale, pool] : pools)
     if (!pool.rows.empty())

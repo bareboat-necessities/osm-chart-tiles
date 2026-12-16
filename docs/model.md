@@ -25,7 +25,7 @@ The nearest part of a building footprint determines whether it falls within 200 
 
 Mapping policy 4 retains spot elevations on land, named water bodies, beaches, near-shore caves and historic landmarks. Distance is a proxy for visibility from the water. The defaults include cave entrances within 500 m, churches and fortifications within 3 km and airports and runways within 5 km. Administrative island boundaries can carry names without changing the land mask.
 
-Water always has unknown depth. The community use of UnsurveyedArea says there is no accepted survey in this product. Each `osea:reducePattern` true value relaxes the preview stipple only when the padded tile is covered by finite, unmasked ETOPO samples below −200 m, Full land is absent throughout the 0.25° margin and admitted hazards do not intersect the margin. A separate coverage check requires the locked OSM map rectangles to cover the full margin and rejects unresolved references. It uses hazard geometry from the context before clipping. Four small Norwegian Sea extracts cover that margin. Missing context keeps stippling. Coarse cells can miss shoals and incomplete extracts can miss hazards. Never interpret the flag as navigability, measured depth, datum or surveyed status.
+Water always has unknown depth. Each public band carries `UnsurveyedArea` independently of SCAMIN, with `osea:reducePattern` set to false. Keep the Partially Unsurveyed pattern visible beneath thematic features such as lakes, canals and fairways. The private working cells can still record a deep-water preview hint from ETOPO and the surrounding hazard checks. Publication clears that hint because modeled depth supplies no survey evidence.
 
 ## Semantic profile
 
@@ -70,7 +70,18 @@ changes requires regenerating the affected tiles.
 
 ## Public band selection
 
-The publisher reads the verified regional cells at every release. It applies [passage visibility](../generator/passage.cpp) to individual records. Raising the scale minimum for one fairway leaves nearby buoys and buildings at their original thresholds. A feature crossing a cell edge keeps its ID, fragments and single label owner. An explicit major light or a lighthouse with a reported range of 10 to 100 NM inclusive qualifies from General. A lit buoy alone does not qualify. The light records keep their colours, sector limits, rhythm, source and associations. Band 3 retains its Coastal name and adds approach context, including bay and channel names, shipping lanes, fairways, navigation lines and selected ferry routes. Berthing keeps the 0.25° grid and the original detail of retained features.
+The publisher applies [passage visibility](../generator/passage.cpp) to individual features in the verified regional cells. During Coastal selection it records the highest promoted SCAMIN in each source block. Overview and General use this index to find short fragments in blocks shared with less prominent objects. Each row must still qualify independently. Routes retain clipped paths, original boundary strokes and a single label owner. Major light assemblies keep their linked structures, equipment, sectors, colours and rhythms. A long-range sector on a buoy alone does not qualify.
+
+The public catalog records `passagePolicy` 2. The following inclusive denominators extend the original local visibility where needed.
+
+| Visible through | Selected marine features |
+| ---: | --- |
+| 1:10,000,000 | Explicit major lights, lighthouses with a reported range of 20–100 NM, traffic separation, inshore traffic zones, deep-water, recommended and two-way routes |
+| 1:5,000,000 | Other lighthouses with a reported range of at least 10 NM, named or prominent fairways, waterways tagged for ships or CEMT IV–VII, and prominent named or boat-accessible axes |
+| 1:2,000,000 | Other fairways, navigation lines, CEMT I–III waterways, boat-accessible channels and regional named axes |
+| 1:700,000 | Shorter named river, canal and tidal axes, and named bays |
+
+Local streams and ferry variants retain their own selection rules. A visible axis conveys mapped geometry only. No route, name or lighthouse sector supplies a water area or a depth.
 
 ### Dense waterfronts
 
@@ -92,7 +103,7 @@ The C++ build checks ranges, ordering and duplicate entries. Regular builds read
 
 ### Shorelines and reference geography
 
-Bands 1–3 use the same OpenCPN OSMSHP Full source as the detailed shoreline. The publisher simplifies each complete input record at 0.006°, 0.0015° and 0.00045° respectively before clipping, then reconstructs complementary land and unsurveyed water. The catalog's surface ordinals 0–2 identify the three levels of generalization. Small islands and narrow channels can disappear at these scales. Approach, Harbor and Berthing share the same regional Full frame with local OSM water and island corrections. Named river and canal axes use the retained OSM paths.
+Bands 1–3 use the same OpenCPN OSMSHP Full source as the detailed shoreline. The publisher simplifies each complete input record at 0.006°, 0.0015° and 0.00045° respectively before clipping, then reconstructs complementary land and unsurveyed water. The catalog's surface ordinals 0–2 identify the three levels of generalization. For mapped water areas, the publisher intersects the polygons with the resolved Full water in each working cell to preserve island exclusions. It retains components of at least eight squared tolerance units, simplifies each mask at one quarter of the band tolerance and dissolves the fragments before subtracting them from land. The water fill is the resulting land complement. Smaller water bodies and narrow channels can still disappear at broad scales. Approach, Harbor and Berthing share the same regional Full frame with local OSM water and island corrections. Named river and canal axes use the retained OSM paths.
 
 Overview and General supplement the coastal inventory with [Natural Earth](https://www.naturalearthdata.com/) public domain data. The publisher verifies the SHA-256 of every [reference archive](../config/geography.json) and records versions, hashes and source counts in the chart catalog. Supplementary IDs use `ne/<layer>/<ne_id>`. Land boundaries are clipped lines carrying the general Natural Earth `featurecla` designation. Country-specific `FCLASS_*` views are omitted. They imply no maritime jurisdiction. Marine, lake and regional polygons supply only label positions. When a nearby OSM name matches a supplementary label, the OSM label keeps the broader visibility range. Country labels and national capitals may be well inland. Heights use metres from the elevation point source.
 

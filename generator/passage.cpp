@@ -2,17 +2,23 @@
 #include <charconv>
 
 namespace chart {
-bool keyLight(const J &tags) {
+unsigned lightScale(const J &tags) {
   auto &type = str(tags, "seamark:type");
   if (type == "light_major")
-    return true;
+    return 10000000;
   // A long-range sector on a buoy does not make it a lighthouse.
   if (type != "lighthouse" && str(tags, "man_made") != "lighthouse" &&
       str(tags, "building") != "lighthouse" &&
       str(tags, "seamark:landmark:category") != "lighthouse")
-    return false;
+    return 0;
+  unsigned scale = 0;
   for (auto &[key, value] : tags.items()) {
     if (!key.starts_with("seamark:light:") || !key.ends_with(":range"))
+      continue;
+    // Accept the default group and numeric sectors only.
+    auto group = std::string_view(key).substr(14);
+    if (group != "range" &&
+        (group.size() <= 6 || group.find_first_not_of("0123456789") != group.size() - 6))
       continue;
     auto &s = value.get_ref<const string &>();
     double range{};
@@ -20,9 +26,14 @@ bool keyLight(const J &tags) {
     auto parsed = std::from_chars(s.data(), end, range);
     if (parsed.ec == std::errc{} && parsed.ptr == end && range >= 10 &&
         range <= 100)
-      return true;
+      scale = std::max(scale, range >= 20 ? 10000000u : 5000000u);
   }
-  return false;
+  return scale;
+}
+bool shippingRoute(const string &k) {
+  return k == "InshoreTrafficZone" || k.starts_with("TrafficSeparation") ||
+         k.starts_with("DeepWater") || k.starts_with("Separation") ||
+         k.starts_with("Recommended") || k.starts_with("TwoWayRoute");
 }
 bool named(const J &t) {
   return !str(t, "name").empty() || !str(t, "seamark:name").empty() ||
@@ -33,8 +44,13 @@ bool named(const J &t) {
 // the next monthly regional rebuild to pick up the new display thresholds.
 unsigned passageScale(const string &k, const J &t, unsigned scale) {
   using std::max;
-  auto &mark = str(t, "seamark:type");
-  if (keyLight(t))
+  if (auto light = lightScale(t))
+    return max(scale, light);
+  if (shippingRoute(k))
+    return max(scale, 10000000u);
+  if (k == "Fairway" || str(t, "seamark:type") == "fairway")
+    return max(scale, named(t) || scale >= 259999 ? 5000000u : 2000000u);
+  if (k == "NavigationLine")
     return max(scale, 2000000u);
   if (k == "LandRegion" && str(t, "capital") == "yes")
     return max(scale, 50000000u);
@@ -58,22 +74,24 @@ unsigned passageScale(const string &k, const J &t, unsigned scale) {
   }
   if (k == "Lake" && named(t) && scale >= 499999)
     return max(scale, 2000000u);
-  if (k == "Fairway" || k == "NavigationLine" || k == "InshoreTrafficZone" ||
-      k.starts_with("TrafficSeparation") || k.starts_with("DeepWater") ||
-      k.starts_with("Separation") || k.starts_with("Recommended") ||
-      k.starts_with("TwoWayRoute") || mark == "fairway")
-    return max(scale, 700000u);
   if (k == "FerryRoute" && named(t) && scale >= 44999)
     return max(scale, 259999u);
-  if ((one(k, {"River", "Canal", "Tideway"}) &&
-       str(t, "waterway") != "stream") &&
-      (named(t) || one(str(t, "boat"), {"yes", "designated"}) ||
-       str(t, "ship") == "yes")) {
-    if (scale >= 499999)
-      return max(scale, 3500000u);
-    if (scale >= 259999)
-      return max(scale, 1000000u);
-    return max(scale, k == "River" ? 349999u : 499999u);
+  if (one(k, {"River", "Canal", "Tideway"}) && str(t, "waterway") != "stream") {
+    // Keep explicitly classified shipping axes connected even where OSM
+    // splits a long channel into short, unnamed ways at bridges and locks.
+    if (one(str(t, "ship"), {"yes", "designated"}) ||
+        one(str(t, "CEMT"), {"IV", "Va", "Vb", "VIa", "VIb", "VIc", "VII"}))
+      return max(scale, 5000000u);
+    if (one(str(t, "boat"), {"yes", "designated"}) ||
+        one(str(t, "CEMT"), {"I", "II", "III"}))
+      return max(scale, scale >= 349999 ? 5000000u : 2000000u);
+    if (named(t)) {
+      if (scale >= 349999)
+        return max(scale, 5000000u);
+      if (scale >= 259999)
+        return max(scale, 2000000u);
+      return max(scale, 700000u);
+    }
   }
   return scale;
 }

@@ -10,7 +10,7 @@ struct Selection {
 Selection selectDetail(const osea::Tile &, vector<Block> &);
 Bytes approachMask(const vector<osea::Feature> &, Box);
 void regionalNames(const vector<const osea::Tile *> &, Box, unsigned,
-                   const Geography &, vector<Block> &);
+                   const Geography &, const PassageIndex &, vector<Block> &);
 Bytes encodeSections(Box, const vector<Block> &, unsigned band, size_t &raw);
 Block surfaceBlock(Raw, Box, const string &, unsigned, int, bool, J *);
 inline constexpr std::array broadTolerance{.006, .0015, .00045};
