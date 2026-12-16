@@ -15,6 +15,14 @@ check)
         echo 'verified=yes' >> "$GITHUB_OUTPUT"
     fi
     ;;
+compile)
+    # Resolve the runtime subset before the development packages install it.
+    source tools/ubuntu.sh
+    ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
+    bash tools/native-build.sh
+    mkdir runtime-debs
+    seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
+    ;;
 plan)
     mkdir band-input
     open_release "$catalog_tag" read
