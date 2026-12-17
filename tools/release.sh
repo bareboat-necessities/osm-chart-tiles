@@ -118,9 +118,11 @@ check_bands() {
             [(.x|tonumber),(.y|tonumber)];
         def inside:
             xy as [$x,$y] |
-            $x >= -300000000 and $x < 600000000 and $y >= 300000000 and $y < 750000000;
+            $x >= -450000000 and $x < 750000000 and $y >= 150000000 and $y < 750000000;
         def coastal:
             xy | map((. / 12500000 | floor) * 12500000) | "b3_\(.[0])_\(.[1]).osea";
+        def region:
+            xy | map((. / 150000000 | floor) * 150000000);
         def count: type=="number" and .>=0 and .==floor;
         # The first passage-policy refresh may add visible rows and light
         # reach, but may never shrink a view or change its omitted context.
@@ -131,9 +133,16 @@ check_bands() {
             .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
             .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
         . as $next | .tiles | INDEX(.id) as $rows |
-        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256) as $same |
+        ([range(-30;60;15) as $x | range(30;75;15) as $y |
+           [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
+        ([$regions[] | "b1_\(.[0])_\(.[1]).osea"]|sort) as $overview |
+        ([$regions[] | . as [$x,$y] |
+           range($x;$x+150000000;50000000) as $a |
+           range($y;$y+150000000;50000000) as $b |
+           "b2_\($a)_\($b).osea"]|sort) as $general |
+        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $same |
         $next.format==4 and $next.schema==4 and $next.passagePolicy==2 and
-        $next.publicBounds == [-30,30,60,75] and $next.frontagePolicy == 2 and
+        $next.publicBounds == [-45,15,75,75] and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
             (.features|type=="array" and all(.[];count)) and
@@ -143,11 +152,15 @@ check_bands() {
              else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
         ($next.sourceRegions | length) == $next.sourceCellCount and
+        $next.coveragePolicy==1 and
+        ($next.coverageEvidence|keys)==($next.sourceRegions|keys) and
+        all($next.coverageEvidence[]; (.sourceFeatures|count) and
+            (.thematic == (if .sourceFeatures==0 then "surface-only" else "community" end))) and
         all($next.sourceRegions | keys[]; $rows["b4_"+.] != null and $rows[coastal] != null) and
         ([$next.tiles[]|select(.id|startswith("b4_"))]|length)==$next.sourceCellCount and
         ([$next.assets[].band] | unique) == [1,2,3,4] and
-        ([$next.tiles[]|select(.id|startswith("b1_"))]|length)==18 and
-        ([$next.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
+        ([$next.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==$overview and
+        ([$next.tiles[]|select(.id|startswith("b2_"))|.id]|sort)==$general and
         (($same|not) or ($next.tiles|length)==($prior[0].tiles|length)) and
         all($prior[0].sourceRegions|keys[]; $rows["b4_"+.]!=null) and
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
@@ -164,6 +177,16 @@ frozen_coverage() {
          range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
          select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
         "$config/coverage.json"
+}
+# PRs cannot publish new source cells. Validate all expected cells present
+# in the immutable working snapshot, without changing the production floor.
+# The caller also checks the previous public catalog independently.
+preview_coverage() {
+    jq -e --slurpfile working "$2" '
+        ($working[0].tiles|INDEX(.id)) as $live |
+        .sourceRegions |= with_entries(select($live[.key] != null)) |
+        .sourceCellCount = (.sourceRegions|length) |
+        select(.sourceCellCount>0)' "$1"
 }
 # The receipt is a performance hint from a successful publication on main.
 # Require the exact revision and both catalog hashes, a complete, independently
@@ -311,6 +334,13 @@ compare_bands() {
     if [[ ! -s $prior ]]; then
         echo "No verified public baseline is available for comparison"
     elif [[ $(jq -er .sourceCatalogSHA256 "$prior") == $(jq -er .sourceCatalogSHA256 "$next") ]]; then
+        if ! jq -e --slurpfile next "$next" '
+            .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy
+        ' "$prior" >/dev/null; then
+            check_bands "$prior" "$next" || return 1
+            echo "Public coverage policy updated with existing charts preserved"
+            return 0
+        fi
         if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
             echo "Passage policy updated with all existing coverage and view counts preserved or expanded"

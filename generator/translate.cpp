@@ -678,6 +678,13 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   double mappingTime = seconds(start) - surfaceTime;
   bool deep = !model.empty() && deepWater(model, b, land, contextObjects, lock);
   auto result = encode(b, levels, features, deep, out, level);
+  // Preserve per-cell evidence instead of conflating a complete surface
+  // with complete nautical input. Ingestion failures are source-wide.
+  result.tile["coverageEvidence"] = {
+      {"candidates", stats.value("candidates", 0)},
+      {"retained", stats.value("retained", 0)},
+      {"missingReferences", stats.value("rejections", J::object())
+                                .value("missing-reference", 0)}};
   result.stats = std::move(stats);
   std::osyncstream(std::cout)
       << tileId(b) << " features " << result.tile["features"] << " bytes "
@@ -737,9 +744,11 @@ void build(const J &plan, string job, const File &cache, const File &src,
         auto &entry = cells.at(i);
         Cell c = entry[0];
         Box b = bounds(c[0], c[1]);
-        auto rows = load(src, meta, c, entry[1]);
+        J overlap = J::object();
+        auto rows = load(src, meta, c, entry[1], &overlap);
         auto r = generate(*base, rows, b, context, out, level);
         r.tile["inputs"] = entry[1];
+        r.tile["coverageEvidence"]["overlap"] = std::move(overlap);
         auto data = serial(r.stats);
         save(out / (tileId(b) + ".evidence.zst"),
              compress(std::span((const uint8_t *)data.data(), data.size()), 3));

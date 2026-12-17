@@ -23,7 +23,7 @@ Geo geometry(OGRGeometryH g) {
         "reference geometry");
   return fromWkb(bytes);
 }
-constexpr Box envelope{-35, 25, 75, 85};
+constexpr Box envelope{-45, 15, 75, 75};
 void reference(Geography &out, const string &layer, OGRFeatureH f) {
   auto shape = OGR_F_GetGeometryRef(f);
   if (!shape || OGR_G_IsEmpty(shape))

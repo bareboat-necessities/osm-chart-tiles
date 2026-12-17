@@ -183,6 +183,8 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+bool discoveryChannel(const J &, Raw);
+bool networkCandidate(const J &);
 bool boatEvidence(const J &);
 Geo metres(Raw, XY);
 void selectWaterways(vector<Object*> &, XY, J &);
@@ -197,8 +199,9 @@ using Cell = std::array<int, 2>;
 using Sink = std::function<void(const string &, const J &, const J &, Raw)>;
 J ingest(const vector<File> &, int, int, const Sink &, bool,
          const vector<Box> &, std::ostream * = nullptr);
+std::set<uint64_t> connectedWaterways(const File &);
 void route(const J &, string, const File &, const File &);
-Objects load(const File &, const J &, Cell, const J &);
+Objects load(const File &, const J &, Cell, const J &, J * = nullptr);
 struct Basemap;
 std::shared_ptr<Basemap> basemap(const File &);
 using Levels = vector<Geo>;

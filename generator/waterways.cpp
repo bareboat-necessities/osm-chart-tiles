@@ -5,192 +5,283 @@
 namespace chart {
 namespace {
 bool allowed(const J &t, const string &key) {
-  return one(str(t,key), {"yes","designated","permissive"});
+  return one(str(t, key), {"yes", "designated", "permissive"});
 }
 bool excluded(const J &t) {
-  return one(str(t,"usage"), {"irrigation","drainage","headrace","tailrace"}) ||
-         one(str(t,"intermittent"), {"yes","true","1"}) ||
-         one(str(t,"seasonal"), {"yes","dry_season","wet_season"}) ||
-         str(t,"disused") == "yes" || str(t,"abandoned") == "yes" ||
-         str(t,"boat") == "no" || str(t,"navigable") == "no" ||
-         one(str(t,"access"), {"no","private"}) ||
-         (allowed(t,"canoe") && str(t,"motorboat") == "no");
+  return one(str(t, "usage"),
+             {"irrigation", "drainage", "headrace", "tailrace"}) ||
+         one(str(t, "intermittent"), {"yes", "true", "1"}) ||
+         one(str(t, "seasonal"), {"yes", "dry_season", "wet_season"}) ||
+         str(t, "disused") == "yes" || str(t, "abandoned") == "yes" ||
+         str(t, "boat") == "no" || str(t, "navigable") == "no" ||
+         one(str(t, "access"), {"no", "private"}) ||
+         (allowed(t, "canoe") && str(t, "motorboat") == "no");
 }
 double width(const J &t) {
-  auto &s = str(t,"width");
-  if (s.empty()) return 0;
+  auto &s = str(t, "width");
+  if (s.empty())
+    return 0;
   double v{};
-  auto end = s.data()+s.size();
-  auto [p,ec] = std::from_chars(s.data(),end,v);
-  if (ec != std::errc{} || !(v>0 && v<100000)) return 0;
-  while (p!=end && *p==' ') ++p;
-  std::string_view unit(p,end-p);
-  if (unit=="ft" || unit=="'") return v*.3048;
-  return unit.empty() || unit=="m" ? v : 0;
+  auto end = s.data() + s.size();
+  auto [p, ec] = std::from_chars(s.data(), end, v);
+  if (ec != std::errc{} || !(v > 0 && v < 100000))
+    return 0;
+  while (p != end && *p == ' ')
+    ++p;
+  std::string_view unit(p, end - p);
+  if (unit == "ft" || unit == "'")
+    return v * .3048;
+  return unit.empty() || unit == "m" ? v : 0;
 }
-using Node = std::array<int,2>;
+using Node = std::array<int, 2>;
 Node point(Raw g) {
-  double x,y;
-  check(GEOSGeomGetX_r(ctx(),g,&x) && GEOSGeomGetY_r(ctx(),g,&y),"channel point");
-  return {e7(x),e7(y)};
+  double x, y;
+  check(GEOSGeomGetX_r(ctx(), g, &x) && GEOSGeomGetY_r(ctx(), g, &y),
+        "channel point");
+  return {e7(x), e7(y)};
 }
 struct Index {
-  GEOSSTRtree *tree = GEOSSTRtree_create_r(ctx(),10);
-  ~Index() { GEOSSTRtree_destroy_r(ctx(),tree); }
-  void insert(Object *o) { GEOSSTRtree_insert_r(ctx(),tree,o->geometry.get(),o); }
-  vector<Object*> query(Raw g) const {
-    vector<Object*> found;
-    GEOSSTRtree_query_r(ctx(),tree,g,[](void *item,void *out) {
-      static_cast<vector<Object*>*>(out)->push_back(static_cast<Object*>(item));
-    },&found);
+  GEOSSTRtree *tree = GEOSSTRtree_create_r(ctx(), 10);
+  ~Index() { GEOSSTRtree_destroy_r(ctx(), tree); }
+  void insert(Object *o) {
+    GEOSSTRtree_insert_r(ctx(), tree, o->geometry.get(), o);
+  }
+  vector<Object *> query(Raw g) const {
+    vector<Object *> found;
+    GEOSSTRtree_query_r(
+        ctx(), tree, g,
+        [](void *item, void *out) {
+          static_cast<vector<Object *> *>(out)->push_back(
+              static_cast<Object *>(item));
+        },
+        &found);
     return found;
   }
 };
 bool channel(const Object &o) {
-  return std::ranges::any_of(o.roles,[](auto &r){return one(r.kind,{"River","Canal"});});
+  return std::ranges::any_of(
+      o.roles, [](auto &r) { return one(r.kind, {"River", "Canal"}); });
 }
-}
+} // namespace
 bool boatEvidence(const J &t) {
-  if (one(str(t,"CEMT"),{"I","II","III","IV","Va","Vb","VIa","VIb","VIc","VII"}) ||
-      one(str(t,"route"),{"motorboat","waterway","fairway"}) ||
-      str(t,"waterway")=="fairway" || str(t,"seamark:type")=="fairway" ||
-      str(t,"lock")=="yes") return true;
-  if (str(t,"disused")=="yes" || str(t,"abandoned")=="yes") return false;
-  return allowed(t,"ship") || allowed(t,"motorboat") || allowed(t,"sailboat") ||
-         (str(t,"boat")!="no" && (allowed(t,"boat") || allowed(t,"navigable")));
+  if (one(str(t, "CEMT"),
+          {"I", "II", "III", "IV", "Va", "Vb", "VIa", "VIb", "VIc", "VII"}) ||
+      one(str(t, "route"), {"motorboat", "waterway", "fairway"}) ||
+      str(t, "waterway") == "fairway" || str(t, "seamark:type") == "fairway" ||
+      str(t, "lock") == "yes")
+    return true;
+  if (str(t, "disused") == "yes" || str(t, "abandoned") == "yes")
+    return false;
+  return allowed(t, "ship") || allowed(t, "motorboat") ||
+         allowed(t, "sailboat") ||
+         (str(t, "boat") != "no" &&
+          (allowed(t, "boat") || allowed(t, "navigable")));
+}
+
+bool discoveryChannel(const J &t, Raw g) {
+  if (boatEvidence(t))
+    return true;
+  if (excluded(t))
+    return false;
+  const auto &w = str(t, "waterway");
+  if (w == "stream")
+    return false;
+  double size = width(t);
+  if (size > 0)
+    return size >= 30;
+  if (w == "canal" && hasFeatureName(t))
+    return true;
+  if (g && dim(g) == 2 &&
+      (one(w, {"river", "riverbank", "canal"}) ||
+       one(str(t, "water"), {"river", "canal"}))) {
+    auto shape = metres(surface(clone(g)).get(), anchor(g));
+    double perimeter;
+    check(GEOSLength_r(ctx(), shape.get(), &perimeter),
+          "discovery bank perimeter");
+    return perimeter > 0 && 2 * area(shape.get()) / perimeter >= 30;
+  }
+  return false;
+}
+bool networkCandidate(const J &t) {
+  return boatEvidence(t) ||
+         (!excluded(t) &&
+          (str(t, "waterway") == "canal"
+               ? !width(t) || width(t) >= 15
+               : str(t, "waterway") == "river" && width(t) >= 15));
 }
 
 // Work on complete geometries inside the padded window before building the
 // channel index. No derived properties are added to the original OSM tags.
-void selectWaterways(vector<Object*> &objects, XY center, J &stats) {
-  const auto limits = policy.at("riverWidthsMetres").get<std::array<double,6>>();
-  check(limits.back()>0 && std::is_sorted(limits.rbegin(),limits.rend()),"river widths");
-  constexpr int scales[] = {5000000,2000000,700000,200000,65000,15000};
+void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
+  const auto limits =
+      policy.at("riverWidthsMetres").get<std::array<double, 6>>();
+  check(limits.back() > 0 && std::is_sorted(limits.rbegin(), limits.rend()),
+        "river widths");
+  constexpr int scales[] = {5000000, 2000000, 700000, 200000, 65000, 15000};
   Index banks, facilities;
-  map<Object*,Geo> boundaries;
+  map<Object *, Geo> boundaries;
   set<string> routes;
-  map<Node,vector<size_t>> links;
+  map<Node, vector<size_t>> links;
   set<Node> terminals;
-  struct Edge { Object *o; Node a,b; double metres; };
+  struct Edge {
+    Object *o;
+    Node a, b;
+    double metres;
+  };
   vector<Edge> edges;
-  for (auto *o:objects) {
-    auto &t=o->tags;
-    o->riverScale=0;
-    if (one(str(t,"route"),{"motorboat","waterway","fairway"}) && o->origin.size()>3)
-      for (auto &m:o->origin.at(3)) routes.insert(m.at(0).get<string>());
-    if (dim(o->geometry.get())==2 && water(t) && channel(*o)) banks.insert(o);
-    if (one(str(t,"waterway"),{"fairway","lock_gate","lock","marina","harbour"}) ||
-        one(str(t,"water"),{"lake","reservoir","lock","dock"}) ||
-        str(t,"leisure")=="marina" || str(t,"seamark:type")=="fairway")
+  for (auto *o : objects) {
+    auto &t = o->tags;
+    o->riverScale = 0;
+    if (one(str(t, "route"), {"motorboat", "waterway", "fairway"}) &&
+        o->origin.size() > 3)
+      for (auto &m : o->origin.at(3))
+        routes.insert(m.at(0).get<string>());
+    if (dim(o->geometry.get()) == 2 && water(t) && channel(*o))
+      banks.insert(o);
+    if (one(str(t, "waterway"),
+            {"fairway", "lock_gate", "lock", "marina", "harbour"}) ||
+        one(str(t, "water"), {"lake", "reservoir", "lock", "dock"}) ||
+        str(t, "leisure") == "marina" || str(t, "seamark:type") == "fairway")
       facilities.insert(o);
   }
-  for (auto *o:objects) {
-    if (!channel(*o)) continue;
-    auto &t=o->tags;
-    auto g=o->geometry.get();
-    bool explicitUse=boatEvidence(t) || routes.contains(o->key);
-    bool line=type(g)==GEOS_LINESTRING;
-    bool stream=str(t,"waterway")=="stream";
-    bool blocked=excluded(t) || stream;
-    double w=width(t);
-    bool near=false;
+  for (auto *o : objects) {
+    if (!channel(*o))
+      continue;
+    auto &t = o->tags;
+    auto g = o->geometry.get();
+    bool explicitUse = boatEvidence(t) || routes.contains(o->key);
+    bool line = type(g) == GEOS_LINESTRING;
+    bool stream = str(t, "waterway") == "stream";
+    bool blocked = excluded(t) || stream;
+    double w = width(t);
+    bool near = false;
     if (!blocked && !explicitUse) {
-      for (auto *f:facilities.query(g))
-        if (intersects(f->geometry.get(),g)) { near=true; break; }
+      for (auto *f : facilities.query(g))
+        if (intersects(f->geometry.get(), g)) {
+          near = true;
+          break;
+        }
       if (line && !w) {
         // Median of five inscribed diameters is conservative on off-centre
         // axes. A single confluence or crossing cannot widen the whole way.
-        std::array<double,5> samples{};
-        for (int i=0;i<5;++i) {
-          auto p=take(GEOSInterpolateNormalized_r(ctx(),g,(i+.5)/5));
-          for (auto *b:banks.query(p.get())) {
-            auto bg=b->geometry.get();
-            if (!intersects(bg,p.get())) continue;
-            auto mp=metres(p.get(),center);
-            auto &bank=boundaries[b];
-            if (!bank) bank=boundary(metres(surface(clone(bg)).get(),center).get());
+        std::array<double, 5> samples{};
+        for (int i = 0; i < 5; ++i) {
+          auto p = take(GEOSInterpolateNormalized_r(ctx(), g, (i + .5) / 5));
+          for (auto *b : banks.query(p.get())) {
+            auto bg = b->geometry.get();
+            if (!intersects(bg, p.get()))
+              continue;
+            auto mp = metres(p.get(), center);
+            auto &bank = boundaries[b];
+            if (!bank)
+              bank = boundary(metres(surface(clone(bg)).get(), center).get());
             double d;
-            check(GEOSDistance_r(ctx(),mp.get(),bank.get(),&d),"river bank");
-            samples[i]=std::max(samples[i],2*d);
+            check(GEOSDistance_r(ctx(), mp.get(), bank.get(), &d),
+                  "river bank");
+            samples[i] = std::max(samples[i], 2 * d);
           }
         }
-        std::sort(samples.begin(),samples.end());
-        w=samples[2];
-      } else if (dim(g)==2 && !w) {
-        auto shape=metres(surface(clone(g)).get(),center);
+        std::sort(samples.begin(), samples.end());
+        w = samples[2];
+      } else if (dim(g) == 2 && !w) {
+        auto shape = metres(surface(clone(g)).get(), center);
         double perimeter;
-        check(GEOSLength_r(ctx(),shape.get(),&perimeter),"bank perimeter");
-        if (perimeter>0) w=2*area(shape.get())/perimeter;
+        check(GEOSLength_r(ctx(), shape.get(), &perimeter), "bank perimeter");
+        if (perimeter > 0)
+          w = 2 * area(shape.get()) / perimeter;
       }
     }
-    bool canal=str(t,"waterway")=="canal" || str(t,"water")=="canal";
-    if (explicitUse) o->riverScale=-1;
+    bool canal = str(t, "waterway") == "canal" || str(t, "water") == "canal";
+    if (explicitUse)
+      o->riverScale = -1;
     else if (!blocked) {
-      if (w>=30 || near || (canal && !w)) {
-        o->riverScale=65000;
-        for (size_t i=0;i<limits.size();++i)
-          if (w>=limits[i]) { o->riverScale=scales[i]; break; }
+      if (w >= 30 || near || (canal && !w)) {
+        o->riverScale = 65000;
+        for (size_t i = 0; i < limits.size(); ++i)
+          if (w >= limits[i]) {
+            o->riverScale = scales[i];
+            break;
+          }
       }
     }
-    if (!line || (blocked && !explicitUse)) continue;
-    auto a=point(take(GEOSGeomGetStartPoint_r(ctx(),g)).get());
-    auto b=point(take(GEOSGeomGetEndPoint_r(ctx(),g)).get());
+    if (!line || (blocked && !explicitUse))
+      continue;
+    auto a = point(take(GEOSGeomGetStartPoint_r(ctx(), g)).get());
+    auto b = point(take(GEOSGeomGetEndPoint_r(ctx(), g)).get());
     if (o->riverScale) {
       terminals.insert(a);
       terminals.insert(b);
-    } else if (!w || w>=limits.back()) {
+    } else if (!w || w >= limits.back()) {
       double length;
-      check(GEOSLength_r(ctx(),metres(g,center).get(),&length),"channel length");
+      check(GEOSLength_r(ctx(), metres(g, center).get(), &length),
+            "channel length");
       links[a].push_back(edges.size());
       links[b].push_back(edges.size());
-      edges.push_back({o,a,b,length});
-      if (w>=limits[4]) o->riverScale=w>=limits[3]?200000:65000;
+      edges.push_back({o, a, b, length});
+      if (w >= limits[4])
+        o->riverScale = w >= limits[3] ? 200000 : 65000;
     }
   }
   // A known medium-width reach may join a terminal directly. For gaps
   // with missing widths, find paths between different established endpoints.
   // Bound the entire path, including all ways split at bridges and locks.
-  struct Visit { double distance; Node root; size_t via; };
-  map<Node,Visit> best;
-  using Step=pair<double,Node>;
-  std::priority_queue<Step,vector<Step>,std::greater<Step>> queue;
-  for (auto n:terminals) if (links.contains(n)) {
-    best[n]={0,n,edges.size()};
-    queue.push({0,n});
-  }
-  constexpr double maxGap=2000;
+  struct Visit {
+    double distance;
+    Node root;
+    size_t via;
+  };
+  map<Node, Visit> best;
+  using Step = pair<double, Node>;
+  std::priority_queue<Step, vector<Step>, std::greater<Step>> queue;
+  for (auto n : terminals)
+    if (links.contains(n)) {
+      best[n] = {0, n, edges.size()};
+      queue.push({0, n});
+    }
+  constexpr double maxGap = 2000;
   while (!queue.empty()) {
-    auto [d,n]=queue.top(); queue.pop();
-    if (d!=best.at(n).distance) continue;
-    for (auto i:links.at(n)) {
-      auto &e=edges[i];
-      auto other=e.a==n ? e.b : e.a;
-      auto distance=d+e.metres;
-      if (distance>maxGap || (best.contains(other) && best.at(other).distance<=distance)) continue;
-      best[other]={distance,best.at(n).root,i};
-      queue.push({distance,other});
+    auto [d, n] = queue.top();
+    queue.pop();
+    if (d != best.at(n).distance)
+      continue;
+    for (auto i : links.at(n)) {
+      auto &e = edges[i];
+      auto other = e.a == n ? e.b : e.a;
+      auto distance = d + e.metres;
+      if (distance > maxGap ||
+          (best.contains(other) && best.at(other).distance <= distance))
+        continue;
+      best[other] = {distance, best.at(n).root, i};
+      queue.push({distance, other});
     }
   }
-  auto retain=[&](Node n) {
-    while (best.at(n).via!=edges.size()) {
-      auto &e=edges[best.at(n).via];
-      if (!e.o->riverScale) e.o->riverScale=65000;
-      n=e.a==n ? e.b : e.a;
+  auto retain = [&](Node n) {
+    while (best.at(n).via != edges.size()) {
+      auto &e = edges[best.at(n).via];
+      if (!e.o->riverScale)
+        e.o->riverScale = 65000;
+      n = e.a == n ? e.b : e.a;
     }
   };
-  for (auto &e:edges)
-    if (!terminals.contains(e.a) && !terminals.contains(e.b)) e.o->riverScale=0;
-  for (auto &e:edges) {
-    if (!best.contains(e.a) || !best.contains(e.b)) continue;
-    auto a=best.at(e.a), b=best.at(e.b);
-    if (a.root==b.root || a.distance+b.distance+e.metres>maxGap) continue;
-    if (!e.o->riverScale) e.o->riverScale=15000;
+  for (auto &e : edges)
+    if (!terminals.contains(e.a) && !terminals.contains(e.b))
+      e.o->riverScale = 0;
+  for (auto &e : edges) {
+    if (!best.contains(e.a) || !best.contains(e.b))
+      continue;
+    auto a = best.at(e.a), b = best.at(e.b);
+    if (a.root == b.root || a.distance + b.distance + e.metres > maxGap)
+      continue;
+    if (!e.o->riverScale)
+      e.o->riverScale = 15000;
     retain(e.a);
     retain(e.b);
   }
-  for (auto *o:objects) if (channel(*o) && !o->riverScale) {
-    std::erase_if(o->roles,[](auto &r){return one(r.kind,{"River","Canal"});});
-    add(stats["rejections"],"minor-waterway");
-  }
+  for (auto *o : objects)
+    if (channel(*o) && !o->riverScale) {
+      std::erase_if(o->roles,
+                    [](auto &r) { return one(r.kind, {"River", "Canal"}); });
+      add(stats["rejections"], "minor-waterway");
+    }
 }
-}
+} // namespace chart

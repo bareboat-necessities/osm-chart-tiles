@@ -1,3 +1,72 @@
+# European v4 validation
+
+The public grid extends from 45°W to 75°E and 15°N to 75°N. Broad bands preserve the original 18 geographic regions and extend only into additional 15° regions with verified working cells. The generator retains sparse detail
+cells, including 49 Atlantic island cells and 56 eastern working cells
+previously outside the public envelope. No chart extends north of 75°N. The producer excludes 1,031 historical Arctic cells before routing and keeps region IDs stable across the cutoff. The base production plan has 9,447 regional cells and a separate offshore control.
+
+Every public-band build produces a `v4-validation` CI artifact and the
+same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`
+on the verified catalog to reproduce the counts, pack bytes, ingestion
+rejections, and per-band feature fragment counts. Logical view referenced
+bytes overlap for bands 4–6. Only `downloadBytes` counts each pack once.
+A feature split across cells is counted as fragments, not as unique objects.
+A source-only or surface-only classification is evidence of processed OSM,
+never evidence that a waterway is safe or surveyed.
+
+The catalog's `coverageEvidence` associates the working cell with source
+keys, retained feature fragments, and per-cell candidate and missing reference
+counts where present. Older working cells have no per-cell rejection counts.
+Source-wide ingestion rejections remain in `sourceInventory`. Broad surface
+tiles report the number of contributing working cells in `sourceCells`.
+Mixed source snapshots and coverage progress remain visible in the catalog. Equal-revision copy disagreements are counted separately for metadata and geometry, and the report flags surface-only cells with three community-data neighbours and missing pinned cells. These indicators warrant investigation and do not establish a missing real-world object.
+
+## Catalog lookup
+
+A deterministic synthetic 10,000-cell fixture expands to 23,337 logical
+entries. It compares indexed and linear queries across 2,525 viewports,
+including full extents, band transitions, exact boundary contacts, display
+reach, and Harbor fallback. A local amd64 run measured 104 ms index build,
+26.7 ms indexed queries and 271.3 ms linear queries (10.2× speedup).
+The reader library was built with -O0 due to local memory limits and the
+test harness with -O1. These are synthetic measurements, not Raspberry Pi
+measurements or end-to-end render benchmarks. Both native CI architectures
+run the correctness comparison.
+
+## Discovery and supplemental data
+
+`osea-translate discover SNAPSHOT.osm.pbf evidence.json` finds sparse
+quarter-degree cells using actual OSM geometry. Use a sorted, dated snapshot
+including all referenced members. Rivers and canals connected by shared OSM nodes to named or boating-tagged waterways, boating evidence, marinas, and lakes of approximately 5 km² or larger provide inland evidence. Streams require explicit boating evidence.
+Seamarks, ferry routes and offshore structures provide maritime evidence.
+Discovery never infers survey quality, safe depths or navigability from tags.
+
+Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
+EVIDENCE...` or the coastal selector. The selector intersects the evidence
+with the regional source polygons and retains existing Natural Earth controls. The Discover European waterways workflow scans each pinned Geofabrik source and produces an additive grid artifact. Its manifest records dated source hashes, the reference audit and ingestion rejections for every scan. Regional boundary relations may be incomplete; only successfully assembled geometry can provide evidence. The planner accepts that artifact as `config/inland-additions.json` and groups additional cells separately so existing regional ownership remains stable.
+
+The pinned Atlantic supplement is a SliceOSM extract from 25°–65°N,
+45°–10°W, dated 2026-12-17T06:44:13Z. Its archived 285,604-byte PBF
+has 26,985 nodes and 706 ways, with 1,868 classified objects and no
+ingestion rejections. Reference checks passed. The manifest contains
+4,367 geometry-supported cells, of which 4,015 are outside the original
+regional inventory. The supplement excludes relations (whose members
+may cross the extract boundary), so it does not establish full offshore
+thematic coverage and has no implications for navigability. Its SHA-256
+is `d6ad0dae8c1202c7ae47682ca48b2b109706b1449172b69001be3f1d76de0914`.
+The immutable release download was independently compared to the
+validated artifact. The expected grid now includes those new cells.
+
+For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. Use `--maritime-only` with a dated, dependency-complete regional snapshot to omit inland thematic selection. A caller that has independently verified a regional input lies wholly inside the published envelope may also use `--preclipped` to avoid clipping it twice. For a bounded source that does not retain complete cross-boundary relations, `--omit-relations` conservatively keeps tagged nodes and ways and records that restriction in the manifest. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
+source, with SHA-256 and replication date checked before ingestion and
+publication. It adds only discovered cells and existing adjacent cells,
+retains regional source order, and resolves duplicate object revisions.
+Use the same manifest across retries. A supplemental snapshot may be older
+than the regional extracts and is reported independently. The regular
+monthly pipeline does not currently acquire the full planet itself.
+
+Historical regional evaluation follows. The numbers below were recorded for
+a much earlier format and should not be used as current European v4 totals.
+
 # Regional evaluation • December 14, 2026
 
 Run the steps in the README to regenerate the evidence. These numbers describe a local amd64 Debian Trixie run of [d84864d](https://github.com/bareboat-necessities/osm-chart-tiles/commit/d84864d1ddbbad84dd21e2b1825efe671f9b4910). Each hosted generation publishes its own measurements, preservation report, input hashes and previews. Acquisition times and mutable OSM inputs may differ.

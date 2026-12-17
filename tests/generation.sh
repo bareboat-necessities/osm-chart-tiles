@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 source tests/common.sh
+# Keep the baseline fixture independent of the live additive inventories.
+for addition in inland-additions supplemental; do
+    if [[ -f "$OSEA_CONFIG/$addition.json" ]]; then
+        mv "$OSEA_CONFIG/$addition.json" "$root/actual-$addition.json"
+    fi
+done
 plan=$root/plan.json
 regional=$root/regions.json
 "$exe" plan "$plan" "$regional"
@@ -7,8 +13,8 @@ regional=$root/regions.json
 cmp "$regional" "$root/checked.json"
 jq 'del(.translationSha256,.bindingIndex,.roadMetres,.shoreMetres)' "$plan" > "$root/incomplete"
 reject "$exe" regions "$root/incomplete" "$root/checked.json"
-expect '(.jobs|length)==518 and (.sources|length)==133 and
-  ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==10478 and ($owners|length)==10478 and
+expect '(.jobs|length)==511 and (.sources|length)==133 and
+  ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==9447 and ($owners|length)==9447 and all($owners[]; .[1]<300) and
   all([[30.36,59.93],[31.6,60.75],[28.18,59.3],[35.4,61.7],[37.62,55.75],[49.1,55.79],
        [19.05,47.50],[6.96,50.94],[-9.14,38.7],[24.96,60.15],[1.31,51.12],[12.34,45.43],
        [30.74,46.48]][];map(.*4|floor) as $key|$owners|index([$key])))' "$regional"
@@ -17,8 +23,8 @@ reject "$exe" regions "$root/wrong" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
 jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
 echo '{"done":{},"gaps":{}}' > "$root/none"
-"$exe" ready "$regional" "$root/all" "$root/none" 518 > "$root/groups"
-expect 'length<260 and ([.[].members[]]|unique|length)==518 and ([.[].cells]|add)==10478 and
+"$exe" ready "$regional" "$root/all" "$root/none" 511 > "$root/groups"
+expect 'length<260 and ([.[].members[]]|unique|length)==511 and ([.[].cells]|add)==9447 and
     all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
 echo '{"pbf-malta":{"id":42,"digest":"x"}}' > "$root/one"
 "$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"
@@ -30,6 +36,89 @@ echo '{"done":{"finished":true},"gaps":{"gap":2}}' > "$root/work"
 expect 'length==1 and .[0].key=="gap" and .[0].members==["gap","refresh"]' "$root/groups"
 "$exe" ready "$root/jobs" "$root/one" "$root/work" 0 > "$root/groups"
 expect 'length==0' "$root/groups"
+# Discovery is deterministic and sparse. An Arctic seamark and an ordinary
+# stream must not create detail cells. The independent snapshot must preserve
+# all existing regional job names and source ordinals.
+pbf discovery discovery
+"$exe" discover "$root/discovery.osm.pbf" "$root/discovery.json"
+expect '(.cells|map(.[0])) as $c |
+    ($c|index([[-160,168]]))!=null and ($c|index([[60,300]]))==null and
+    ($c|index([[16,204]]))!=null and ($c|index([[18,204]]))!=null and
+    ($c|index([[24,208]]))==null and ($c|index([[32,208]]))!=null and
+    ($c|index([[19,204]]))!=null and ($c|index([[40,208]]))==null and
+    ($c|index([[18,206]]))==null and ($c|index([[20,207]]))!=null and
+    ($c|index([[48,208]]))!=null' "$root/discovery.json"
+bash tools/prepare-supplement.sh "$root/discovery.osm.pbf" https://example.com/snapshot.osm.pbf "$root/supplement"
+jq -e --slurpfile discovered "$root/discovery.json" '.cells==$discovered[0].cells and .url=="https://example.com/snapshot.osm.pbf"' "$root/supplement/supplemental.json" >/dev/null
+bash tools/prepare-supplement.sh --maritime-only "$root/discovery.osm.pbf" https://example.com/maritime.osm.pbf "$root/maritime"
+expect '.cells==[[[-160,168],2]] and .ingest.rejected=={}' "$root/maritime/supplemental.json"
+bash tools/prepare-supplement.sh --maritime-only --preclipped "$root/discovery.osm.pbf" https://example.com/preclipped.osm.pbf "$root/preclipped"
+expect '.cells==[[[-160,168],2]] and .ingest.rejected=={}' "$root/preclipped/supplemental.json"
+bash tools/prepare-supplement.sh --maritime-only --preclipped --omit-relations "$root/discovery.osm.pbf" https://example.com/ways.osm.pbf "$root/ways"
+expect '.cells==[[[-160,168],2]] and .selection.relations==false and .ingest.rejected=={}' "$root/ways/supplemental.json"
+cp "$root/supplement/supplemental.json" "$OSEA_CONFIG/supplemental.json"
+"$exe" plan "$root/supp-plan" "$root/supp-regions"
+"$exe" regions "$root/supp-plan" "$root/supp-checked"
+cmp "$root/supp-regions" "$root/supp-checked"
+jq -e --slurpfile prior "$regional" '
+    . as $p | $prior[0] as $old |
+    ($p.sourceOrder[:-1]==$old.sourceOrder) and
+    ($p.sourceOrder[-1]=="planet-maritime") and
+    all($old.jobs|keys[]; $p.jobs[.]!=null) and
+    any($p.jobs[].cells[]; .[0]==[-160,168] and .[1]==["planet-maritime"])
+' "$root/supp-regions" >/dev/null
+rm "$OSEA_CONFIG/supplemental.json"
+# New inland grid cells use independent stable jobs, keeping old region IDs
+# and their assigned cells unchanged.
+jq '{policySha256,coverage:[[[ "saarland" ],[[198,28,29]]]]}' "$OSEA_CONFIG/inland-grid.json" > "$OSEA_CONFIG/inland-additions.json"
+"$exe" plan "$root/added-plan" "$root/added-regions"
+"$exe" regions "$root/added-plan" "$root/added-checked"
+cmp "$root/added-regions" "$root/added-checked"
+jq -e --slurpfile prior "$regional" '
+    . as $p | $prior[0] as $old |
+    ($p.sourceOrder==$old.sourceOrder) and
+    all($old.jobs|keys[]; $p.jobs[.]==$old.jobs[.]) and
+    any($p.jobs|to_entries[]; (.key|startswith("inland-added-")) and
+         any(.value.cells[]; .[0]==[28,198] and .[1]==["saarland"]))
+' "$root/added-regions" >/dev/null
+rm "$OSEA_CONFIG/inland-additions.json"
+# Check the real manifests separately, including the publication floor.
+if [[ -f "$root/actual-inland-additions.json" || -f "$root/actual-supplemental.json" ]]; then
+    for addition in inland-additions supplemental; do
+        if [[ -f "$root/actual-$addition.json" ]]; then
+            cp "$root/actual-$addition.json" "$OSEA_CONFIG/$addition.json"
+        fi
+    done
+    "$exe" plan "$root/actual-plan" "$root/actual-regions"
+    "$exe" regions "$root/actual-plan" "$root/actual-checked"
+    cmp "$root/actual-regions" "$root/actual-checked"
+    jq -e --slurpfile prior "$regional" --slurpfile coverage "$OSEA_CONFIG/coverage.json" \
+        --slurpfile controls "$OSEA_CONFIG/europe.json" '
+        . as $p | $prior[0] as $old |
+        ([.jobs[].cells[][0]]|sort) as $cells |
+        ($controls[0].regions.offshore.view|map(.*4)) as [$x0,$y0,$x1,$y1] |
+        ($p.sourceOrder[0:($old.sourceOrder|length)]==$old.sourceOrder) and
+        all($old.jobs|keys[]; . as $key |
+            ($p.jobs[$key].cells|map(.[0]))==($old.jobs[$key].cells|map(.[0]))) and
+        ([$cells[],(range($x0;$x1) as $x | range($y0;$y1) as $y | [$x,$y])]|sort) ==
+        ([$coverage[0]|to_entries[]|(.key|tonumber) as $y|.value[]|
+            range(.[0];.[1]+1) as $x|[$x,$y]]|sort) and
+        all($cells[]; .[1]<300)
+    ' "$root/actual-regions" >/dev/null
+    if [[ -f "$root/actual-supplemental.json" ]]; then
+        jq -e --slurpfile extra "$root/actual-supplemental.json" '
+            .supplemental.sha256==$extra[0].sha256 and
+            .supplemental.date==$extra[0].ingest.date and
+            any(.jobs[].cells[]; .[1]==["planet-maritime"])
+        ' "$root/actual-regions" >/dev/null
+    fi
+    # The remaining synthetic tests construct their own region and sources.
+    for addition in inland-additions supplemental; do
+        if [[ -f "$OSEA_CONFIG/$addition.json" ]]; then
+            rm "$OSEA_CONFIG/$addition.json"
+        fi
+    done
+fi
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}
