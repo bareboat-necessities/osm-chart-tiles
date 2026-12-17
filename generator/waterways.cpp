@@ -72,6 +72,10 @@ bool boatEvidence(const J &t) {
     return true;
   if (str(t, "disused") == "yes" || str(t, "abandoned") == "yes")
     return false;
+  // Class zero is used for recreational boating in the Dutch and German
+  // inventories. It does not confer commercial passage visibility.
+  if (str(t, "CEMT") == "0" && !excluded(t))
+    return true;
   return allowed(t, "ship") || allowed(t, "motorboat") ||
          allowed(t, "sailboat") ||
          (str(t, "boat") != "no" &&
