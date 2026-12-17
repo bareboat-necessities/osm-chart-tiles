@@ -306,7 +306,14 @@ struct Product {
             auto &meta = cat.at("sourceInventory").at(name);
             check(meta.at("url") == plan.at("sources").at(name),
                   "wrong source revision");
-            dates.insert(meta.at("date").get<string>());
+            if (plan.contains("supplemental") &&
+                name == str(plan.at("supplemental"), "name")) {
+              check(meta.at("sha256") == plan.at("supplemental").at("sha256") &&
+                        meta.at("date") == plan.at("supplemental").at("date"),
+                    "unverified supplementary snapshot");
+            } else {
+              dates.insert(meta.at("date").get<string>());
+            }
           }
       }
     check(dates.size() <= 1, "mixed replication timestamps");

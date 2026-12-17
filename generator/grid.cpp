@@ -140,10 +140,34 @@ set<Cell> inlandMask(File cache, const J &p) {
   return work;
 }
 } // namespace
-void grid(const File &cache, const File &target, bool inland) {
+void grid(const File &cache, const File &target, bool inland, const vector<File> &evidence) {
   GDALAllRegister();
   auto coast = cfg("coast"), p = inland ? cfg("inland") : coast;
   auto work = inland ? inlandMask(cache, p) : coastMask(cache, p);
+  // Optional discovery manifests come from dependency-complete OSM PBFs.
+  // The pinned grid still assigns every cell through the Geofabrik index.
+  J discovery = J::array();
+  for (const auto &file : evidence) {
+    auto source = readJson(file);
+    check(source.at("schema") == 1 && source.at("bounds") == J(Box{-45,15,75,75}),
+          "invalid discovery evidence");
+    for (const auto &row : source.at("cells")) {
+      Cell cell = row.at(0);
+      unsigned classes = row.at(1);
+      check(classes >= 1 && classes <= 3 && cell[0] >= -180 && cell[0] < 300 &&
+                cell[1] >= 60 && cell[1] < 300, "invalid discovery cell");
+      if (classes & (inland ? 1 : 2)) work.insert(cell);
+    }
+    discovery.push_back({{"sha256", source.at("sha256")}, {"evidenceSha256", digest(file)},
+                         {"cells", source.at("cells").size()}});
+  }
+  if (inland) {
+    auto existingCoast = cfg("coast-grid");
+    for (const auto &row : existingCoast.at("coverage"))
+      for (const auto &run : row.at(1))
+        for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
+          work.erase({x, run.at(0)});
+  }
   set<string> needed;
   for (auto &v : coast.at("sourceGroups"))
     for (string k : v)
@@ -156,6 +180,7 @@ void grid(const File &cache, const File &target, bool inland) {
   auto idx = cache / "geofabrik.json";
   auto data = readJson(idx);
   J doc = {{"indexSha256", digest(idx)}, {"policySha256", signature(p)}};
+  if (!discovery.empty()) doc["discovery"] = std::move(discovery);
   struct Source {
     Box b;
     Geo g;
@@ -198,7 +223,9 @@ void grid(const File &cache, const File &target, bool inland) {
         hit = hit || intersects(s.g.get(), small.get());
         names.push_back(key);
       }
-    if (hit) {
+    // A mapped feature just outside the extract polygon can still be in
+    // its padded input. Do not discard that cell before checking the data.
+    if (hit || (!evidence.empty() && !names.empty())) {
       groups[names].push_back({c[1], c[0]});
       used.insert(names.begin(), names.end());
     }

@@ -1,3 +1,66 @@
+# European v4 validation
+
+The public grid extends from 45°W to 75°E and 15°N to 75°N. It contains
+32 Overview and 288 General squares. The generator retains sparse detail
+cells, including 49 Atlantic island cells and 56 eastern working cells
+previously outside the public envelope. No chart begins north of 75°N.
+
+Every public-band build produces a `v4-validation` CI artifact and the
+same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`
+on the verified catalog to reproduce the counts, pack bytes, ingestion
+rejections, and per-band feature fragment counts. Logical view referenced
+bytes overlap for bands 4–6. Only `downloadBytes` counts each pack once.
+A feature split across cells is counted as fragments, not as unique objects.
+A source-only or surface-only classification is evidence of processed OSM,
+never evidence that a waterway is safe or surveyed.
+
+The catalog's `coverageEvidence` associates the working cell with source
+keys, retained feature fragments, and per-cell candidate and missing reference
+counts where present. Older working cells have no per-cell rejection counts.
+Source-wide ingestion rejections remain in `sourceInventory`. Broad surface
+tiles report the number of contributing working cells in `sourceCells`.
+Mixed source snapshots and coverage progress remain visible in the catalog.
+
+## Catalog lookup
+
+A deterministic synthetic 10,000-cell fixture expands to 23,337 logical
+entries. It compares indexed and linear queries across 2,525 viewports,
+including full extents, band transitions, exact boundary contacts, display
+reach, and Harbor fallback. A local amd64 run measured 104 ms index build,
+26.7 ms indexed queries and 271.3 ms linear queries (10.2× speedup).
+The reader library was built with -O0 due to local memory limits and the
+test harness with -O1. These are synthetic measurements, not Raspberry Pi
+measurements or end-to-end render benchmarks. Both native CI architectures
+run the correctness comparison.
+
+## Discovery and supplemental data
+
+`osea-translate discover SNAPSHOT.osm.pbf evidence.json` finds sparse
+quarter-degree cells using actual OSM geometry. Use a sorted, dated snapshot
+including all referenced members. Rivers and canals, boating evidence,
+marinas, and lakes of approximately 5 km² or larger provide inland evidence.
+Seamarks, ferry routes and offshore structures provide maritime evidence.
+Discovery never infers survey quality, safe depths or navigability from tags.
+
+Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
+EVIDENCE...` or the coastal selector. The selector intersects the evidence
+with the regional source polygons and retains existing Natural Earth controls.
+
+For cells outside those extracts, prepare a dependency-complete maritime
+PBF from an immutable planet snapshot with `osmium tags-filter` (retain
+referenced nodes, ways and relations), publish that data at an immutable HTTPS
+URL, run discovery on it, and add that URL as the `url` field of the discovery
+manifest saved as `config/supplemental.json`. The planner adds it as a separate
+source, with SHA-256 and replication date checked before ingestion and
+publication. It adds only discovered cells and existing adjacent cells,
+retains regional source order, and resolves duplicate object revisions.
+Use the same manifest across retries. A supplemental snapshot may be older
+than the regional extracts and is reported independently. The regular
+monthly pipeline does not currently acquire the full planet itself.
+
+Historical regional evaluation follows. The numbers below were recorded for
+a much earlier format and should not be used as current European v4 totals.
+
 # Regional evaluation • December 14, 2026
 
 Run the steps in the README to regenerate the evidence. These numbers describe a local amd64 Debian Trixie run of [d84864d](https://github.com/bareboat-necessities/osm-chart-tiles/commit/d84864d1ddbbad84dd21e2b1825efe671f9b4910). Each hosted generation publishes its own measurements, preservation report, input hashes and previews. Acquisition times and mutable OSM inputs may differ.

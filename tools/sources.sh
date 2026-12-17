@@ -146,7 +146,9 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     case "$1" in
         surface) surface "$2" ;;
         geography) geography "$2" ;;
-        extract) fetch "$(jq -er --arg name "$3" '.sources[$name]' "$2")" "$4" "" 5368709120 ;;
+        extract)
+            expected=$(jq -r --arg name "$3" 'if .supplemental.name==$name then .supplemental.sha256 else "" end' "$2")
+            fetch "$(jq -er --arg name "$3" '.sources[$name]' "$2")" "$4" "$expected" 5368709120 ;;
         restore) restore "$2" "$3" ;;
         grid)
             mkdir -p "$3"
@@ -156,7 +158,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
                     fetch "$(jq -r .selection.base "$config/inland.json")$key.zip" "$3/$key.zip" "$(jq -r --arg k "$key" '.selection[$k]' "$config/inland.json")"
                 done
             fi
-            "$exe" grid "$2" "$3" "$4" ;;
+            "$exe" grid "$2" "$3" "$4" "${@:5}" ;;
         freeze)
             cache=$2; out=$3; shift 3
             mkdir -p "$cache" "$out"

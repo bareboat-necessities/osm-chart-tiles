@@ -133,13 +133,15 @@ done
 expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
-  all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0' "$index"
+  all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
+  .coveragePolicy==1 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
+  all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
 expect '.format==4 and .schema==4 and all(.assets[]; .url|contains("tiles-europe-v4-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
-  .publicBounds==[-30,30,60,75] and
+  .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
-    ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
-  ([.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
+    ([range(-45;75;15) as $x|range(15;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
+  ([.tiles[]|select(.id|startswith("b2_"))]|length)==288 and
   ([.tiles[]|select(.id|startswith("b4_"))|.features|length]==[3,3])' "$index"
 for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:6; do
     scale=${pair%:*}
@@ -168,7 +170,7 @@ jq 'del(.tiles[0])' "$index" > "$root/missing.json"
 reject check_bands "$state/active.json" "$root/missing.json"
 jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.json"
 reject check_bands "$state/active.json" "$root/lost-detail.json"
-jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_600000000_300000000.osea"}]' "$index" > "$root/outside.json"
+jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_750000000_300000000.osea"}]' "$index" > "$root/outside.json"
 reject check_bands "$state/active.json" "$root/outside.json"
 jq '.tiles[0].features[0]+=1' "$index" > "$root/different.json"
 reject check_bands "$index" "$root/different.json"
@@ -341,11 +343,20 @@ reject check_bands "$next" "$root/drift.json"
 # Exercise both sides of the western cutoff with real generated source
 # cells. The working pack still contains both slices and remains verified.
 fixture=tests/fixtures
-setup '[-30.10,52.01,-29.90,52.20]' -31 51 -29.95 53
+setup '[-45.10,52.01,-44.90,52.20]' -46 51 -44.95 53
 window edge harbour
 "$exe" pack "$out" "$root/edge-work" test
 expect '(.tiles|length)==2' "$root/edge-work/catalog.json"
 "$exe" bands "$root/edge-work" "$root" "$root/edge-bands"
-expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-300000000_520000000.osea"] and
+expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-450000000_520000000.osea"] and
     [.tiles[]|select(.id|test("^b[3-6]_"))|.id] ==
-    ["b3_-300000000_512500000.osea","b4_-300000000_520000000.osea"]' "$root/edge-bands/catalog.json"
+    ["b3_-450000000_512500000.osea","b4_-450000000_520000000.osea"]' "$root/edge-bands/catalog.json"
+
+# The public limit is exactly 75° N. A working Arctic cell must not become
+# a logical detail view, even when its source was successfully generated.
+setup '[15.01,74.90,15.20,75.10]' 14 74 16 76
+window north harbour
+"$exe" pack "$out" "$root/north-work" test
+"$exe" bands "$root/north-work" "$root" "$root/north-bands"
+expect '.sourceCellCount==1 and (.sourceRegions|keys)==["150000000_747500000.osea"] and
+    all(.tiles[]; .display[1]<75)' "$root/north-bands/catalog.json"

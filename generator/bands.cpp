@@ -7,9 +7,9 @@
 
 namespace chart {
 namespace {
-// Exactly the middle six columns and three rows of the original 15° grid.
+// Include the Atlantic archipelagos and the European eastern envelope.
 // Every public step divides 15°, so the same edges work in all six bands.
-constexpr Box scope{-30, 30, 60, 75};
+constexpr Box scope{-45, 15, 75, 75};
 using Group = vector<const osea::Tile *>;
 using Grid = map<Box, Group>;
 Box parent(Box box, double step) {
@@ -163,7 +163,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
             blocks.size() <= osea::Limits{}.maxBlocks,
         "oversize " + id);
-  J row = {{"id", id}, {"display", display}, {"features", counts},
+  J row = {{"id", id}, {"display", display}, {"features", counts}, {"sourceCells", cells.size()},
            {"sha256", hash(bytes)}, {"length", bytes.size()}};
   if (omitted)
     row["omittedContext"] = omitted;
@@ -324,10 +324,18 @@ void publishBands(const File &src, const File &cache, const File &out,
   {
     auto source = readJson(index);
     for (auto &tile : source.at("tiles"))
-      if (auto b = tile.at("bounds").get<Box>(); owns(scope, {b[0], b[1]}))
-        cat["sourceRegions"][str(tile, "id")] = tile.at("region");
+      if (auto b = tile.at("bounds").get<Box>(); owns(scope, {b[0], b[1]})) {
+        const auto id = str(tile, "id");
+        cat["sourceRegions"][id] = tile.at("region");
+        auto evidence = tile.value("coverageEvidence", J::object());
+        evidence["sourceFeatures"] = tile.at("features");
+        evidence["inputs"] = tile.value("inputs", J::array());
+        evidence["thematic"] = tile.at("features") == 0 ? "surface-only" : "community";
+        cat["coverageEvidence"][id] = std::move(evidence);
+      }
   }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
+  cat["coveragePolicy"] = 1;
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
   cat["detailSurface"] = {{"source", "OSMSHP Full"},
@@ -390,7 +398,7 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
   validateCatalog(input);
   auto source = osea::source::Catalog::open(input);
   const auto sourceHash = digest(input);
-  check(files.size() >= 2 && files.size() <= 18, "invalid partition count");
+  check(files.size() >= 2 && files.size() <= 32, "invalid partition count");
   J manifest;
   J assets = J::object();
   map<std::tuple<unsigned, Box, Box>, J> tiles;

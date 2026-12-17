@@ -669,6 +669,13 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   double mappingTime = seconds(start) - surfaceTime;
   bool deep = !model.empty() && deepWater(model, b, land, contextObjects, lock);
   auto result = encode(b, levels, features, deep, out, level);
+  // Preserve per-cell evidence instead of conflating a complete surface
+  // with complete nautical input. Ingestion failures are source-wide.
+  result.tile["coverageEvidence"] = {
+      {"candidates", stats.value("candidates", 0)},
+      {"retained", stats.value("retained", 0)},
+      {"missingReferences", stats.value("rejections", J::object())
+                                .value("missing-reference", 0)}};
   result.stats = std::move(stats);
   std::osyncstream(std::cout)
       << tileId(b) << " features " << result.tile["features"] << " bytes "

@@ -86,6 +86,56 @@ J pinned(string pilot, string day) {
       result["sources"][name] = url;
       result["sourceOrder"].push_back(name);
     }
+  // Optional independent maritime extract: the manifest binds an immutable
+  // bulk snapshot to discovered cells. Leave source ordinals stable and use
+  // the exact same source in adjoining padded cells.
+  if (fs::exists(config / "supplemental.json")) {
+    auto extra = cfg("supplemental");
+    string name = "planet-maritime";
+    string url = extra.at("url"), sha = extra.at("sha256");
+    check(extra.at("schema") == 1 && extra.at("bounds") == J(Box{-45,15,75,75}) &&
+              url.starts_with("https://") && url.ends_with(".osm.pbf") &&
+              sha.size() == 64 && sha.find_first_not_of("0123456789abcdef") == string::npos &&
+              !str(extra.at("ingest"), "date").empty(),
+          "invalid supplementary snapshot");
+    set<Cell> eligible;
+    for (const auto &entry : extra.at("cells")) {
+      Cell c = entry.at(0);
+      check(c[0] >= -180 && c[0] < 300 && c[1] >= 60 && c[1] < 300 &&
+                entry.at(1).get<unsigned>() >= 1 && entry.at(1).get<unsigned>() <= 3,
+            "invalid supplementary cell");
+      eligible.insert(c);
+    }
+    // The offshore control is published independently of regional sources.
+    const auto offshore = controls.at("regions").at("offshore").at("view").get<Box>();
+    cells(offshore, [&](Cell c) { eligible.erase(c); });
+    if (pilot.empty() && !eligible.empty()) {
+      map<Cell, size_t> byCell;
+      for (size_t i = 0; i < work.size(); ++i) byCell.emplace(work[i].first, i);
+      // Existing neighbours can need complete objects crossing their
+      // boundary. New cells are sparse and require positive discovery evidence.
+      set<Cell> padded = eligible;
+      for (auto c : eligible)
+        for (int dx = -1; dx <= 1; ++dx)
+          for (int dy = -1; dy <= 1; ++dy) {
+            Cell k{c[0] + dx, c[1] + dy};
+            if (byCell.contains(k)) padded.insert(k);
+          }
+      for (auto c : padded) {
+        if (auto it = byCell.find(c); it != byCell.end()) {
+          auto &inputs = work[it->second].second;
+          inputs.insert(std::lower_bound(inputs.begin(), inputs.end(), name), name);
+        } else {
+          work.emplace_back(c, Names{name});
+        }
+      }
+      result["sources"][name] = url;
+      result["sourceOrder"].push_back(name);
+      result["supplemental"] = {{"name", name}, {"sha256", sha},
+                                 {"date", extra.at("ingest").at("date")},
+                                 {"manifestSha256", digest(config / "supplemental.json")}};
+    }
+  }
   std::sort(work.begin(), work.end(), [](auto &a, auto &b) {
     if (a.second.front() != b.second.front())
       return a.second.front() < b.second.front();
@@ -112,27 +162,36 @@ J pinned(string pilot, string day) {
 J regional(J plan) {
   set<Cell> coast;
   unpack(cfg("coast-grid"), [&](Cell c, auto &) { coast.insert(c); });
-  map<pair<string, Names>, vector<Cell>> groups;
+  map<pair<string, Names>, vector<Work>> groups;
   for (auto &job : plan.at("jobs"))
     for (auto &v : job.at("cells")) {
       Cell c = v[0];
-      groups[{coast.contains(c) ? "" : "inland-", v[1].get<Names>()}].push_back(
-          c);
+      Names inputs = v[1], group = inputs;
+      // Preserve the baseline job IDs and cell ordering when augmenting
+      // existing cells. An independent source must not split a live region
+      // during progressive publication.
+      if (group.size() > 1 && plan.contains("supplemental"))
+        std::erase(group, str(plan.at("supplemental"), "name"));
+      groups[{coast.contains(c) ? "" : "inland-", group}].push_back({c, inputs});
     }
   auto &jobs = plan["jobs"];
   jobs = J::object();
   for (auto &[group, items] : groups) {
     std::sort(items.begin(), items.end(),
-              [](auto a, auto b) { return order(a) < order(b); });
+              [](const Work &a, const Work &b) { return order(a.first) < order(b.first); });
     auto &[prefix, names] = group;
     for (size_t i = 0; i < items.size(); i += 72) {
       std::ostringstream key;
       key << prefix << join(names, "+") << "-" << std::setfill('0')
           << std::setw(3) << i / 72;
       auto &job = jobs[key.str()];
-      job["inputs"] = names;
-      for (size_t j = i; j < std::min(items.size(), i + 72); ++j)
-        job["cells"].push_back({items[j], names});
+      set<string> inputs;
+      for (size_t j = i; j < std::min(items.size(), i + 72); ++j) {
+        const auto &[cell, required] = items[j];
+        inputs.insert(required.begin(), required.end());
+        job["cells"].push_back({cell, required});
+      }
+      job["inputs"] = inputs;
     }
   }
   return plan;
@@ -250,9 +309,11 @@ bool planning(const Names &a) {
     check(day.find_first_not_of("0123456789") == string::npos && p == expected,
           "unexpected producer plan");
     save(a[2], serial(regional(std::move(p))));
-  } else if (a[0] == "grid" && a.size() == 4) {
+  } else if (a[0] == "grid" && a.size() >= 4) {
     check(one(a[1], {"coast", "inland"}), "unknown grid");
-    grid(a[2], a[3], a[1] == "inland");
+    grid(a[2], a[3], a[1] == "inland", vector<File>(a.begin() + 4, a.end()));
+  } else if (a[0] == "discover" && a.size() == 3) {
+    discover(a[1], a[2]);
   } else if (a[0] == "group" && a.size() >= 6) {
     auto plan = readJson(a[1]);
     auto base = basemap(a[2]);

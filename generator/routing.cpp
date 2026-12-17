@@ -747,6 +747,11 @@ void route(const J &plan, string source, const File &pbf, const File &out) {
   meta["url"] = url;
   meta["bytes"] = fs::file_size(pbf);
   meta["sha256"] = digest(pbf);
+  if (plan.contains("supplemental") && source == str(plan.at("supplemental"), "name")) {
+    const auto &extra = plan.at("supplemental");
+    check(meta.at("sha256") == extra.at("sha256") && meta.at("date") == extra.at("date"),
+          "supplementary snapshot differs from discovery manifest");
+  }
   meta["revisionSha256"] = digest(journal);
   save(out / (source + ".json"), serial(meta));
   std::cout << source << " " << meta["counts"] << " rejected "
@@ -790,7 +795,8 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
         p += count;
         string k = r[0];
         auto i = rows.find(k);
-        if (i == rows.end() || i->second.origin[0] < r[2][0]) {
+        if (i == rows.end() || i->second.origin[0] < r[2][0] ||
+            (i->second.origin[0] == r[2][0] && i->second.origin[1] > r[2][1])) {
           auto &o = rows[k];
           o = {k, std::move(r[1]), std::move(r[2]), fromWkb(r[3].get_binary())};
           if (r.size() == 5) {

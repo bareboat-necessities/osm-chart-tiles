@@ -30,6 +30,27 @@ echo '{"done":{"finished":true},"gaps":{"gap":2}}' > "$root/work"
 expect 'length==1 and .[0].key=="gap" and .[0].members==["gap","refresh"]' "$root/groups"
 "$exe" ready "$root/jobs" "$root/one" "$root/work" 0 > "$root/groups"
 expect 'length==0' "$root/groups"
+# Discovery is deterministic and sparse. An Arctic seamark and an ordinary
+# stream must not create detail cells. The independent snapshot must preserve
+# all existing regional job names and source ordinals.
+pbf discovery discovery
+"$exe" discover "$root/discovery.osm.pbf" "$root/discovery.json"
+expect '(.cells|map(.[0])) as $c |
+    ($c|index([-160,168]))!=null and ($c|index([60,300]))==null and
+    ($c|index([16,204]))!=null and ($c|index([18,204]))!=null and
+    ($c|index([24,208]))==null and ($c|index([32,208]))!=null' "$root/discovery.json"
+jq '.url="https://example.com/snapshot.osm.pbf"' "$root/discovery.json" > "$OSEA_CONFIG/supplemental.json"
+"$exe" plan "$root/supp-plan" "$root/supp-regions"
+"$exe" regions "$root/supp-plan" "$root/supp-checked"
+cmp "$root/supp-regions" "$root/supp-checked"
+jq -e --slurpfile prior "$regional" '
+    . as $p | $prior[0] as $old |
+    ($p.sourceOrder[:-1]==$old.sourceOrder) and
+    ($p.sourceOrder[-1]=="planet-maritime") and
+    all($old.jobs|keys[]; $p.jobs[.]!=null) and
+    any($p.jobs[].cells[]; .[0]==[-160,168] and .[1]==["planet-maritime"])
+' "$root/supp-regions" >/dev/null
+rm "$OSEA_CONFIG/supplemental.json"
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}

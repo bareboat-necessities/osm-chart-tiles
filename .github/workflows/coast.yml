@@ -11,6 +11,7 @@ on:
       - config/coast-grid.json
       - config/inland*.json
       - config/translation.json
+      - config/supplemental.json
       - generator/**
       - '!generator/packs.cpp'
       # Source verification runs in the regional workers. A reader fix
