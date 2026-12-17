@@ -664,6 +664,60 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   counts["classified"] = admitted;
   return result;
 }
+// Use shared OSM node IDs, not geographic proximity, so a bridge or two
+// touching envelopes cannot imply waterway connectivity.
+std::set<uint64_t> connectedWaterways(const File &pbf) {
+  struct Way {
+    uint64_t id;
+    size_t parent, size = 1;
+    bool seed;
+  };
+  vector<Way> ways;
+  std::unordered_map<uint64_t, size_t> owners;
+  auto root = [&](size_t i) {
+    while (ways[i].parent != i) {
+      ways[i].parent = ways[ways[i].parent].parent;
+      i = ways[i].parent;
+    }
+    return i;
+  };
+  auto merge = [&](size_t a, size_t b) {
+    a = root(a);
+    b = root(b);
+    if (a == b) return;
+    if (ways[a].size < ways[b].size) std::swap(a, b);
+    ways[b].parent = a;
+    ways[a].size += ways[b].size;
+    ways[a].seed |= ways[b].seed;
+  };
+  osmium::io::Reader reader(pbf.string(), osmium::osm_entity_bits::way);
+  while (auto buffer = reader.read()) {
+    for (auto &w : buffer.select<osmium::Way>()) {
+      const auto *kind = w.tags()["waterway"];
+      if (!kind || !one(kind, {"river", "canal", "fairway", "stream"})) continue;
+      auto t = tags(w);
+      if (str(t, "boat") == "no" || str(t, "intermittent") == "yes") continue;
+      bool evidence = false;
+      for (auto k : {"boat", "motorboat", "ship", "canoe", "navigable"})
+        evidence |= one(str(t, k), {"yes", "designated", "permissive"});
+      // Streams require explicit boating evidence; a connection alone
+      // does not mean that a small tributary is navigable.
+      if (string(kind) == "stream" && !evidence) continue;
+      bool seed = evidence || hasFeatureName(t) || string(kind) == "fairway";
+      auto i = ways.size();
+      ways.push_back({w.positive_id(), i, 1, seed});
+      for (auto &ref : w.nodes()) {
+        auto [it, inserted] = owners.try_emplace(ref.positive_ref(), i);
+        if (!inserted) merge(i, it->second);
+      }
+    }
+  }
+  reader.close();
+  std::set<uint64_t> result;
+  for (size_t i = 0; i < ways.size(); ++i)
+    if (ways[root(i)].seed) result.insert(ways[i].id);
+  return result;
+}
 void route(const J &plan, string source, const File &pbf, const File &out) {
   fs::create_directories(out);
   const auto &order = plan.at("sourceOrder");
@@ -747,12 +801,17 @@ void route(const J &plan, string source, const File &pbf, const File &out) {
   meta["url"] = url;
   meta["bytes"] = fs::file_size(pbf);
   meta["sha256"] = digest(pbf);
+  if (plan.contains("supplemental") && source == str(plan.at("supplemental"), "name")) {
+    const auto &extra = plan.at("supplemental");
+    check(meta.at("sha256") == extra.at("sha256") && meta.at("date") == extra.at("date"),
+          "supplementary snapshot differs from discovery manifest");
+  }
   meta["revisionSha256"] = digest(journal);
   save(out / (source + ".json"), serial(meta));
   std::cout << source << " " << meta["counts"] << " rejected "
             << meta["rejected"] << " seconds " << seconds(start) << std::endl;
 }
-Objects load(const File &root, const J &meta, Cell cell, const J &names) {
+Objects load(const File &root, const J &meta, Cell cell, const J &names, J *evidence) {
   Objects rows;
   for (auto &n : names) {
     string name = n;
@@ -790,7 +849,20 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
         p += count;
         string k = r[0];
         auto i = rows.find(k);
-        if (i == rows.end() || i->second.origin[0] < r[2][0]) {
+        if (evidence && i != rows.end() && i->second.origin[0] == r[2][0]) {
+          add(*evidence, "equalRevisionCopies");
+          if (i->second.tags != r[1] || i->second.origin[3] != r[2][3])
+            add(*evidence, "revisionConflicts");
+          // Equal revision geometry may differ when an extract clipped a
+          // boundary or has stale member coordinates. Report it without
+          // silently unioning incompatible shapes or inventing a new version.
+          auto geometry = fromWkb(r[3].get_binary());
+          auto equal = GEOSEqualsExact_r(ctx(), i->second.geometry.get(), geometry.get(), 1e-7);
+          check(equal != 2, "overlap geometry comparison");
+          if (!equal) add(*evidence, "geometryConflicts");
+        }
+        if (i == rows.end() || i->second.origin[0] < r[2][0] ||
+            (i->second.origin[0] == r[2][0] && i->second.origin[1] > r[2][1])) {
           auto &o = rows[k];
           o = {k, std::move(r[1]), std::move(r[2]), fromWkb(r[3].get_binary())};
           if (r.size() == 5) {

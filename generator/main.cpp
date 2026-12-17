@@ -76,7 +76,7 @@ int main(int argc, char **argv) try {
           "usage: osea-translate route PLAN SOURCE PBF OUT | build PLAN JOB "
           "CACHE ROUTED OUT [WORKERS] [LEVEL] | windows CACHE OUT [REGIONS...] "
           "[--bathymetry] | plan | regions | remaining REGIONS CATALOG | ready | group | pack | assemble | batch | "
-          "audit | validate | preview | measure | bindings");
+          "audit | validate | preview | measure | bindings | discover PBF EVIDENCE");
   }
   return 0;
 } catch (const std::exception &e) {

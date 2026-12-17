@@ -66,14 +66,22 @@ dispatch() {
     jq -er '.workflow_run_id|numbers' <<< "$result"
 }
 # A production run may start with fewer working cells than the published
-# bands. Repack once when the last missing published cell returns, even
-# while unrelated regional refreshes are still queued. The scale publisher
+# bands or a newly expanded frozen footprint. Repack once when every
+# previously published and newly expected cell is available, even while
+# unrelated regional refreshes are still queued. The scale publisher
 # independently checks coverage against the live public catalog again.
 watch_public_coverage() {
     local index=$state/public-start.json
     if open_release "$public_tag" read &&
        jq -e 'has("catalog.json")' "$state/assets/$public_tag" >/dev/null; then
         retry download_asset "$public_tag" catalog.json "$index" || return 0
+        frozen_coverage > "$state/public-expected.json"
+        jq -e --slurpfile expected "$state/public-expected.json" '
+            select((.sourceRegions|type)=="object" and
+                   (.sourceRegions|length)==.sourceCellCount) |
+            {sourceRegions:(.sourceRegions+$expected[0].sourceRegions),tiles:[]} |
+            .sourceCellCount=(.sourceRegions|length)' "$index" > "$index.union"
+        mv "$index.union" "$index"
     else
         frozen_coverage > "$index"
     fi

@@ -212,10 +212,13 @@ struct Product {
       }
     check(keys(before) == keys(old.at("sources")), "missing retained evidence");
     set<string> kept;
+    map<string, set<string>> retainedTiles;
     for (auto &t : old.at("tiles"))
-      if (!ids.contains(str(t, "id"))) {
+      if (!ids.contains(str(t, "id")) &&
+          (!cat.contains("maxLatitude") || t.at("bounds").at(1) < cat.at("maxLatitude"))) {
         string region = t.at("region");
         kept.insert(region);
+        retainedTiles[region].insert(str(t, "id"));
         check(!cat.at("sources").contains(region),
               "partial replacement " + region);
         cat["tiles"].push_back(t);
@@ -235,6 +238,13 @@ struct Product {
     for (auto &key : kept) {
       for (auto k : {"sources", "regions", "availability"})
         cat[k][key] = old.at(k).at(key);
+      if (cat.contains("maxLatitude") && cat["regions"][key].contains("tiles")) {
+        auto &listed = cat["regions"][key]["tiles"];
+        const auto &actual = retainedTiles.at(key);
+        std::erase_if(listed.get_ref<J::array_t &>(), [&](const J &id) {
+          return !actual.contains(id.get<string>());
+        });
+      }
       reports[key] = std::move(before.at(key));
       auto &s = cat["sources"][key];
       if (key == "offshore")
@@ -282,6 +292,9 @@ struct Product {
     cat["pilot"] = plan.at("pilot");
     for (auto k : {"sourceOrder", "inlandIndexSha256", "inlandPolicySha256"})
       cat[k] = plan.at(k);
+    if (plan.contains("maxLatitude")) cat["maxLatitude"] = plan.at("maxLatitude");
+    if (plan.contains("inlandAdditionsSha256"))
+      cat["inlandAdditionsSha256"] = plan.at("inlandAdditionsSha256");
     check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");
     set<string> pending{"offshore"};
     for (auto &j : keys(plan.at("jobs")))
@@ -306,7 +319,14 @@ struct Product {
             auto &meta = cat.at("sourceInventory").at(name);
             check(meta.at("url") == plan.at("sources").at(name),
                   "wrong source revision");
-            dates.insert(meta.at("date").get<string>());
+            if (plan.contains("supplemental") &&
+                name == str(plan.at("supplemental"), "name")) {
+              check(meta.at("sha256") == plan.at("supplemental").at("sha256") &&
+                        meta.at("date") == plan.at("supplemental").at("date"),
+                    "unverified supplementary snapshot");
+            } else {
+              dates.insert(meta.at("date").get<string>());
+            }
           }
       }
     check(dates.size() <= 1, "mixed replication timestamps");
