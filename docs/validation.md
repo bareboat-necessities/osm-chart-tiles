@@ -8,7 +8,7 @@ Every public-band build produces a `v5-validation` CI artifact and the
 same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`
 on the verified catalog to reproduce the counts, pack bytes, ingestion
 rejections, and per-band feature fragment counts. Logical view referenced
-bytes overlap for bands 4–6. Only `downloadBytes` counts each pack once.
+bytes overlap for bands 4 and 5. Only `downloadBytes` counts each pack once.
 A feature split across cells is counted as fragments, not as unique objects.
 A source-only or surface-only classification is evidence of processed OSM,
 never evidence that a waterway is safe or surveyed.

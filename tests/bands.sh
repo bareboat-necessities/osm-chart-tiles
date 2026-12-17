@@ -134,20 +134,20 @@ for scale in 90000 22000 5000; do
     expect 'length>0' "$root/shore-$scale"
     if (( scale==5000 )); then cmp "$root/shore-22000" "$root/shore-$scale"; fi
 done
-expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
+expect '.bands[4].above==0 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
   .coveragePolicy==2 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
-expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
+expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
     ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
   ([.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
-  ([.tiles[]|select(.id|startswith("b4_"))|.features|length]==[3,3])' "$index"
-for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:6; do
+  ([.tiles[]|select(.id|startswith("b4_"))|.features|length]==[2,2])' "$index"
+for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:5 5000:5; do
     scale=${pair%:*}
     dir=$root/s$scale
     "$charts" "$index" --scale "$scale" --bounds 4.05 52.05 4.08 52.08 --extract "$dir" --dump |
@@ -156,8 +156,15 @@ for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 6500
 done
 "$charts" "$index" --scale 1 --features-only --dump | jq -s 'sort_by(.id,.paths)' > "$root/actual"
 jq '[.[]|select(.attributes.scaleMinimum)]|sort_by(.id,.paths)' "$root/rows" > "$root/expected"
-cmp "$root/actual" "$root/expected"
-for bad in '.format=3 | .schema=3' '.tiles[0].features=3' '.tiles[-1].features=[1]' '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
+# Harbor keeps passage promotions even at close zoom. Only SCAMIN can
+# increase. Every original path, attribute, link and inspection row survives.
+jq -e --slurpfile expected "$root/expected" '
+    . as $actual | $expected[0] as $source |
+    length==($source|length) and all(keys[]; . as $i |
+        ($actual[$i].attributes.scaleMinimum >= $source[$i].attributes.scaleMinimum) and
+        ($actual[$i]|del(.attributes.scaleMinimum)) == ($source[$i]|del(.attributes.scaleMinimum)))
+' "$root/actual" >/dev/null
+for bad in '.tiles[-1].features=[1,2,3]' '.format=3 | .schema=3' '.tiles[0].features=3' '.tiles[-1].features=[1]' '.bands[1].above=5' '.tiles[0].id="b6_0_0.osea"' '.tiles[0].offset=1' '.assets[].url="other"'; do
     jq "$bad" "$index" > "$root/bad.json"
     reject "$charts" "$root/bad.json" --catalog-only
 done
@@ -193,6 +200,13 @@ check_bands "$state/active.json" "$index"
         def broad: [.tiles[]|select(.id|startswith("b4_")|not)];
         broad==($full[0]|broad)' "$limited" >/dev/null
 )
+# A band table change must preserve broad slices and both detail endpoints.
+jq '.bands[4].above=100 | .bands+=[{above:0}] |
+    (.tiles[]|select(.id|startswith("b4_")).features) |= [.[0],.[0],.[1]]' "$index" > "$root/other-table"
+compare_bands "$root/other-table" "$index"
+reject check_bands "$index" "$root/other-table"
+jq '(.tiles[]|select(.id|startswith("b4_")).features[-1]) += 1' "$root/other-table" > "$root/more-detail"
+reject compare_bands "$root/more-detail" "$index"
 jq 'del(.tiles[0])' "$index" > "$root/missing.json"
 reject check_bands "$state/active.json" "$root/missing.json"
 jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.json"
@@ -388,7 +402,7 @@ expect '(.tiles|length)==2' "$root/edge-work/catalog.json"
 "$exe" bands "$root/edge-work" "$root" "$root/edge-bands"
 expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-450000000_520000000.osea"] and
     ([.tiles[]|select(.id|startswith("b1_"))]|length)==19 and
-    [.tiles[]|select(.id|test("^b[3-6]_"))|.id] ==
+    [.tiles[]|select(.id|test("^b[3-5]_"))|.id] ==
     ["b3_-450000000_512500000.osea","b4_-450000000_520000000.osea"]' "$root/edge-bands/catalog.json"
 
 # The public limit is exactly 75° N. A working Arctic cell must not become
