@@ -1,3 +1,4 @@
+#include "buildings.hpp"
 #include "pipeline.hpp"
 #include "bands.hpp"
 #include "shore_index.hpp"
@@ -156,6 +157,52 @@ Geo metres(Raw g, XY center) {
       },
       &center));
 }
+// Index the padded input before shoreline filtering or tag removal. Even a
+// discarded inland building can disqualify its neighbour in this cell.
+struct Buildings {
+  const double buildingClearanceMetres = policy.at("buildingClearanceMetres");
+  std::unique_ptr<GEOSSTRtree, void (*)(GEOSSTRtree *)> tree{
+      GEOSSTRtree_create_r(ctx(), 10),
+      [](GEOSSTRtree *t) { GEOSSTRtree_destroy_r(ctx(), t); }};
+  vector<Object *> matches;
+
+  explicit Buildings(const vector<Object *> &objects) {
+    check(bool(tree), "building index");
+    for (auto *o : objects)
+      if (buildingFootprint(o->tags) && dim(o->geometry.get()) == 2)
+        GEOSSTRtree_insert_r(ctx(), tree.get(), o->geometry.get(), o);
+  }
+
+  bool isolated(const Object &o) {
+    auto g = o.geometry.get();
+    auto b = extent(g);
+    XY origin{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
+    // Conservative angular search envelope; test the actual polygon gap
+    // in a local projection centred on the same footprint in every cell.
+    double dy = buildingClearanceMetres / 110000.;
+    double lat = std::max(std::abs(b[1]), std::abs(b[3])) + dy;
+    double dx = dy / std::max(.000001, std::cos(lat * .017453292519943));
+    auto search = rect(pad(b, dx, dy));
+    matches.clear();
+    GEOSSTRtree_query_r(
+        ctx(), tree.get(), search.get(),
+        [](void *item, void *data) {
+          static_cast<vector<Object *> *>(data)->push_back(static_cast<Object *>(item));
+        },
+        &matches);
+    Geo footprint;
+    for (auto *other : matches) {
+      if (other == &o) continue;
+      if (!footprint) footprint = metres(g, origin);
+      auto neighbour = metres(other->geometry.get(), origin);
+      auto close = GEOSDistanceWithin_r(ctx(), footprint.get(), neighbour.get(),
+                                        buildingClearanceMetres);
+      check(close != 2, "building distance");
+      if (close) return false;
+    }
+    return true;
+  }
+};
 // Distance to the nearest shoreline is 1-Lipschitz in local metric space.
 // Accept or discard a whole interval when its midpoint proves the bound.
 // Subdivide only uncertain intervals, merging adjacent runs so no sampling
@@ -456,6 +503,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   auto shore = metres(boundary(land).get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
+  Buildings buildings(candidates);
   Objects roads;
   for (auto *op : candidates) {
     auto &o = *op;
@@ -506,7 +554,16 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
         reject("outside-building-band");
         continue;
       }
+      bool special = protectedBuilding(t);
+      if (!special && !buildings.isolated(o)) {
+        reject("nearby-building");
+        continue;
+      }
       for (auto it = t.begin(); it != t.end();) {
+        if (special && protectedTag(t, it.key())) {
+          ++it;
+          continue;
+        }
         if (!one(it.key(), {"building", "height", "building:levels",
                             "building:material"})) {
           add(stats["excluded"], "building-privacy/" + it.key());

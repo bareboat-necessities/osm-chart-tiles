@@ -1,3 +1,4 @@
+#include "buildings.hpp"
 #include "bands.hpp"
 #include "dense_cities.inc"
 
@@ -26,7 +27,7 @@ struct Bin {
 };
 
 bool ordinary(const J &tags) {
-  if (!tags.contains("building")) return false;
+  if (!tags.contains("building") || protectedBuilding(tags)) return false;
   // Only the stripped context records created by translate.cpp qualify.
   for (auto &[key, value] : tags.items())
     if (!one(key, {"building", "building:levels", "building:material", "height"}))

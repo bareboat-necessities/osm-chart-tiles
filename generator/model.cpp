@@ -1,3 +1,4 @@
+#include "buildings.hpp"
 #include "native.hpp"
 #include <charconv>
 #include <numeric>
@@ -169,8 +170,7 @@ Roles classify(const J &t) {
   auto &power = str(t, "power");
   auto &shop = str(t, "shop");
   auto &b = str(t, "building");
-  bool building =
-      !one(b, {"", "no", "construction", "roof", "ruins", "demolished"});
+  bool building = buildingFootprint(t);
   // Most urban footprints carry just the building and address tags. Never
   // shortcut a structure whose building value itself identifies a landmark.
   if (building &&
