@@ -140,10 +140,10 @@ set<Cell> inlandMask(File cache, const J &p) {
   return work;
 }
 } // namespace
-void grid(const File &cache, const File &target, bool inland, const vector<File> &evidence) {
+void grid(const File &cache, const File &target, bool inland, const vector<File> &evidence, bool additions) {
   GDALAllRegister();
   auto coast = cfg("coast"), p = inland ? cfg("inland") : coast;
-  auto work = inland ? inlandMask(cache, p) : coastMask(cache, p);
+  auto work = additions ? set<Cell>{} : inland ? inlandMask(cache, p) : coastMask(cache, p);
   // Optional discovery manifests come from dependency-complete OSM PBFs.
   // The pinned grid still assigns every cell through the Geofabrik index.
   J discovery = J::array();
@@ -168,6 +168,14 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
         for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
           work.erase({x, run.at(0)});
   }
+  if (additions) {
+    check(inland && !evidence.empty(), "additional grid requires inland evidence");
+    auto baseline = cfg("inland-grid");
+    for (const auto &row : baseline.at("coverage"))
+      for (const auto &run : row.at(1))
+        for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
+          work.erase({x, run.at(0)});
+  }
   set<string> needed;
   for (auto &v : coast.at("sourceGroups"))
     for (string k : v)
@@ -179,7 +187,7 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
   }
   auto idx = cache / "geofabrik.json";
   auto data = readJson(idx);
-  J doc = {{"indexSha256", digest(idx)}, {"policySha256", signature(p)}};
+  J doc = {{"indexSha256", digest(idx)}, {"policySha256", signature(p)}, {"coverage", J::array()}};
   if (!discovery.empty()) doc["discovery"] = std::move(discovery);
   struct Source {
     Box b;
@@ -230,8 +238,11 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
       used.insert(names.begin(), names.end());
     }
   }
-  for (auto &k : keys(doc.at("urls")))
-    check(used.contains(k), "unused source " + k);
+  if (additions)
+    doc.erase("urls");
+  else
+    for (auto &k : keys(doc.at("urls")))
+      check(used.contains(k), "unused source " + k);
   for (auto &[names, coords] : groups) {
     std::sort(coords.begin(), coords.end());
     J runs = J::array();

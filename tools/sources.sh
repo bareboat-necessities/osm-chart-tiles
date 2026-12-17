@@ -153,7 +153,7 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
         grid)
             mkdir -p "$3"
             fetch "$(jq -r .index "$config/coast.json")" "$3/geofabrik.json" "" 25165824
-            if [[ $2 == coast ]]; then surface "$3"; else
+            if [[ $2 == coast ]]; then surface "$3"; elif [[ $2 == inland ]]; then
                 for key in rivers_lake_centerlines lakes; do
                     fetch "$(jq -r .selection.base "$config/inland.json")$key.zip" "$3/$key.zip" "$(jq -r --arg k "$key" '.selection[$k]' "$config/inland.json")"
                 done

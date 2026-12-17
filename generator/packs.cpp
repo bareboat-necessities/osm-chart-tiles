@@ -282,6 +282,8 @@ struct Product {
     cat["pilot"] = plan.at("pilot");
     for (auto k : {"sourceOrder", "inlandIndexSha256", "inlandPolicySha256"})
       cat[k] = plan.at(k);
+    if (plan.contains("inlandAdditionsSha256"))
+      cat["inlandAdditionsSha256"] = plan.at("inlandAdditionsSha256");
     check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");
     set<string> pending{"offshore"};
     for (auto &j : keys(plan.at("jobs")))

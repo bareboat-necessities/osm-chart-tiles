@@ -54,6 +54,20 @@ jq -e --slurpfile prior "$regional" '
     any($p.jobs[].cells[]; .[0]==[-160,168] and .[1]==["planet-maritime"])
 ' "$root/supp-regions" >/dev/null
 rm "$OSEA_CONFIG/supplemental.json"
+# New inland grid cells use independent stable jobs, keeping old region IDs
+# and their assigned cells unchanged.
+jq '{policySha256,coverage:[[[ "saarland" ],[[198,28,29]]]]}' "$OSEA_CONFIG/inland-grid.json" > "$OSEA_CONFIG/inland-additions.json"
+"$exe" plan "$root/added-plan" "$root/added-regions"
+"$exe" regions "$root/added-plan" "$root/added-checked"
+cmp "$root/added-regions" "$root/added-checked"
+jq -e --slurpfile prior "$regional" '
+    . as $p | $prior[0] as $old |
+    ($p.sourceOrder==$old.sourceOrder) and
+    all($old.jobs|keys[]; $p.jobs[.]==$old.jobs[.]) and
+    any($p.jobs|to_entries[]; (.key|startswith("inland-added-")) and
+         any(.value.cells[]; .[0]==[28,198] and .[1]==["saarland"]))
+' "$root/added-regions" >/dev/null
+rm "$OSEA_CONFIG/inland-additions.json"
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}

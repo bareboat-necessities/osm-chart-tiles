@@ -43,7 +43,7 @@ Discovery never infers survey quality, safe depths or navigability from tags.
 
 Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
 EVIDENCE...` or the coastal selector. The selector intersects the evidence
-with the regional source polygons and retains existing Natural Earth controls.
+with the regional source polygons and retains existing Natural Earth controls. The Discover European waterways workflow scans each pinned Geofabrik source and produces an additive grid artifact. The planner accepts that artifact as `config/inland-additions.json` and groups additional cells separately so existing regional ownership remains stable.
 
 For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
 source, with SHA-256 and replication date checked before ingestion and

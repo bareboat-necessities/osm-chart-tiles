@@ -1,0 +1,109 @@
+name: Discover European waterways
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/v4-coverage]
+    paths:
+      - .github/workflows/discovery.yml
+permissions:
+  contents: read
+concurrency:
+  group: waterway-discovery-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      sources: ${{ steps.plan.outputs.inputs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-packages
+      - run: bash tools/bands.sh compile
+      - id: plan
+        run: ./osea-translate plan plan.json regions.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discovery-tools
+          path: |
+            plan.json
+            osea-translate
+            osea-inspect
+            runtime-debs/
+          retention-days: 7
+          if-no-files-found: error
+  scan:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: discovery-tools
+      - env:
+          SOURCE: ${{ matrix.source }}
+        run: |
+          bash tools/native-runtime.sh bands
+          source tools/ubuntu.sh
+          ubuntu_apt update -qq
+          ubuntu_apt install -y osmium-tool
+          bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
+          date=$(osmium fileinfo -g header.option.osmosis_replication_timestamp region.osm.pbf)
+          osmium tags-filter region.osm.pbf \
+            nwr/waterway=river,canal,stream,fairway,lock_gate,riverbank,dock,tidal_channel,basin \
+            nwr/natural=water nwr/water nwr/landuse=reservoir,basin nwr/leisure=marina,slipway \
+            nwr/boat=yes,designated,permissive nwr/motorboat=yes,designated,permissive \
+            nwr/ship=yes,designated,permissive nwr/canoe=yes,designated,permissive nwr/route=ferry \
+            --output-header=osmosis_replication_timestamp="$date" -o water.osm.pbf
+          ./osea-translate discover water.osm.pbf "$SOURCE.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waterway-${{ matrix.source }}
+          path: ${{ matrix.source }}.json
+          retention-days: 7
+          if-no-files-found: error
+  aggregate:
+    needs: [plan, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: discovery-tools
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: waterway-*
+          path: evidence
+          merge-multiple: true
+      - run: |
+          bash tools/native-runtime.sh bands
+          mapfile -t names < <(jq -r '.sourceOrder[]' plan.json)
+          manifests=()
+          for name in "${names[@]}"; do
+            [[ -s "evidence/$name.json" ]]
+            manifests+=("evidence/$name.json")
+          done
+          bash tools/sources.sh grid inland-additions cache inland-additions.json "${manifests[@]}"
+          jq '[.coverage[][1][]|.[2]-.[1]]|add//0' inland-additions.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inland-additions
+          path: inland-additions.json
+          retention-days: 7
+          if-no-files-found: error

@@ -317,7 +317,7 @@ void publishBands(const File &src, const File &cache, const File &out,
            {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
                  "targetFC", "fcVerified", "progress", "sourceInventory",
-                 "sourceOrder", "sources", "bindingIndex"})
+                 "sourceOrder", "sources", "bindingIndex", "inlandAdditionsSha256"})
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
   // A grouped chart may draw records from multiple regional generations.
   // Resolve the original quarter-degree cell before interpreting its indices.

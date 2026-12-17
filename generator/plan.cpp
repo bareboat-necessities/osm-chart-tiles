@@ -56,6 +56,16 @@ J pinned(string pilot, string day) {
   };
   unpack(coast, record);
   unpack(inland, record);
+  if (fs::exists(config / "inland-additions.json")) {
+    auto additions = cfg("inland-additions");
+    check(additions.at("policySha256") == signature(ext), "regenerate inland additions");
+    unpack(additions, [&](Cell c, const Names &inputs) {
+      check(c[1] < 300 && std::ranges::all_of(inputs, [&](const string &n) {
+                  return urls.contains(n);
+                }), "unplanned inland inputs");
+      record(c, inputs);
+    });
+  }
   auto required = [&](Cell cell) {
     check(seen.contains(cell), "missing inland/control window");
   };
@@ -76,6 +86,8 @@ J pinned(string pilot, string day) {
               {"inlandPolicySha256", inland.at("policySha256")},
               {"inlandIndexSha256", inland.at("indexSha256")},
               {"pilot", pilot.empty() ? J(nullptr) : J(pilot)}};
+  if (fs::exists(config / "inland-additions.json"))
+    result["inlandAdditionsSha256"] = digest(config / "inland-additions.json");
   for (auto &name : names)
     if (used.contains(name)) {
       string url = urls.at(name);
@@ -162,6 +174,9 @@ J pinned(string pilot, string day) {
 J regional(J plan) {
   set<Cell> coast;
   unpack(cfg("coast-grid"), [&](Cell c, auto &) { coast.insert(c); });
+  set<Cell> added;
+  if (fs::exists(config / "inland-additions.json"))
+    unpack(cfg("inland-additions"), [&](Cell c, auto &) { added.insert(c); });
   map<pair<string, Names>, vector<Work>> groups;
   for (auto &job : plan.at("jobs"))
     for (auto &v : job.at("cells")) {
@@ -172,7 +187,11 @@ J regional(J plan) {
       // during progressive publication.
       if (group.size() > 1 && plan.contains("supplemental"))
         std::erase(group, str(plan.at("supplemental"), "name"));
-      groups[{coast.contains(c) ? "" : "inland-", group}].push_back({c, inputs});
+      string prefix = coast.contains(c) ? "" : "inland-";
+      if (added.contains(c))
+        prefix = "inland-added-" + std::to_string(int(std::floor(c[0] / 4.))) +
+                 "_" + std::to_string(int(std::floor(c[1] / 4.))) + "-";
+      groups[{prefix, group}].push_back({c, inputs});
     }
   auto &jobs = plan["jobs"];
   jobs = J::object();
@@ -310,8 +329,8 @@ bool planning(const Names &a) {
           "unexpected producer plan");
     save(a[2], serial(regional(std::move(p))));
   } else if (a[0] == "grid" && a.size() >= 4) {
-    check(one(a[1], {"coast", "inland"}), "unknown grid");
-    grid(a[2], a[3], a[1] == "inland", vector<File>(a.begin() + 4, a.end()));
+    check(one(a[1], {"coast", "inland", "inland-additions"}), "unknown grid");
+    grid(a[2], a[3], a[1] != "coast", vector<File>(a.begin() + 4, a.end()), a[1] == "inland-additions");
   } else if (a[0] == "discover" && a.size() == 3) {
     discover(a[1], a[2]);
   } else if (a[0] == "group" && a.size() >= 6) {

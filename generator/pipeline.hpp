@@ -32,7 +32,7 @@ inline string bytes(const File &file, size_t limit = 128u << 20) {
   return data;
 }
 string signature(const J &);
-void grid(const File &, const File &, bool, const vector<File> & = {});
+void grid(const File &, const File &, bool, const vector<File> & = {}, bool = false);
 void discover(const File &, const File &);
 J schedule(const J &plan, const J &sources, const J &work, size_t count);
 bool planning(const Names &);
