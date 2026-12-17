@@ -299,4 +299,63 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
       }
     }
 }
+// Classify complete inland polygons before constructing land holes and the
+// shoreline index. Use the same padded evidence on both sides of a seam.
+void selectLakes(vector<Object *> &objects, vector<Object *> &waters,
+                 Box window, J &stats) {
+  auto limits = policy.at("lakeAreasMetres2").get<std::array<double, 4>>();
+  check(limits.front() > 0 && std::ranges::is_sorted(limits), "lake areas");
+  Index evidence;
+  auto nautical = [](const Object &o) {
+    auto &t = o.tags;
+    return o.riverScale > 0 || o.riverScale == -1 || boatEvidence(t) ||
+        one(str(t, "water"), {"canal", "dock", "lagoon", "lock", "tidal_channel"}) ||
+        one(str(t, "waterway"), {"fairway", "dock", "marina", "lock_gate", "tidal_channel"}) ||
+        one(str(t, "leisure"), {"marina", "slipway"}) ||
+        one(str(t, "route"), {"ferry", "shipping"}) ||
+        one(str(t, "tidal"), {"yes", "true", "1"}) || t.contains("mooring") ||
+        t.contains("harbour") || t.contains("anchorage") ||
+        std::ranges::any_of(t.items(), [](auto &kv) { return kv.key().starts_with("seamark:"); }) ||
+        std::ranges::any_of(o.roles, [](auto &r) {
+          return r.near == -1 || one(r.kind, {"Bridge", "CableSubmarine", "CableOverhead",
+              "ShorelineConstruction", "CautionArea", "FoulGround", "Sounding",
+              "osea:Shoal", "RestrictedArea", "HarbourFacility", "FerryRoute",
+              "Fairway", "Berth", "MooringArea", "AnchorageArea", "Wreck",
+              "Obstruction", "UnderwaterAwashRock", "LockBasin", "DockArea",
+              "FloatingDock", "NavigationLine", "SmallCraftFacility"});
+        });
+  };
+  for (auto *o : objects) {
+    o->lakeScale = 0;
+    if (nautical(*o)) evidence.insert(o);
+  }
+  std::erase_if(waters, [&](Object *o) {
+    auto &t = o->tags;
+    if (!one(str(t, "water"), {"lake", "pond", "reservoir"}) &&
+        str(t, "landuse") != "reservoir") return false;
+    auto g = o->geometry.get();
+    auto b = o->fullArea ? o->box : extent(g);
+    double size = (o->fullArea ? o->fullArea : area(g)) * 111320. * 111320. *
+                  std::cos((b[1] + b[3]) * .008726646259971648);
+    if (size >= limits[3] || nautical(*o)) return false;
+    // Long thin lakes may extend beyond the available context. Never
+    // discard one on partial evidence from just one end.
+    if (b[2] - b[0] >= (window[2] - window[0] - .25) * .5 ||
+        b[3] - b[1] >= (window[3] - window[1] - .25) * .5) return false;
+    for (auto *other : evidence.query(g))
+      if (intersects(g, other->geometry.get())) return false;
+    if (size >= limits[1] || (size >= limits[0] && hasFeatureName(t))) {
+      o->lakeScale = size >= limits[2] ? 200000 : 65000;
+      return false;
+    }
+    std::erase_if(o->roles, [](auto &r) {
+      return one(r.kind, {"Lake", "osea:Water", "SeaAreaNamedWaterArea"});
+    });
+    if (o->roles.empty()) {
+      add(stats, "candidates");
+      add(stats["rejections"], "minor-lake");
+    }
+    return true;
+  });
+}
 } // namespace chart

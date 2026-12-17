@@ -249,8 +249,11 @@ void orderInputs(Names &inputs, const map<string, size_t> &missing) {
 // A plan can have full geographic coverage while still awaiting fresh data.
 // Only exact, complete regions from this plan can be skipped.
 J remaining(const J &plan, const File &catalog) {
-  validateCatalog(catalog);
-  auto live = readJson(catalog);
+  J live = {{"sources", J::object()}, {"tiles", J::array()}};
+  if (catalog != "-") {
+    validateCatalog(catalog);
+    live = readJson(catalog);
+  }
   auto identity = hash(serial(plan));
   const auto &sources = live.at("sources");
   auto current = [&](const string &key) {

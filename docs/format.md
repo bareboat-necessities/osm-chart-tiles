@@ -1,6 +1,6 @@
-# OSEA 4 scale charts
+# OSEA 5 scale charts
 
-The public entry point is `tiles-europe-catalog-v4/catalog.json`. Both `format` and `schema` must equal 4. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
+The public entry point is `tiles-europe-catalog-v5/catalog.json`. Both `format` and `schema` must equal 5. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
 
 ## Physical charts and views
 
@@ -18,7 +18,7 @@ The public grid is half open at the north and east edges of `[-30,30,60,75]`. Th
 
 ## Public header and directory
 
-The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 4, a bit mask with bit `band−1` for each supplied view, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
+The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 5, a bit mask with bit `band−1` for each supplied view, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
 
 | Byte | Field |
 |---|---|
@@ -29,23 +29,27 @@ The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 4, a bit mask
 | 36, 40 | Compressed and decoded sizes of the core stream |
 | 44 | Original Berthing SCAMIN, otherwise the effective SCAMIN for broad charts |
 
-Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[4, strings, rows, approachMask]`. Supplementary inspection data are `[4, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
+Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[5, strings, rows, approachMask]`. Supplementary inspection data are `[5, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
 
 The [vocabulary](../include/osea/vocabulary.hpp) assigns explicit unsigned IDs per domain. IDs are append-only. Encode a known symbol as a positive CBOR integer. For an unlisted spelling use `[0, index]` where the index identifies a string in this frame, starting at zero. Bare zero, invalid indices, unknown positive IDs, duplicate keys after expansion and duplicate numeric assignments are errors. The wire encoding is independent of the C++ enum layout. CBOR uses the shortest available unsigned integer encoding.
 
-The standalone reader exports the [producer and product identities](../include/osea/identity.hpp) and all five vocabulary domains. `Feature::classCode` and `Association::code` carry the typed IDs alongside the original text. Known spellings in a literal escape resolve to the same IDs. Future spellings remain `Literal` with their exact text. Consumers can use `vocabulary::spelling` for attribute and source keys. Catalog IDs are separate from wire codes.
+The standalone reader exports the [producer and product identities](../include/osea/identity.hpp) and the vocabulary domains. `Feature::classCode` and `Association::code` carry the typed IDs alongside the original text. Known spellings in a literal escape resolve to the same IDs. Future spellings remain `Literal` with their exact text. Consumers can use `vocabulary::spelling` for attribute and source keys. Catalog IDs are separate from wire codes.
 
 | Row position | Meaning |
 |---|---|
-| 0 | Feature ID as text |
+| 0 | Feature identity as described below |
 | 1 | Class symbol |
 | 2 | Flat alternating attribute symbols and typed values. Nested keys stay literal. Absent keys and explicit nulls are distinct. |
-| 3 | Flat alternating source symbols and string indices. OSM values retain their original spelling and script. |
+| 3 | Flat alternating source symbols and coded values. OSM values retain their original spelling and script. |
 | 4 | Flat alternating association symbols and target IDs, preserving order |
 | 5–6 | E7 anchor pair or null, followed by the ownership boolean |
 | 7–8 | Geometry and real shoreline byte strings |
 
-The core source fields include names, translations and seamark tags. Each inspection row contains the other OSM tags, revision provenance and the visibility reason as `[0, index]` or `[reasonID, extent]`. Coded reasons expand to the fixed prefix and ` extent <extent>m range 0.000000NM`. The reader uses the local threshold for Berthing and for a record already visible throughout the selected band. It adds the passage visibility suffix only when applying a promoted threshold. Thematic SCAMIN comes from the directory. Duplicate attributes or tags are invalid.
+The core contains names, translations and seamark tags. Inspection rows are pairs of supplementary tags and revision provenance. SCAMIN stays in the directory. No visibility explanation is stored.
+
+Feature and association identities with an OSM prefix use `[4 × id + kind, suffixIndex]`. Kind 0 means node, 1 means way and 2 means relation. The suffix includes the slash before the class. Other identities use text. A revision tuple contains the OSM version, source ordinal, UTC Unix seconds (null when absent) and a flat list of alternating packed member identities and roles. Foundation rows use an empty tuple.
+
+Each tag value is either a positive integer in the key's domain in `valueDomains()` or a negative integer equal to −1 minus its string pool index. Member roles use the @member domain. Append values in order. The reader rejects invalid codes and preserves exact spelling for uncoded values, including names in any script. Duplicate keys after expansion are invalid.
 
 Geometry uses unsigned LEB128. Each byte string starts with a path count. Each path begins with `4 × point count + kind`, using the kinds described below. Start each path at (0, 0). An even command gives twice the ZigZag longitude delta, followed by the ZigZag latitude delta. Append the resulting E7 point to the frame's literal table. An odd command gives twice a zero-based literal index plus one. The next integer is twice a run length plus a reverse bit. Copy at least two existing literals in that direction. Only literal points enter the table. The final copied coordinate becomes the next delta origin. Counts, closure, coordinate ranges, references and exact end positions are checked.
 
@@ -65,9 +69,9 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Geographic releases
 
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v4-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v5-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
 
-The generator reads its separate working index from `tiles-europe-build/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
+The generator reads its separate working index from `tiles-europe-build-v5/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v5-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 
 ### Reuse across releases
 
@@ -113,12 +117,12 @@ Use definite-length canonical CBOR. Integers are mathematical values using stand
 | 2 | Typed attribute map. Complex values are maps, repeated values are arrays, null is explicit unknown, absent keys remain absent |
 | 3 | Source dictionary of [interned key, interned value] pairs, always strings |
 | 4 | List of [association type, target ID] text pairs |
-| 5 | [revision, region input index, UTC timestamp, ordered relation member pairs] or [] for foundation |
+| 5 | [revision, region input index, UTC Unix seconds or null, ordered relation member pairs] or [] for foundation |
 | 6 | Absolute [lonE7, latE7] logical anchor or null |
 | 7 | Boolean symbol owner flag |
 | 8 | Geometry paths |
 | 9 | True boundary line paths |
-| 10 | Visibility rationale as text |
+| 10 | Boolean flag for ordinary waterfront context |
 
 Paths are flat arrays `[kind, dx, dy, ...]`. Restart the accumulator at (0, 0) for every path. The first pair is absolute. Kind 0 contains one point. Kind 1 contains a line with at least two vertices. Kind 2 starts a new polygon and each subsequent kind 3 ring is a hole of that polygon. Rings repeat their first point. Longitude fits ±1,800,000,000 and latitude ±900,000,000. Within-tile deltas fit i32. Use 64-bit accumulators and check every addition.
 

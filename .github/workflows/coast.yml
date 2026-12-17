@@ -108,8 +108,14 @@ jobs:
           if [[ -z "$PILOT" && "$PUBLISH" == true ]]; then
             env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
             source tools/release.sh
-            fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" live.json "" 33554432
-            ./osea-translate remaining regions.json live.json > work.json
+            catalog=-
+            if curl --silent --show-error --fail --location --retry 3 --max-filesize 33554432 \
+                "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" -o live.json; then
+              catalog=live.json
+            else
+              echo 'No working snapshot downloaded. Schedule every input. The publisher independently verifies the live baseline.'
+            fi
+            ./osea-translate remaining regions.json "$catalog" > work.json
             jq -r '"inputs=\(.inputs|tojson)", "offshore=\(.done.offshore!=true)", "release=yes"' work.json >> "$GITHUB_OUTPUT"
             jq -r '"Current regions: \(.done|length)/\(.regions). Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Priority extracts: \(.priorityInputs) of \(.inputs|length)."' work.json | tee -a "$GITHUB_STEP_SUMMARY"
           else

@@ -142,7 +142,7 @@ Json decodeFrame(const Bytes &bytes, std::vector<Feature> &features,
     f.realEdges = parsePaths(cursor, true, cancel);
     metadata.insert(metadata.end(), 2, 0xf6);
     start = cursor.pos;
-    cursor.skip(3); // visibility reason
+    cursor.skip(3); // ordinary waterfront flag
   }
   require(cursor.pos == bytes.size(), "trailing CBOR");
   metadata.insert(metadata.end(), bytes.begin() + start, bytes.end());
@@ -182,7 +182,6 @@ void workingRows(const Json &doc, std::vector<Feature> &features, unsigned kind,
     if (!anchor.is_null())
       f.anchor = point(integer(anchor.at(0)), integer(anchor.at(1)));
     f.ownsSymbol = row.at(7);
-    f.visibilityReason = row.at(10);
   }
 }
 void decodeWorking(const Bytes &bytes, std::vector<Feature> &features,
@@ -303,7 +302,7 @@ struct FrameWriter {
   std::unordered_map<std::string_view, uint32_t> index;
   Json pool = Json::array();
   Bytes body;
-  uint32_t intern(const std::string &s) {
+  uint32_t intern(std::string_view s) {
     auto [i, fresh] = index.emplace(s, index.size());
     if (fresh)
       pool.push_back(s);
@@ -330,30 +329,37 @@ struct FrameWriter {
       head(intern(name));
     }
   }
-  void reason(const std::string &s) {
-    array(2);
-    constexpr std::string_view mid = " extent ", tail = "m range 0.000000NM";
-    std::string_view text = s;
-    auto pos = text.find(mid);
-    if (pos != text.npos && text.ends_with(tail)) {
-      if (auto id = uint16_t(lookup<reasonNames>(text.substr(0, pos)))) {
-        auto digits = text.substr(pos + mid.size());
-        if (digits.size() > tail.size()) {
-          digits.remove_suffix(tail.size());
-          uint32_t n{};
-          auto end = digits.data() + digits.size();
-          auto result = std::from_chars(digits.data(), end, n);
-          if (result.ec == std::errc{} && result.ptr == end &&
-              (digits.size() == 1 || digits.front() != '0')) {
-            head(id);
-            head(n);
-            return;
-          }
-        }
-      }
+  void coded(std::string_view domain, const std::string &s) {
+    if (auto id = valueCode(domain, s)) head(id);
+    else head(intern(s), 0x20); // negative CBOR integer -1-index
+  }
+  static uint64_t packed(std::string_view s) {
+    auto kind = std::string_view("nwr").find(s.front());
+    uint64_t id{};
+    auto end = s.data() + s.size();
+    auto result = std::from_chars(s.data() + 1, end, id);
+    require(kind < 3 && result.ec == std::errc{} && result.ptr == end &&
+                id <= UINT64_MAX / 4, "invalid OSM identity");
+    return id * 4 + kind;
+  }
+  void identity(const std::string &s) {
+    auto slash = s.find('/');
+    if (slash > 1 && slash != s.npos && s[1] >= '0' && s[1] <= '9' &&
+        std::string_view("nwr").find(s.front()) != s.npos) {
+      array(2);
+      emit(packed(std::string_view(s).substr(0, slash)));
+      head(intern(std::string_view(s).substr(slash)));
+    } else emit(s);
+  }
+  void provenance(const Json &a) {
+    if (a.empty()) { array(0); return; }
+    array(4);
+    for (unsigned i = 0; i < 3; ++i) emit(a.at(i));
+    array(2 * a.at(3).size());
+    for (const auto &m : a.at(3)) {
+      emit(packed(m.at(0).get_ref<const std::string &>()));
+      coded("@member", m.at(1).get_ref<const std::string &>());
     }
-    head(0);
-    head(intern(s));
   }
   void binary(const Bytes &bytes) {
     head(bytes.size(), 0x40);
@@ -370,11 +376,11 @@ struct FrameWriter {
     for (auto &[k, v] : f.source.items())
       if (core(k) == render) {
         key<sourceNames>(k);
-        head(intern(v.get_ref<const std::string &>()));
+        coded(k, v.get_ref<const std::string &>());
       }
   }
   Bytes finish(uint8_t fields) {
-    Bytes result{uint8_t(0x80 + fields), 4};
+    Bytes result{uint8_t(0x80 + fields), 5};
     Json::to_cbor(pool, result);
     result.insert(result.end(), body.begin(), body.end());
     return result;
@@ -479,7 +485,7 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
     if (removed(f)) continue;
     const auto &row = doc.at(1).at(i);
     w.array(9);
-    w.emit(row.at(0));
+    w.identity(f.id);
     w.key<classNames>(f.type);
     w.array(2 * (f.attributes.size() - block.kind));
     for (const auto &[k, v] : f.attributes.items()) {
@@ -494,16 +500,15 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
     w.array(2 * f.associations.size());
     for (auto &a : f.associations) {
       w.key<associationNames>(a.type);
-      w.emit(a.target);
+      w.identity(a.target);
     }
     w.emit(row.at(6));
     w.emit(row.at(7));
     w.binary(points.paths(f.geometry));
     w.binary(points.paths(f.realEdges));
-    info.array(3);
+    info.array(2);
     info.tags(f, false);
-    info.emit(f.provenance);
-    info.reason(f.visibilityReason);
+    info.provenance(f.provenance);
   }
   if (kept != block.count) std::erase_if(baseline, removed);
   w.binary(simplify && !block.kind ? simplify(baseline, block.bounds)

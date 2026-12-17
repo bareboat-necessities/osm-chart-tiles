@@ -4,11 +4,11 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 **Evaluation data only. Unsafe for navigation.** This is a custom, S-101-modelled format. Coverage is partial, model bindings are provisional, and the data have no hydrographic authority. The signed final 2.1.0 Feature Catalogue still needs independent verification.
 
-[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v4) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
+[European catalog release](https://github.com/bareboat-necessities/osm-chart-tiles/releases/tag/tiles-europe-catalog-v5) · [Stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) · [Format](docs/format.md) · [Mapping and policies](docs/model.md) · [Validation and limitations](docs/validation.md)
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json) lists actual published coverage. Bands 4–6 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) lists actual published coverage. Bands 4–6 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
@@ -23,7 +23,7 @@ Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges.
 
 The public grid spans 45°W to 75°E and 15°N to 75°N across all six bands. Overview and General retain their original 18 geographic regions, plus additional 15° regions containing verified detail cells. Coastal covers the parents of verified regional cells inside this rectangle. Every detail cell provides Approach and Harbor. Berthing covers cells with port, marina, quay or dock evidence. Harbor remains active at close zoom everywhere else. The Canaries and western Azores are included. The public grid excludes all cells north of 75°N. Background shoreline coverage does not imply complete thematic coverage.
 
-[Waterfront buildings](docs/model.md#dense-waterfronts) appear in detail bands only when isolated by more than 100 m or identified as landmarks, public facilities or transport sites. Marine features keep their own chart rules. The publisher also filters tiny ordinary outbuildings and unnamed minor roads.
+[Waterfront buildings](docs/model.md#dense-waterfronts) appear in detail bands only when isolated by more than 100 m or identified as landmarks, public facilities or transport sites. Marine features keep their own chart rules. The publisher also filters tiny ordinary outbuildings and unnamed minor roads. [Inland water and road selection](docs/model.md#inland-lakes-and-roads) limits isolated ponds and minor road detail. OSEA 5 requires fresh downloads and a version 5 reader.
 
 The pinned source inventory includes historical Arctic cells, but the producer excludes all cells above 75°N before routing. The [coastal plan](config/coast.json) selects quarter-degree cells from the Full shoreline near marine water. It includes the Atlantic islands, the Arctic, the North and Baltic seas, the Mediterranean and the Black Sea. The [inland plan](config/inland.json) adds 3,913 non-overlapping cells, including Lake Ladoga, the Neva, the Narva, Lake Onega, and river and lake corridors across Europe to the Urals. The combined target below 75°N is 9,447 cells from 133 extracts plus the offshore Norwegian Sea control. The eastern envelope approximates the Ural divide. This is a selection of major waterways, with gaps on some tributaries and small lakes. The available Geofabrik polygons limit nautical coverage, especially across international and offshore boundaries. A tile includes its whole surface. No claim of exhaustive OSM coverage follows from its presence.
 
@@ -40,7 +40,7 @@ cmake --build build -j4
 cmake --install build --prefix "$HOME/.local"
 ```
 
-In a consumer use `find_package(osea 4 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
+In a consumer use `find_package(osea 5 CONFIG REQUIRED)` and `target_link_libraries(client PRIVATE osea::osea)`. The [example CLI](examples/inspect.cpp) and [consumer build](tests/consumer/CMakeLists.txt) use the public interface. GIS, SQLite, Vulkan and renderers are absent from the runtime dependency graph.
 
 ```cpp
 #include <osea/reader.hpp>
@@ -62,15 +62,15 @@ Catalog queries include display reach by default. The reader builds a per-band s
 
 ## Geographic releases
 
-Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v4/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
+Start with [catalog.json](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json). It indexes all published areas and provides an exact URL for every asset. A viewer only needs this catalog and the packs for its viewport.
 
 | Release tag | Contents |
 | --- | --- |
-| `tiles-europe-catalog-v4` | Stable catalog and immutable catalog snapshots |
-| `tiles-europe-v4-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
-| `tiles-europe-v4-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
+| `tiles-europe-catalog-v5` | Stable catalog and immutable catalog snapshots |
+| `tiles-europe-v5-n45-e0` | Example area covering 45°N to 60°N and 0° to 15°E, including Amsterdam |
+| `tiles-europe-v5-n45-w15` | Adjacent area covering 45°N to 60°N and 15°W to 0°, including Dublin |
 
-Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. If production starts with holes in previously published coverage, the coordinator requests an early release as soon as the last missing public cell returns. The publisher checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The public reader accepts only OSEA 4. Use fresh downloads.
+Each geographic release covers a [15° square](docs/format.md#geographic-releases). The [scale publisher](.github/workflows/bands.yml) freezes the latest verified regional working set after coastal production and manual resumes. If production starts with holes in previously published coverage, the coordinator requests an early release as soon as the last missing public cell returns. The publisher checks that every previously published source cell is present, then builds and verifies all bands before changing the public catalog. If a run fails, the previous public snapshot remains usable. The public reader accepts only OSEA 5. Use fresh downloads.
 
 ## Download and inspect
 
@@ -84,7 +84,7 @@ build/osea-inspect out-release/catalog.json --scale 25000 --bounds 4.485 52.447 
 build/osea-inspect out-release/catalog.json --scale 5000 --bounds 12.33 45.42 12.35 45.44 --extract out-venice
 ```
 
-Use `--verify` without a scale to verify all six bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags, provenance and visibility reasons. Keep the catalog for attribution and source dates.
+Use `--verify` without a scale to verify all six bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags and revision provenance. Keep the catalog for attribution and source dates.
 
 ## Tests and small validation builds
 
@@ -137,7 +137,7 @@ Check the remaining work without downloading any packs. The plan uses the same d
 
 ```sh
 "$OSEA_TRANSLATE" plan plan.json regions.json
-curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build/catalog.json -o live.json
+curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5/catalog.json -o live.json
 "$OSEA_TRANSLATE" remaining regions.json live.json |
   jq '{regions, current: (.done|length), missingTiles, regionsWithGaps: (.gaps|length), priorityInputs, extracts: (.inputs|length)}'
 ```
@@ -165,7 +165,7 @@ For a repeat build, save the plan and each original PBF. Pass each saved PBF to 
 
 ## Regional working set
 
-The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-w15`. The build tags stay the same across public chart format revisions so a later run can resume work and build all six scale bands. Chart clients only need the public catalog and the geographic releases listed above.
+The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v5`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v5-w15`. The build tags stay the same across public chart format revisions so a later run can resume work and build all six scale bands. Chart clients only need the public catalog and the geographic releases listed above.
 
 A new dated plan rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. Repeating the identical plan preserves verified progress. The [publisher](tools/release.sh) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 

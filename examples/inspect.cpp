@@ -164,7 +164,6 @@ int main(int argc, char **argv) try {
                     {"attributes", f.attributes},
                     {"source", f.source},
                     {"origin", f.provenance},
-                    {"reason", f.visibilityReason},
                     {"owner", f.ownsSymbol}};
           if (f.anchor)
             j["anchor"] = {f.anchor->lonE7, f.anchor->latE7};

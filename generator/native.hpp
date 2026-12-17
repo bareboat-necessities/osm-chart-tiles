@@ -167,13 +167,14 @@ struct Object {
   Box box{};
   double reach = 0, fullArea = 0;
   int density = 0, rank = 0, approach = 0;
+  int lakeScale = 0;
   int riverScale = 0; // -1 explicit boating evidence, -2 minor bank
 };
 struct Component {
   string kind, part;
   J attrs = J::object(), links = J::array();
   int scale = 0;
-  string reason;
+  bool waterfront = false;
 };
 struct Feature {
   const Object *source;
@@ -183,6 +184,20 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
+inline bool marineRoadKey(const string &k) {
+  return k.starts_with("seamark:") || k.starts_with("ref:") ||
+         k.starts_with("bridge:") || k.starts_with("harbour:") ||
+         k.starts_with("boat:") || k.starts_with("motorboat:") ||
+         k.starts_with("maxheight:marine") ||
+         one(k, {"ref", "bridge", "tunnel", "ford", "port", "harbour", "access:boat",
+                 "ferry", "boat", "motorboat", "ship", "sailboat", "CEMT", "maritime"});
+}
+inline bool protectedRoad(const J &t) {
+  return std::ranges::any_of(t.items(), [](const auto &e) {
+    return marineRoadKey(e.key());
+  });
+}
 bool discoveryChannel(const J &, Raw);
 bool networkCandidate(const J &);
 bool boatEvidence(const J &);

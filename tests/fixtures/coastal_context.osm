@@ -31,7 +31,9 @@
   <way id="2" version="1"><nd ref="3"/><nd ref="4"/><nd ref="6"/><nd ref="5"/><nd ref="3"/><tag k="building" v="yes"/></way>
   <way id="3" version="1"><nd ref="7"/><nd ref="8"/><tag k="highway" v="primary"/><tag k="name" v="Crossing"/></way>
   <way id="4" version="1"><nd ref="3"/><nd ref="4"/><tag k="highway" v="service"/></way>
-  <way id="5" version="1"><nd ref="9"/><nd ref="10"/><tag k="highway" v="residential"/></way>
+  <way id="5" version="1"><nd ref="9"/><nd ref="10"/><tag k="highway" v="residential"/><tag k="ref" v="A5"/><tag k="maxspeed" v="30"/>
+  </way>
   <way id="6" version="1"><nd ref="9"/><nd ref="10"/><tag k="aeroway" v="runway"/></way>
   <way id="7" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/><tag k="boundary" v="national_park"/><tag k="name" v="Parc"/></way>
+  <way id="8" version="1"><nd ref="9"/><nd ref="10"/><tag k="highway" v="residential"/></way>
 </osm>

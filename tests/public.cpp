@@ -22,16 +22,16 @@ static_assert(frozen(classNames, 154) == 0xa075f245c94dcfc3ULL);
 static_assert(frozen(attributeNames, 76) == 0xfff7a643be2db48aULL);
 static_assert(frozen(associationNames, 3) == 0xa740b64fd3774120ULL);
 static_assert(frozen(sourceNames, 88) == 0x3e5d3f73b3ecd7a8ULL);
-static_assert(frozen(reasonNames, 8) == 0x966eeb0320a7b092ULL);
+
 static_assert(uint8_t(Producer::OpenStreetMap) == 1);
 static_assert(uint8_t(Product::EuropeanCharts) == 1);
-static_assert(productName == "osea-v4");
+static_assert(productName == "osea-v5");
 static_assert(producerName == "© OpenStreetMap contributors");
 static_assert(spelling(Attribute::KScaleMinimum) == "scaleMinimum");
 static_assert(spelling(Source::KName) == "name");
 void check(bool ok) {
   if (!ok)
-    throw std::runtime_error("unexpected v4 result");
+    throw std::runtime_error("unexpected v5 result");
 }
 template <class F> void reject(F f) {
   try {
@@ -39,7 +39,7 @@ template <class F> void reject(F f) {
   } catch (const std::exception &) {
     return;
   }
-  throw std::runtime_error("accepted invalid v4 data");
+  throw std::runtime_error("accepted invalid v5 data");
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
@@ -62,15 +62,15 @@ int main(int argc, char **argv) try {
       {"n1",
        289,
        Json::array({105, nullptr, literal, Json::array({false, 5.25})}),
-       {58, 1},
+       {58, -2},
        {1026, "n1/Light"},
-       {123, 42},
+       Json::array({123, 42, 1700000000, {49, 1}}),
        {2, 3},
        true,
        {{0, 2, 3}},
        empty,
-       {950, 12}});
-  auto write = [&](const Json &feature, unsigned version = 4,
+       {63, 1}});
+  auto write = [&](const Json &feature, unsigned version = 5,
                    bool mixed = false, unsigned views = bandBit(6),
                    Json surfacePath = Json::binary({1, 4, 4, 2}),
                    Json mask = Json::binary({})) {
@@ -84,7 +84,7 @@ int main(int argc, char **argv) try {
                                 false,
                                 {{0, 1, 1}},
                                 empty,
-                                {0, 2}});
+                                empty});
     std::ofstream file(t.file, std::ios::binary);
     auto put = [&](uint32_t n, unsigned bytes = 4) {
       while (bytes--) {
@@ -109,12 +109,12 @@ int main(int argc, char **argv) try {
         path = r[8];
       auto main = Json::array(
           {r[0], r[1], r[2], r[3], r[4], r[6], r[7], path, Json::binary({0})});
-      auto detail = Json::array({empty, r[5], r[10]});
+      auto detail = Json::array({r[10], r[5]});
       auto raw =
-          Json::to_cbor(Json::array({mixed && i ? 3 : 4, strings,
+          Json::to_cbor(Json::array({mixed && i ? 4 : 5, strings,
                                      Json::array({main}), i ? Json::binary({}) : mask}));
       auto info =
-          Json::to_cbor(Json::array({4, strings, Json::array({detail})}));
+          Json::to_cbor(Json::array({5, strings, Json::array({detail})}));
       auto compress = [](const auto &bytes) {
         std::string z(ZSTD_compressBound(bytes.size()), 0);
         auto len =
@@ -154,14 +154,15 @@ int main(int argc, char **argv) try {
           f.source.at("name") == "Ångström / العربية");
     check(f.associations.at(0).type == "osea:coLocated" &&
           f.anchor->lonE7 == 2 && f.ownsSymbol);
-    check(f.visibilityReason == "waterfront footprint base 8 neighbours 0 rank "
-                                "0 extent 12m range 0.000000NM");
+    check(f.provenance[2] == 1700000000 &&
+          f.provenance[3][0] == Json::array({"w12", "outer"}) &&
+          f.source.at("highway") == "motorway");
   });
   check(stats.blocks == 1 && stats.features == 1);
   Query core = q;
   core.inspection = false;
   auto fast = read(t, core, [](Feature &&f) {
-    check(f.provenance.is_null() && f.visibilityReason.empty() &&
+    check(f.provenance.is_null() &&
           f.source.at("name") == "Ångström / العربية" &&
           f.geometry[0].points[0] == Point{2, 3});
   });
@@ -180,7 +181,7 @@ int main(int argc, char **argv) try {
     auto approach = tileIdentity("b4_0_0.osea");
     approach.file = t.file;
     approach.featureCount = 0;
-    write(row, 4, false, detailViews);
+    write(row, 5, false, detailViews);
     verify(approach);
     auto surface = read(approach, {}, [](Feature &&) {});
     check(surface.blocks == 1);
@@ -188,7 +189,7 @@ int main(int argc, char **argv) try {
     budget.totalBytes = surface.decoded;
     reject([&] { verify(approach, budget); });
     for (bool coreDamage : {true, false}) {
-      write(row, 4, coreDamage, detailViews);
+      write(row, 5, coreDamage, detailViews);
       if (!coreDamage) {
         std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
         bad.seekp(-1, std::ios::end);
@@ -201,19 +202,19 @@ int main(int argc, char **argv) try {
     harbor.file = t.file;
     harbor.featureCount = 1;
     const auto point = Json::binary({1, 4, 4, 2});
-    write(row, 4, false, detailViews, point, Json::binary({1}));
+    write(row, 5, false, detailViews, point, Json::binary({1}));
     verify(approach);
     verify(harbor);
     check(read(approach, {}, [](Feature &&f) {
       check(f.geometry.front().points == std::vector<Point>{{1, 1}});
     }).features == 1);
-    write(row, 4, false, detailViews, point, Json::binary({0}));
+    write(row, 5, false, detailViews, point, Json::binary({0}));
     reject([&] { verify(approach); });
     reject([&] { verify(harbor); });
     // Clear the second vertex. Its negative longitude is outside this tile
     // even though the remaining four vertices form an in-bounds triangle.
     const auto ring = Json::binary({1, 22, 4, 2, 6, 0, 16, 0, 6, 4, 0, 3});
-    write(row, 4, false, detailViews, ring, Json::binary({29}));
+    write(row, 5, false, detailViews, ring, Json::binary({29}));
     reject([&] { verify(approach); });
     reject([&] { verify(harbor); });
   }
@@ -253,9 +254,9 @@ int main(int argc, char **argv) try {
   reject([&] { verify(t, {}, stop.get_token()); });
   std::filesystem::resize_file(t.file, std::filesystem::file_size(t.file) - 1);
   reject(verifyTile);
-  write(row, 3);
+  write(row, 4);
   reject(verifyTile);
-  write(row, 4, true);
+  write(row, 5, true);
   reject(verifyTile);
   q.features = false;
   q.surfaces = true;

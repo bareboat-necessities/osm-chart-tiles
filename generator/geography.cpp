@@ -44,7 +44,6 @@ void reference(Geography &out, const string &layer, OGRFeatureH f) {
   auto wikidata = field(f, "wikidataid");
   if (!wikidata.empty())
     o.tags["wikidata"] = wikidata;
-  c.reason = "Natural Earth " + layer;
   c.kind = "LandRegion";
   if (layer == "borders") {
     // Preserve the actual boundary status. These lines never close on

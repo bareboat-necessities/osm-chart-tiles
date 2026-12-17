@@ -2,8 +2,8 @@
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-build_tag=tiles-europe-build
-public_tag=tiles-europe-catalog-v4
+build_tag=tiles-europe-build-v5
+public_tag=tiles-europe-catalog-v5
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -40,7 +40,7 @@ open_release() {
         case $tag in
             "$public_tag") title='European chart catalog' ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            tiles-europe-v4-*) title="European scale bands · ${tag#tiles-europe-v4-} · 15° square from southwest corner" ;;
+            tiles-europe-v5-*) title="European scale bands · ${tag#tiles-europe-v5-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
@@ -141,7 +141,7 @@ check_bands() {
            range($y;$y+150000000;50000000) as $b |
            "b2_\($a)_\($b).osea"]|sort) as $general |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $same |
-        $next.format==4 and $next.schema==4 and $next.passagePolicy==2 and
+        $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
         $next.publicBounds == [-45,15,75,75] and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
@@ -171,7 +171,7 @@ check_bands() {
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
-# The coordinator and publisher must agree before the first v4 release.
+# The coordinator and publisher must agree before the first v5 release.
 frozen_coverage() {
     jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
          range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
@@ -217,14 +217,14 @@ unchanged_bands() {
     published_bands "$sha" "$active" "$frozen" "$receipt" || return 1
     check_coverage "$frozen" "$input" || return 1
     check_coverage "$active" "$input" || return 1
-    # Never use unchecked strings as release tags or file paths. Only v4
+    # Never use unchecked strings as release tags or file paths. Only v5
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg base "https://github.com/$repo/releases/download/" '
         (.assets | length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
-            ($tag | test("^tiles-europe-v4-n[0-9]+-[ew][0-9]+$")) and
+            ($tag | test("^tiles-europe-v5-n[0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
     catalog_references "$active" > "$state/live" || return 1
     verify_inventory "$state/live" || return 1
@@ -243,7 +243,12 @@ publication_baseline() {
 baseline() {
     local report
     mkdir -p "$state/prior"
-    open_release "$catalog_tag" read
+    open_release "$catalog_tag" create
+    if ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
+        # No active pointer yet. The first batch must materialize all its own packs.
+        printf '{"sources":{},"tiles":[]}\n' > "$state/prior/catalog.json"
+        return 0
+    fi
     jq -e '."catalog.json".size>0 and ."catalog.json".size<=33554432' "$state/assets/$catalog_tag" >/dev/null
     retry download_asset "$catalog_tag" catalog.json "$state/catalog.json"
     references "$state/catalog.json" > "$state/live"
@@ -386,7 +391,10 @@ promote() {
     local dir=$1 next=$1/catalog.json report unchanged
     "$exe" validate "$next"
     report=$(jq -er '.assets|keys[]|select(endswith(".preservation.json"))' "$next")
-    unchanged=$("$exe" unchanged "$state/catalog.json" "$next")
+    unchanged=no
+    if [[ -s $state/catalog.json ]]; then
+        unchanged=$("$exe" unchanged "$state/catalog.json" "$next")
+    fi
     if [[ $unchanged == no ]]; then publish_snapshot "$dir"; fi
     cp "$dir/$report" "$state/prior/"
     cp "$next" "$state/prior/catalog.json"

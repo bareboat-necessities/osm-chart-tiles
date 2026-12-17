@@ -28,7 +28,7 @@ struct Association {
   bool operator==(const Association &) const = default;
 };
 struct Feature {
-  std::string id, type, visibilityReason;
+  std::string id, type;
   Json attributes, source, provenance;
   std::vector<Association> associations;
   std::vector<Path> geometry, realEdges;
