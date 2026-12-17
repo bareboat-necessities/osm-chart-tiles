@@ -89,7 +89,7 @@ J tags(const osmium::OSMObject &o) {
 }
 J origin(const osmium::OSMObject &o, int who, J members = J::array()) {
   return J::array(
-      {o.version(), who, o.timestamp().to_iso(), std::move(members)});
+      {o.version(), who, o.timestamp().valid() ? J(o.timestamp().seconds_since_epoch()) : J(nullptr), std::move(members)});
 }
 string key(char c, uint64_t n) { return c + std::to_string(n); }
 bool candidateKey(const osmium::TagList &tags) {

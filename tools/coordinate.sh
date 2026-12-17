@@ -15,8 +15,14 @@ unpack "$(jq -ce .plan "$listing")" "$inbox" plan
 "$exe" regions "$inbox/plan.json" "$plan"
 identity=$(hash_file "$plan")
 baseline
+prior=-
+catalog=-
+if [[ -s $state/catalog.json ]]; then
+    prior=$state/prior
+    catalog=$prior/catalog.json
+fi
 watch_public_coverage
-"$exe" remaining "$plan" "$state/prior/catalog.json" > "$state/scheduled"
+"$exe" remaining "$plan" "$catalog" > "$state/scheduled"
 jq -r '"Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Pending inputs: \(.inputs|length)."' "$state/scheduled" | tee -a "$GITHUB_STEP_SUMMARY"
 echo '{}' > "$state/recovered"
 echo '{}' > "$state/attempts"
@@ -119,9 +125,10 @@ drain() {
     mapfile -t jobs < "$state/waiting"
     while (( ${#jobs[@]} )); do
         dir=$(mktemp -d "$state/product.XXXXXXXX")
-        if "$exe" batch "$plan" "$inbox" "$dir" "$state/prior" "${jobs[@]}" > "$state/stats" 2> "$state/errors"; then
+        if "$exe" batch "$plan" "$inbox" "$dir" "$prior" "${jobs[@]}" > "$state/stats" 2> "$state/errors"; then
             if jq -e '.progress.complete' "$dir/catalog.json" >/dev/null; then preview "$dir"; fi
             promote "$dir"
+            prior=$state/prior
             publish_recovered_coverage
             cat "$state/stats" | tee -a "$GITHUB_STEP_SUMMARY"
             printf '%s\n' "${jobs[@]}" > "$state/processed"

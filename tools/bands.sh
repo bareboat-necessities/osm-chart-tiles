@@ -37,8 +37,27 @@ compile)
     ;;
 plan)
     mkdir band-input
-    open_release "$catalog_tag" read
+    if ! open_release "$catalog_tag" read ||
+       ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
+        if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]]; then
+            echo "Waiting for the first v5 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo 'build=no' >> "$GITHUB_OUTPUT"
+            exit 0
+        fi
+        exit 1
+    fi
     retry download_asset "$catalog_tag" catalog.json "$input"
+    # A progressive snapshot is eligible as soon as the public footprint
+    # is complete. Other regional jobs may still be finishing.
+    if [[ $GITHUB_EVENT_NAME != pull_request ]] &&
+       jq -e '.progress.complete == false' "$input" >/dev/null; then
+        frozen_coverage > "$state/required.json"
+        if ! check_coverage "$state/required.json" "$input" 2>/dev/null; then
+            echo "Waiting for the remaining v5 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo 'build=no' >> "$GITHUB_OUTPUT"
+            exit 0
+        fi
+    fi
     "$exe" validate "$input"
     sha=$(hash_file "$input")
     matches "$catalog_tag" "$sha.catalog.json" "$sha"
@@ -104,7 +123,7 @@ compare|publish)
         tee -a "$GITHUB_STEP_SUMMARY"
     bash tools/coverage-report.sh "$next" > charts/validation.json
     {
-        echo "### Public v4 validation"
+        echo "### Public v5 validation"
         echo '```json'
         cat charts/validation.json
         echo '```'

@@ -1,0 +1,88 @@
+<osm version="0.6">
+  <node id="10" version="1" lon="0.0200000" lat="0.0600000"/>
+  <node id="11" version="1" lon="0.0205000" lat="0.0600000"/>
+  <node id="12" version="1" lon="0.0205000" lat="0.0605000"/>
+  <node id="13" version="1" lon="0.0200000" lat="0.0605000"/>
+  <node id="20" version="1" lon="0.0400000" lat="0.0600000"/>
+  <node id="21" version="1" lon="0.0415000" lat="0.0600000"/>
+  <node id="22" version="1" lon="0.0415000" lat="0.0615000"/>
+  <node id="23" version="1" lon="0.0400000" lat="0.0615000"/>
+  <node id="30" version="1" lon="0.0600000" lat="0.0600000"/>
+  <node id="31" version="1" lon="0.0615000" lat="0.0600000"/>
+  <node id="32" version="1" lon="0.0615000" lat="0.0615000"/>
+  <node id="33" version="1" lon="0.0600000" lat="0.0615000"/>
+  <node id="40" version="1" lon="0.0800000" lat="0.0600000"/>
+  <node id="41" version="1" lon="0.0830000" lat="0.0600000"/>
+  <node id="42" version="1" lon="0.0830000" lat="0.0630000"/>
+  <node id="43" version="1" lon="0.0800000" lat="0.0630000"/>
+  <node id="50" version="1" lon="0.1000000" lat="0.0600000"/>
+  <node id="51" version="1" lon="0.1080000" lat="0.0600000"/>
+  <node id="52" version="1" lon="0.1080000" lat="0.0680000"/>
+  <node id="53" version="1" lon="0.1000000" lat="0.0680000"/>
+  <node id="60" version="1" lon="0.1200000" lat="0.0600000"/>
+  <node id="61" version="1" lon="0.1205000" lat="0.0600000"/>
+  <node id="62" version="1" lon="0.1205000" lat="0.0605000"/>
+  <node id="63" version="1" lon="0.1200000" lat="0.0605000"/>
+  <node id="70" version="1" lon="0.1400000" lat="0.0600000"/>
+  <node id="71" version="1" lon="0.1405000" lat="0.0600000"/>
+  <node id="72" version="1" lon="0.1405000" lat="0.0605000"/>
+  <node id="73" version="1" lon="0.1400000" lat="0.0605000"/>
+  <node id="80" version="1" lon="0.1600000" lat="0.0600000"/>
+  <node id="81" version="1" lon="0.1605000" lat="0.0600000"/>
+  <node id="82" version="1" lon="0.1605000" lat="0.0605000"/>
+  <node id="83" version="1" lon="0.1600000" lat="0.0605000"/>
+  <node id="90" version="1" lon="0.1800000" lat="0.0600000"/>
+  <node id="91" version="1" lon="0.1805000" lat="0.0600000"/>
+  <node id="92" version="1" lon="0.1805000" lat="0.0605000"/>
+  <node id="93" version="1" lon="0.1800000" lat="0.0605000"/>
+  <node id="100" version="1" lon="0.2000000" lat="0.0600000"/>
+  <node id="101" version="1" lon="0.2005000" lat="0.0600000"/>
+  <node id="102" version="1" lon="0.2005000" lat="0.0605000"/>
+  <node id="103" version="1" lon="0.2000000" lat="0.0605000"/>
+  <node id="110" version="1" lon="0.14025" lat="0.06025"><tag k="leisure" v="marina"/></node>
+  <node id="111" version="1" lon="0.17" lat="0.06"/>
+  <node id="130" version="1" lon="0.1300000" lat="0.1000000"/>
+  <node id="131" version="1" lon="0.1305000" lat="0.1000000"/>
+  <node id="132" version="1" lon="0.1305000" lat="0.1005000"/>
+  <node id="133" version="1" lon="0.1300000" lat="0.1005000"/>
+  <node id="134" version="1" lon="0.1301000" lat="0.1002000"/>
+  <node id="135" version="1" lon="0.1304000" lat="0.1002000"/>
+  <node id="140" version="1" lon="0.1400000" lat="0.1000000"/>
+  <node id="141" version="1" lon="0.1405000" lat="0.1000000"/>
+  <node id="142" version="1" lon="0.1405000" lat="0.1005000"/>
+  <node id="143" version="1" lon="0.1400000" lat="0.1005000"/>
+  <node id="144" version="1" lon="0.1401000" lat="0.1002000"/>
+  <node id="145" version="1" lon="0.1404000" lat="0.1002000"/>
+  <node id="150" version="1" lon="0.1500000" lat="0.1000000"/>
+  <node id="151" version="1" lon="0.1505000" lat="0.1000000"/>
+  <node id="152" version="1" lon="0.1505000" lat="0.1005000"/>
+  <node id="153" version="1" lon="0.1500000" lat="0.1005000"/>
+  <node id="154" version="1" lon="0.1501000" lat="0.1002000"/>
+  <node id="155" version="1" lon="0.1504000" lat="0.1002000"/>
+  <node id="160" version="1" lon="0.1600000" lat="0.1000000"/>
+  <node id="161" version="1" lon="0.1605000" lat="0.1000000"/>
+  <node id="162" version="1" lon="0.1605000" lat="0.1005000"/>
+  <node id="163" version="1" lon="0.1600000" lat="0.1005000"/>
+  <node id="164" version="1" lon="0.1601000" lat="0.1002000"/>
+  <node id="165" version="1" lon="0.1604000" lat="0.1002000"/>
+  <way id="1" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="10"/><tag k="natural" v="water"/><tag k="water" v="lake"/><tag k="name" v="Tiny"/></way>
+  <way id="2" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="20"/><nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="20"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="3" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="30"/><nd ref="31"/><nd ref="32"/><nd ref="33"/><nd ref="30"/><tag k="natural" v="water"/><tag k="water" v="lake"/><tag k="name" v="Named"/></way>
+  <way id="4" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="40"/><nd ref="41"/><nd ref="42"/><nd ref="43"/><nd ref="40"/><tag k="natural" v="water"/><tag k="water" v="reservoir"/></way>
+  <way id="5" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="50"/><nd ref="51"/><nd ref="52"/><nd ref="53"/><nd ref="50"/><tag k="natural" v="water"/><tag k="water" v="lake"/><tag k="name" v="Approach"/></way>
+  <way id="6" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="60"/><nd ref="61"/><nd ref="62"/><nd ref="63"/><nd ref="60"/><tag k="natural" v="water"/><tag k="water" v="lake"/><tag k="boat" v="yes"/></way>
+  <way id="7" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="70"/><nd ref="71"/><nd ref="72"/><nd ref="73"/><nd ref="70"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="8" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="80"/><nd ref="81"/><nd ref="82"/><nd ref="83"/><nd ref="80"/><tag k="natural" v="water"/><tag k="water" v="lake"/></way>
+  <way id="9" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="90"/><nd ref="91"/><nd ref="92"/><nd ref="93"/><nd ref="90"/><tag k="natural" v="water"/><tag k="water" v="lagoon"/></way>
+  <way id="10" version="1" timestamp="2024-01-01T00:00:00Z"><nd ref="100"/><nd ref="101"/><nd ref="102"/><nd ref="103"/><nd ref="100"/><tag k="natural" v="water"/><tag k="water" v="lake"/><tag k="tidal" v="yes"/></way>
+  <way id="11" version="1"><nd ref="80"/><nd ref="111"/><tag k="waterway" v="canal"/><tag k="boat" v="yes"/></way>
+  <way id="12" version="1"><nd ref="10"/><nd ref="11"/><tag k="highway" v="primary"/></way>
+  <way id="13" version="1"><nd ref="130"/><nd ref="131"/><nd ref="132"/><nd ref="133"/><nd ref="130"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="14" version="1"><nd ref="140"/><nd ref="141"/><nd ref="142"/><nd ref="143"/><nd ref="140"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="15" version="1"><nd ref="150"/><nd ref="151"/><nd ref="152"/><nd ref="153"/><nd ref="150"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="16" version="1"><nd ref="160"/><nd ref="161"/><nd ref="162"/><nd ref="163"/><nd ref="160"/><tag k="natural" v="water"/><tag k="water" v="pond"/></way>
+  <way id="113" version="1"><nd ref="134"/><nd ref="135"/><tag k="man_made" v="pontoon"/></way>
+  <way id="114" version="1"><nd ref="144"/><nd ref="145"/><tag k="waterway" v="rapids"/></way>
+  <way id="115" version="1"><nd ref="154"/><nd ref="155"/><tag k="bridge" v="yes"/></way>
+  <way id="116" version="1"><nd ref="164"/><nd ref="165"/><tag k="power" v="line"/></way>
+</osm>

@@ -62,6 +62,9 @@ unsigned passageScale(const string &k, const J &t, unsigned scale) {
     return max(scale, scale >= 4999999 ? 50000000u : 6000000u);
   if (k == "IslandGroup")
     return max(scale, 5000000u);
+  if (k == "SeaAreaNamedWaterArea" &&
+      one(str(t, "water"), {"pond", "lake", "reservoir"}))
+    return scale;
   if (k == "SeaAreaNamedWaterArea" && named(t)) {
     if (one(str(t, "place"), {"sea", "ocean"}) ||
         one(str(t, "natural"), {"sea", "ocean"}))

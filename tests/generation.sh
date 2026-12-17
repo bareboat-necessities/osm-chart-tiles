@@ -11,6 +11,8 @@ regional=$root/regions.json
 "$exe" plan "$plan" "$regional"
 "$exe" regions "$plan" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
+jq 'del(.routingFormat)' "$plan" > "$root/unversioned"
+reject "$exe" regions "$root/unversioned" "$root/checked.json"
 jq 'del(.translationSha256,.bindingIndex,.roadMetres,.shoreMetres)' "$plan" > "$root/incomplete"
 reject "$exe" regions "$root/incomplete" "$root/checked.json"
 expect '(.jobs|length)==511 and (.sources|length)==133 and
@@ -21,6 +23,8 @@ expect '(.jobs|length)==511 and (.sources|length)==133 and
 jq '.sources.malta="https://example.com/invalid-261101.osm.pbf"' "$plan" > "$root/wrong"
 reject "$exe" regions "$root/wrong" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
+jq 'del(.routingFormat)' "$plan" > "$root/unversioned"
+reject "$exe" regions "$root/unversioned" "$root/checked.json"
 jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
 echo '{"done":{},"gaps":{}}' > "$root/none"
 "$exe" ready "$regional" "$root/all" "$root/none" 511 > "$root/groups"
@@ -168,6 +172,7 @@ rows 'INDEX(.[];.id) as $m |
     $m["w3/Road"].attributes.categoryOfRoad==2 and ($m["w4/Road"]|not) and
     ([$m["w3/Road"].paths[0][2,4]]|sort|.[0]>1231700 and .[0]<1232100 and .[1]>1267900 and .[1]<1268300) and
     ([.[]|select(.id=="w5/Road")]|length==2 and (map(select(.owner))|length)==1) and
+    ($m["w8/Road"]|not) and $m["w5/Road"].source=={"ref":"A5","highway":"residential"} and
     $m["w6/Runway"] and ($m["w7/RestrictedArea"].edges|length)>0 and
     $m["w7/RestrictedArea"].attributes.restriction==[null] and
     $m["n11/LandElevation"].attributes.elevation==353.6 and ($m["n12/LandElevation"]|not) and
@@ -218,3 +223,18 @@ rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
       any(.[];.id=="w2/River" and .attributes.scaleMinimum==15000) and
       any(.[];.id=="w8/River" and .attributes.scaleMinimum==700000) and
       all(.[];(.id|startswith("w10/")|not)) and any(.[];.type=="UnsurveyedArea")'
+
+# Remove two isolated inland waters and their road context before composition.
+setup '[0,0,0.25,0.25]' -1 -1 1 1
+window inland_lakes inland_lakes
+rows 'INDEX(.[];.id) as $m |
+    ($m["w1/Lake"]|not) and ($m["w2/osea:Water"]|not) and ($m["w12/Road"]|not) and
+    $m["w3/Lake"].origin[2]==1704067200 and
+    $m["w3/Lake"].attributes.scaleMinimum==65000 and
+    $m["w4/Lake"].attributes.scaleMinimum==65000 and
+    $m["w5/Lake"].attributes.scaleMinimum==200000 and
+    $m["w6/Lake"] and $m["w7/osea:Water"] and $m["w8/Lake"] and
+    $m["w9/SeaAreaNamedWaterArea"] and $m["w10/Lake"] and
+    $m["w113/Pontoon"] and $m["w114/Rapids"] and $m["w115/Bridge"] and
+    $m["w116/CableOverhead"] and
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==12'

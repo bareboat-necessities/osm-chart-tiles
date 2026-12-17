@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deterministic validation evidence from a verified public v4 catalog.
+# Deterministic validation evidence from a verified public v5 catalog.
 set -euo pipefail
 grid=${OSEA_CONFIG:-config}/coverage.json
 jq --slurpfile grid "$grid" '

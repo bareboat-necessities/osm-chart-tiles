@@ -500,8 +500,6 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     if (dim(g) == 2) {
       if (water(t)) {
         waters.push_back(&o);
-        stats["waterCorrections"].push_back(
-            {k, J::array({o.origin[0], o.origin[1], o.origin[2]})});
       } else if (island(t) && str(t, "boundary") != "administrative")
         islands.push_back(&o);
     }
@@ -509,6 +507,10 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   }
   XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
   selectWaterways(candidates, center, stats);
+  selectLakes(candidates, waters, window, stats);
+  for (auto *o : waters)
+    stats["waterCorrections"].push_back(
+        {o->key, J::array({o->origin[0], o->origin[1], o->origin[2]})});
   std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
   for (auto *op : candidates) {
     auto &t = op->tags;
@@ -573,10 +575,18 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     };
     if (o.roles.size() == 1 && o.roles.front().kind == "Road") {
       Geo selected;
+      auto band = map.roadBand;
+      auto &h = str(t, "highway");
+      if (!protectedRoad(t) && !one(h, {"motorway", "trunk", "primary", "secondary",
+          "motorway_link", "trunk_link", "primary_link", "secondary_link"})) {
+        auto tier = h.starts_with("tertiary") ? 0 :
+            one(h, {"residential", "unclassified", "living_street"}) ? 1 : 2;
+        band = std::min(band, policy.at("minorRoadMetres").at(tier).get<double>());
+      }
       if (dim(g) == 1 && map.roadBand > 0 && !empty(shore.get()) &&
           touches(extent(g), b))
         selected =
-            waterfront(g, center, shoreline, map.roadBand, pad(b, .001, .001));
+            waterfront(g, center, shoreline, band, pad(b, .001, .001));
       if (!selected || !intersects(selected.get(), cell.get())) {
         add(stats["rejections"], "outside-road-band");
         continue;
@@ -587,10 +597,10 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       road = {k,       t,         o.origin, std::move(selected),
               o.roles, anchor(g), extent(g)};
       for (auto it = road.tags.begin(); it != road.tags.end();)
-        if (it.key().starts_with("addr:") || it.key().starts_with("contact:") ||
-            one(it.key(),
-                {"shop", "phone", "email", "website", "opening_hours"})) {
-          add(stats["excluded"], "road-privacy/" + it.key());
+        if (!marineRoadKey(it.key()) && !it.key().starts_with("name:") &&
+            !one(it.key(), {"highway", "name", "loc_name", "int_name", "alt_name",
+                            "short_name", "official_name", "access"})) {
+          add(stats["excluded"], "road-context/" + it.key());
           it = road.tags.erase(it);
         } else
           ++it;
@@ -680,7 +690,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     // Keep the original source tags separate from the containing site.
     if (designated.contains(o))
       for (auto &f : parts)
-        f.component.reason = "designated building footprint";
+        f.component.waterfront = false;
     add(stats, "retained");
     for (auto &f : parts)
       features.push_back(std::move(f));

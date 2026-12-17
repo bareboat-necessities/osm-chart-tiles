@@ -140,7 +140,7 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
   .coveragePolicy==1 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
-expect '.format==4 and .schema==4 and all(.assets[]; .url|contains("tiles-europe-v4-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
+expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==

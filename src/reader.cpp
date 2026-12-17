@@ -17,7 +17,7 @@ std::string packUrl(Bounds b, const std::string &pack) {
            std::to_string(std::abs(n));
   };
   return "https://github.com/bareboat-necessities/osm-chart-tiles/releases/"
-         "download/tiles-europe-v4-" +
+         "download/tiles-europe-v5-" +
          origin(b[1], 's', 'n') + "-" + origin(b[0], 'w', 'e') + "/" + pack;
 }
 Tile tileIdentity(const std::string &id) {
@@ -53,7 +53,7 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
     require(depth <= 40, "catalog too deep");
     return true;
   });
-  require(j.at("format") == 4 && j.at("schema") == 4 &&
+  require(j.at("format") == 5 && j.at("schema") == 5 &&
               j.at("bands") == bandTable() && j.at("tiles").is_array() &&
               j.at("assets").is_object(),
           "unsupported scale catalog");
@@ -215,12 +215,12 @@ Stats readFrames(const Tile &t, const Query &q, const Visitor &visit, Limits lim
     require(sha(in.get(0, in.size)) == t.sha256, "tile digest mismatch");
   auto header = in.get(0, 28);
   auto views = le(header.data() + 6, 2), selected = bandBit(t.band);
-  require(le(header.data()) == 0x4145534f && le(header.data() + 4, 2) == 4 &&
+  require(le(header.data()) == 0x4145534f && le(header.data() + 4, 2) == 5 &&
               (views == selected || views == detailViews ||
                views == (detailViews | bandBit(6))) &&
               (views & selected) && (!t.viewMask || t.viewMask == views) &&
               (!q.scale || selects(t.band, views, bandForScale(q.scale))),
-          "invalid OSEA 4 view");
+          "invalid OSEA 5 view");
   auto box = bbox(header.data() + 8);
   require(box == t.bounds, "catalog tile mismatch");
   auto count = le(header.data() + 24);
@@ -276,9 +276,6 @@ Stats readFrames(const Tile &t, const Query &q, const Visitor &visit, Limits lim
       auto extra = inflate(in, ctx.get(), uint64_t(offset) + core,
                            length - core, raw - decoded, cancel);
       decodeInspection(extra, features, cancel, remaining);
-      if (scale != local)
-        for (auto &f : features)
-          f.visibilityReason += " passage visibility";
     }
     ++stats.blocks;
     stats.compressed += q.inspection ? length : core;

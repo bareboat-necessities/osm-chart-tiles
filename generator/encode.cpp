@@ -250,7 +250,7 @@ struct Pool {
     }
     rows.push_back(J::array({id, intern(c.kind), c.attrs, std::move(tags),
                              c.links, o ? o->origin : J::array(), point, owner,
-                             paths, edges, c.reason}));
+                             paths, edges, c.waterfront}));
   }
   Block finish(unsigned kind, unsigned lod, unsigned scale, Box b, int level) {
     unsigned count = rows.size();
@@ -452,7 +452,7 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
 Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
                      size_t &raw) {
   Bytes bytes{
-      'O', 'S', 'E', 'A', uint8_t(band ? 4 : 1), 0, uint8_t(band ? band : 1),
+      'O', 'S', 'E', 'A', uint8_t(band ? 5 : 1), 0, uint8_t(band ? band : 1),
       0};
   for (double x : b)
     put(bytes, e7(x));
@@ -772,7 +772,7 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
     if (observe) {
       bool context =
           row.at(4).empty() &&
-          row.at(10).get_ref<const string &>().starts_with("waterfront ");
+          row.at(10).get<bool>();
       observe(row.at(0).get_ref<const string &>(), kind, tags, context,
               paths[i].geometry);
     }
@@ -793,8 +793,6 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
         for (auto &v : kv) v = pool.intern(get(v));
       if (scale != block.scale) {
         row.at(2)["scaleMinimum"] = scale;
-        if (!observe)
-          row.at(10).get_ref<string &>() += " passage visibility";
       }
       row.at(8) = deltas(paths[i].geometry);
       row.at(9) = deltas(paths[i].realEdges);
@@ -918,8 +916,6 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       o.xy = xy;
       Component c{f.type, "", std::move(f.attributes)};
       c.attrs["scaleMinimum"] = scale;
-      c.reason = std::move(f.visibilityReason);
-      if (prev != scale) c.reason += " passage visibility";
       if (light || route)
         for (auto &link : f.associations) c.links.push_back({link.type, link.target});
       push(f.id, c, paths, o, owner, light ? cell->display : b, edges);

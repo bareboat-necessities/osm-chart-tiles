@@ -67,12 +67,7 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
             one(str(tags, "highway"),
                 {"track", "service", "living_street", "residential",
                  "pedestrian", "unclassified"}) &&
-            std::ranges::none_of(tags.items(), [](const auto &e) {
-              return e.key().starts_with("seamark:") ||
-                     e.key().starts_with("ref:") ||
-                     one(e.key(), {"ref", "bridge", "tunnel", "ford", "port",
-                                   "harbour", "access:boat", "ferry"});
-            })) {
+            !protectedRoad(tags)) {
           result.omitted.insert(id);
         }
         if (kind != "Building" || paths.size() != 1 ||

@@ -996,7 +996,7 @@ void contacts(Component &c, const J &t, const string &key) {
     c.links.push_back({"AdditionalInformation", id});
   }
 }
-int threshold(const Object &o, const string &k, string &why) {
+int threshold(const Object &o, const string &k, bool &waterfront) {
   auto &t = o.tags;
   auto &place = str(t, "place");
   double width =
@@ -1025,7 +1025,7 @@ int threshold(const Object &o, const string &k, string &why) {
   if (k == "Building" && !t.contains("seamark:type")) {
     static constexpr int sizes[] = {4, 5, 6, 8, 9, 10, 11};
     i = sizes[tier({6, 10, 16, 30, 65, 130})];
-    why = "waterfront footprint";
+    waterfront = true;
   } else if (named(t)) {
     if (place == "city")
       i = std::max(i, str(t, "capital") == "yes" ? 21 : 19);
@@ -1052,7 +1052,6 @@ int threshold(const Object &o, const string &k, string &why) {
     } else if (one(k, {"River", "Canal", "Tideway"}))
       i = std::max(
           i, 9 + tier({150, 400, 1000, 2500, 6000, 15000, 40000, 100000}));
-    why = "named " + (place.empty() ? k : place);
   }
   if (named(t)) {
     if (k == "LandArea" && island(t)) {
@@ -1076,25 +1075,21 @@ int threshold(const Object &o, const string &k, string &why) {
     auto h = elevation(t).value_or(0);
     i = 8 + int(named(t)) + (h >= 50) + (h >= 200) + (h >= 500) + (h >= 1000) +
         (h >= 2000);
-    why = "land elevation " + str(t, "ele");
   }
   if (k == "Road") {
     auto c = roadClass(str(t, "highway"));
     i = c <= 2 ? 8 : c == 3 ? 6 : 5;
-    why = "waterfront " + str(t, "highway");
+    waterfront = true;
   }
   if (one(k, {"AnchorageArea", "MooringArea", "SeabedArea"})) {
     i = std::max(i, named(t) ? 12 : 10);
-    why += " berthing or bottom";
   }
   if (k == "RestrictedArea") {
     i = std::max(i, reserve(t) ? 14 : 12);
-    why += " boundary or explicit rule";
   }
   if (one(k, {"AirportAirfield", "FortifiedStructure"}) ||
       (k == "Landmark" && church(t))) {
     i = std::max(i, k == "AirportAirfield" ? 15 : 12);
-    why += " shoreside landmark";
   }
   if (k == "Runway")
     i = std::max(i, 11);
@@ -1109,12 +1104,7 @@ int threshold(const Object &o, const string &k, string &why) {
     i = std::max(i, 15 + int(o.reach >= 20));
   if (o.approach) {
     i = std::max(i, o.approach);
-    why += " approach aid";
   }
-  why += " base " + std::to_string(base) + " neighbours " +
-         std::to_string(o.density) + " rank " + std::to_string(o.rank) +
-         " extent " + std::to_string(std::lround(width)) + "m range " +
-         std::to_string(o.reach) + "NM";
   return policy["ladder"].at(i).get<int>();
 }
 } // namespace
@@ -1207,10 +1197,11 @@ vector<Feature> translate(const Object &o, J &rep) {
     contacts(c, t, o.key);
     if (c.attrs.contains("osea:information"))
       add(rep["mapped"], "ContactDetails");
-    c.scale = threshold(o, k, c.reason);
+    c.scale = threshold(o, k, c.waterfront);
+    if (o.lakeScale && one(k, {"Lake", "SeaAreaNamedWaterArea", "osea:Water"}))
+      c.scale = o.lakeScale;
     if (o.riverScale > 0 && one(k, {"River", "Canal"})) {
       c.scale = o.riverScale;
-      c.reason = "inland channel width or connection";
     }
     scale = std::max(scale, c.scale);
     string id = o.key + "/" + k + (c.part.empty() ? "" : "/" + c.part);
