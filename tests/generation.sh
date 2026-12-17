@@ -36,10 +36,12 @@ expect 'length==0' "$root/groups"
 pbf discovery discovery
 "$exe" discover "$root/discovery.osm.pbf" "$root/discovery.json"
 expect '(.cells|map(.[0])) as $c |
-    ($c|index([-160,168]))!=null and ($c|index([60,300]))==null and
-    ($c|index([16,204]))!=null and ($c|index([18,204]))!=null and
-    ($c|index([24,208]))==null and ($c|index([32,208]))!=null' "$root/discovery.json"
-jq '.url="https://example.com/snapshot.osm.pbf"' "$root/discovery.json" > "$OSEA_CONFIG/supplemental.json"
+    ($c|index([[-160,168]]))!=null and ($c|index([[60,300]]))==null and
+    ($c|index([[16,204]]))!=null and ($c|index([[18,204]]))!=null and
+    ($c|index([[24,208]]))==null and ($c|index([[32,208]]))!=null' "$root/discovery.json"
+bash tools/prepare-supplement.sh "$root/discovery.osm.pbf" https://example.com/snapshot.osm.pbf "$root/supplement"
+jq -e --slurpfile discovered "$root/discovery.json" '.cells==$discovered[0].cells and .url=="https://example.com/snapshot.osm.pbf"' "$root/supplement/supplemental.json" >/dev/null
+cp "$root/supplement/supplemental.json" "$OSEA_CONFIG/supplemental.json"
 "$exe" plan "$root/supp-plan" "$root/supp-regions"
 "$exe" regions "$root/supp-plan" "$root/supp-checked"
 cmp "$root/supp-regions" "$root/supp-checked"

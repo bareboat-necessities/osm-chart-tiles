@@ -19,7 +19,7 @@ keys, retained feature fragments, and per-cell candidate and missing reference
 counts where present. Older working cells have no per-cell rejection counts.
 Source-wide ingestion rejections remain in `sourceInventory`. Broad surface
 tiles report the number of contributing working cells in `sourceCells`.
-Mixed source snapshots and coverage progress remain visible in the catalog.
+Mixed source snapshots and coverage progress remain visible in the catalog. Equal-revision copy disagreements are counted separately for metadata and geometry, and the report flags surface-only cells with three community-data neighbours and missing pinned cells. These indicators warrant investigation and do not establish a missing real-world object.
 
 ## Catalog lookup
 
@@ -46,11 +46,7 @@ Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
 EVIDENCE...` or the coastal selector. The selector intersects the evidence
 with the regional source polygons and retains existing Natural Earth controls.
 
-For cells outside those extracts, prepare a dependency-complete maritime
-PBF from an immutable planet snapshot with `osmium tags-filter` (retain
-referenced nodes, ways and relations), publish that data at an immutable HTTPS
-URL, run discovery on it, and add that URL as the `url` field of the discovery
-manifest saved as `config/supplemental.json`. The planner adds it as a separate
+For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
 source, with SHA-256 and replication date checked before ingestion and
 publication. It adds only discovered cells and existing adjacent cells,
 retains regional source order, and resolves duplicate object revisions.

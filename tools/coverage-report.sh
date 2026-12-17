@@ -1,8 +1,21 @@
 #!/usr/bin/env bash
 # Deterministic validation evidence from a verified public v4 catalog.
 set -euo pipefail
-jq '
+grid=${OSEA_CONFIG:-config}/coverage.json
+jq --slurpfile grid "$grid" '
+  def xy:
+    capture("^(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
+    [(.x|tonumber),(.y|tonumber)];
+  def id($x;$y): "\($x)_\($y).osea";
   . as $c |
+  ($grid[0]|to_entries|[.[]|(.key|tonumber) as $y|.value[]|
+    range(.[0];.[1]+1) as $x|id($x*2500000;$y*2500000)]) as $expected |
+  [ $expected[] | select($c.coverageEvidence[.] == null) ] as $missing |
+  [ $c.coverageEvidence|to_entries[]|select(.value.thematic=="surface-only") |
+    .key as $key | ($key|xy) as [$x,$y] |
+    [id($x-2500000;$y),id($x+2500000;$y),id($x;$y-2500000),id($x;$y+2500000)] |
+    map(select($c.coverageEvidence[.].thematic=="community")) |
+    select(length>=3) | $key ] as $isolated |
   {catalogGeneration:.generation,sourceCatalogSHA256:.sourceCatalogSHA256,
    publicBounds,progress:(.progress//null),physicalTiles:(.tiles|length),
    logicalTiles:([.tiles[].features|length]|add),
@@ -14,10 +27,16 @@ jq '
      {band:$b,logicalTiles:($t|length),featureFragments:([$t[].count]|add//0),
       referencedBytes:([$t[].bytes]|add//0)}]),
    coverage:{sourceCells:.sourceCellCount,
+      expectedCells:($expected|length),missingExpectedCells:($missing|length),
+      missingExpectedSample:($missing[:20]),
+      surfaceOnlyWithThreeCommunityNeighbours:($isolated|length),
+      isolatedSurfaceSample:($isolated[:20]),
       surfaceOnly:([.coverageEvidence[]|select(.thematic=="surface-only")]|length),
       community:([.coverageEvidence[]|select(.thematic=="community")]|length),
       perCellEvidence:([.coverageEvidence[]|select(has("missingReferences"))]|length),
       missingReferences:([.coverageEvidence[].missingReferences|numbers]|add//0),
+      revisionConflicts:([.coverageEvidence[]|.overlap.revisionConflicts|numbers]|add//0),
+      geometryConflicts:([.coverageEvidence[]|.overlap.geometryConflicts|numbers]|add//0),
       sourceIngestionRejections:([(.sourceInventory//{})[] | (.rejected//{}) |
                                  to_entries[] | .value | numbers]|add//0)},
    sourceDates:([(.sourceInventory//{})[].date|strings]|unique)}

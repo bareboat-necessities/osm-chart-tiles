@@ -757,7 +757,7 @@ void route(const J &plan, string source, const File &pbf, const File &out) {
   std::cout << source << " " << meta["counts"] << " rejected "
             << meta["rejected"] << " seconds " << seconds(start) << std::endl;
 }
-Objects load(const File &root, const J &meta, Cell cell, const J &names) {
+Objects load(const File &root, const J &meta, Cell cell, const J &names, J *evidence) {
   Objects rows;
   for (auto &n : names) {
     string name = n;
@@ -795,6 +795,18 @@ Objects load(const File &root, const J &meta, Cell cell, const J &names) {
         p += count;
         string k = r[0];
         auto i = rows.find(k);
+        if (evidence && i != rows.end() && i->second.origin[0] == r[2][0]) {
+          add(*evidence, "equalRevisionCopies");
+          if (i->second.tags != r[1] || i->second.origin[3] != r[2][3])
+            add(*evidence, "revisionConflicts");
+          // Equal revision geometry may differ when an extract clipped a
+          // boundary or has stale member coordinates. Report it without
+          // silently unioning incompatible shapes or inventing a new version.
+          auto geometry = fromWkb(r[3].get_binary());
+          auto equal = GEOSEqualsExact_r(ctx(), i->second.geometry.get(), geometry.get(), 1e-7);
+          check(equal != 2, "overlap geometry comparison");
+          if (!equal) add(*evidence, "geometryConflicts");
+        }
         if (i == rows.end() || i->second.origin[0] < r[2][0] ||
             (i->second.origin[0] == r[2][0] && i->second.origin[1] > r[2][1])) {
           auto &o = rows[k];

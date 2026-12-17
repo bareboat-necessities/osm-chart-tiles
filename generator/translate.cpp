@@ -735,9 +735,11 @@ void build(const J &plan, string job, const File &cache, const File &src,
         auto &entry = cells.at(i);
         Cell c = entry[0];
         Box b = bounds(c[0], c[1]);
-        auto rows = load(src, meta, c, entry[1]);
+        J overlap = J::object();
+        auto rows = load(src, meta, c, entry[1], &overlap);
         auto r = generate(*base, rows, b, context, out, level);
         r.tile["inputs"] = entry[1];
+        r.tile["coverageEvidence"]["overlap"] = std::move(overlap);
         auto data = serial(r.stats);
         save(out / (tileId(b) + ".evidence.zst"),
              compress(std::span((const uint8_t *)data.data(), data.size()), 3));
