@@ -7,9 +7,10 @@ constexpr Box published{-45, 15, 75, 75};
 
 bool inlandCandidate(const J &t, Raw g, bool connected) {
   const auto &w = str(t, "waterway");
+  bool route = one(str(t, "route"), {"motorboat", "waterway", "fairway"});
   if (connected || w == "lock_gate" ||
-      ((!w.empty() || water(t) || one(str(t,"route"),{"motorboat","waterway","fairway"})) &&
-       discoveryChannel(t,g))) return true;
+      ((!w.empty() || water(t) || route) && discoveryChannel(t, g)))
+    return true;
   if (one(str(t, "leisure"), {"marina", "slipway"}) ||
       str(t, "route") == "ferry") return true;
   if (!water(t) || dim(g) != 2 ||

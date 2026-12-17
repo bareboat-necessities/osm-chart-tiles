@@ -58,6 +58,10 @@ reject "$exe" join-bands "$root/work/catalog.json" "$root/bad" "$root/altered.js
 "$charts" "$index" --verify
 for scale in 30000000 10000001 10000000 5000001 5000000 2000001 2000000 700001 700000 200001 200000 65000 15000; do
     "$charts" "$index" --features-only --scale "$scale" --dump | jq -s . > "$root/visible"
+    jq -e --argjson scale "$scale" '
+      ([.[]|select(.type=="River" and (.source.name//""|startswith("Width ")))|.source.width|tonumber]|unique) ==
+      ([ [500,5000000],[150,2000000],[50,700000],[25,200000],[15,65000],[10,15000] ] |
+       map(select(.[1]>=$scale)|.[0])|sort)' "$root/visible" >/dev/null
     if (( scale >= 700001 )); then
         expect 'any(.[];.source.name=="Capital") and any(.[];.source.name=="Inland") and
           any(.[];.type=="LandElevation" and .attributes.elevation==4200) and

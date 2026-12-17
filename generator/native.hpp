@@ -167,7 +167,7 @@ struct Object {
   Box box{};
   double reach = 0, fullArea = 0;
   int density = 0, rank = 0, approach = 0;
-  int riverScale = 0; // -1 for explicit navigation evidence
+  int riverScale = 0; // -1 explicit boating evidence, -2 minor bank
 };
 struct Component {
   string kind, part;

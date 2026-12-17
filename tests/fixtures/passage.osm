@@ -63,6 +63,13 @@
   <node id="8145" version="1" lon="4.18" lat="52.0"/>
   <node id="8146" version="1" lon="4.18" lat="52.04"/>
   <node id="8147" version="1" lon="4.13" lat="52.04"/>
+  <node id="8300" version="1" lon="4.150" lat="52.13"/>
+  <node id="8301" version="1" lon="4.155" lat="52.13"/>
+  <node id="8302" version="1" lon="4.160" lat="52.13"/>
+  <node id="8303" version="1" lon="4.165" lat="52.13"/>
+  <node id="8304" version="1" lon="4.170" lat="52.13"/>
+  <node id="8305" version="1" lon="4.175" lat="52.13"/>
+  <node id="8306" version="1" lon="4.180" lat="52.13"/>
   <way id="8199" version="1">
     <nd ref="8106"/><nd ref="8107"/>
     <tag k="seamark:type" v="navigation_line"/>
@@ -115,4 +122,11 @@
     <nd ref="8144"/><nd ref="8145"/><nd ref="8146"/><nd ref="8147"/><nd ref="8144"/>
     <tag k="natural" v="water"/><tag k="water" v="lake"/>
   </way>
+  <way id="8300" version="1"><nd ref="8103"/><nd ref="8300"/><tag k="waterway" v="river"/><tag k="width" v="500"/><tag k="name" v="Width 500"/></way>
+  <way id="8301" version="1"><nd ref="8103"/><nd ref="8301"/><tag k="waterway" v="river"/><tag k="width" v="150"/><tag k="name" v="Width 150"/></way>
+  <way id="8302" version="1"><nd ref="8103"/><nd ref="8302"/><tag k="waterway" v="river"/><tag k="width" v="50"/><tag k="name" v="Width 50"/></way>
+  <way id="8303" version="1"><nd ref="8103"/><nd ref="8303"/><tag k="waterway" v="river"/><tag k="width" v="25"/><tag k="name" v="Width 25"/></way>
+  <way id="8304" version="1"><nd ref="8103"/><nd ref="8304"/><tag k="waterway" v="river"/><tag k="width" v="15"/><tag k="name" v="Width 15"/></way>
+  <way id="8305" version="1"><nd ref="8103"/><nd ref="8305"/><tag k="waterway" v="river"/><tag k="width" v="10"/><tag k="name" v="Width 10"/></way>
+  <way id="8306" version="1"><nd ref="8103"/><nd ref="8306"/><tag k="waterway" v="river"/><tag k="width" v="5"/><tag k="name" v="Width 5"/></way>
 </osm>

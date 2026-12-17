@@ -77,9 +77,9 @@ The public catalog records `passagePolicy` 2. The following inclusive denominato
 | Visible through | Selected marine features |
 | ---: | --- |
 | 1:10,000,000 | Explicit major lights, lighthouses with a reported range of 20–100 NM, traffic separation, inshore traffic zones, deep-water, recommended and two-way routes |
-| 1:5,000,000 | Other lighthouses with a reported range of at least 10 NM, named or prominent fairways, waterways tagged for ships or CEMT IV–VII, and prominent named or boat-accessible axes |
-| 1:2,000,000 | Other fairways, navigation lines, CEMT I–III waterways, boat-accessible channels and regional named axes |
-| 1:700,000 | Shorter named river, canal and tidal axes, and named bays |
+| 1:5,000,000 | Other lighthouses with a reported range of at least 10 NM, named or prominent fairways, waterways tagged for ships or CEMT IV–VII, and prominent boating axes or named tideways |
+| 1:2,000,000 | Other fairways, navigation lines, CEMT I–III waterways, boat-accessible channels and regional named tideways |
+| 1:700,000 | Shorter named boating and tidal axes, and named bays |
 
 Local streams and ferry variants retain their own selection rules. A visible axis conveys mapped geometry only. No route, name or lighthouse sector supplies a water area or a depth.
 
@@ -113,6 +113,14 @@ The denominator is inclusive. A larger scale denominator than scaleMinimum hides
 
 
 ## Inland feature admission
+
+The regional generator filters River and Canal roles before indexing channels for context. CEMT classes I–VII, affirmative boat, motorboat, ship, sailboat or navigable tags, mapped fairways, locks and resolved motorboat or waterway route members can retain narrow channels. Canoe access alone and a stream name do not qualify. Access restrictions remain in source tags. A width estimate supplies neither surveyed depth nor permission to navigate.
+
+For an unclassified river the generator reads width in metres or feet. When absent it takes the median of twice the nearest bank distance at five equally spaced positions along the way. This underestimates width on off-centre lines. The polygon fallback uses twice the area divided by perimeter. A 30 m reach qualifies independently. Narrower reaches can qualify at boating facilities or through connections. Named canals of unknown width retain local detail. A 15 m reach may join an established endpoint directly. A gap of at most 2 km between distinct retained endpoints can span multiple ways. Unclassified widths below 10 m are excluded. These decisions use the padded regional input and can miss connections beyond its edges.
+
+The six entries in `config/translation.json` under `riverWidthsMetres` set the first visible band for qualifying inferred channels. The defaults are 500, 150, 50, 25, 15 and 10 m from Overview through Berthing. Unknown-width connectors use Harbor visibility. Explicit navigation features retain their own scale rules. Rebuild regional cells before publishing bands to apply these changes.
+
+The full land and water partition retains valid mapped water, including minor banks. Excluded banks cannot attract ordinary waterfront roads and buildings. Independent hazards, restrictions and aids retain their own roles.
 
 Resolve complete shell and hole relationships before any in-water test. Noding a closed network may fix a pinch point. For individually valid rings with shared segments, a structure-based repair must produce valid polygonal output with relative area change below 0.01% (absolute tolerance 1e-10 square degrees). Reject missing references and open networks. Large polygons use a temporary clip 0.005° beyond the context halo and retain their original extent, area and anchor. Temporary edges are always outside the finished tile.
 

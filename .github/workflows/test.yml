@@ -24,15 +24,3 @@ jobs:
           cmake --install build --prefix "$RUNNER_TEMP/osea"
           cmake -S tests/consumer -B build/export -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/osea"
           cmake --build build/export
-      - name: Compare real inland discovery with the previous generator
-        if: matrix.runner == 'ubuntu-24.04' && always()
-        run: |
-          curl -fsSL --retry 2 https://download.geofabrik.de/europe/netherlands/flevoland-latest.osm.pbf -o sample.osm.pbf
-          osmium tags-filter sample.osm.pbf nwr/waterway nwr/natural=water nwr/water nwr/leisure=marina,slipway nwr/route=waterway,motorboat,ferry -o water.osm.pbf
-          sha256sum water.osm.pbf
-          ./osea-translate discover water.osm.pbf after.json
-          git fetch --no-tags --depth=1 origin fff477216e9d5d54a1cbf83cda75222db3293881
-          git restore --source FETCH_HEAD generator/routing.cpp generator/discovery.cpp generator/model.cpp
-          cmake --build build --parallel 3 --target osea-translate
-          build/generator/osea-translate discover water.osm.pbf before.json
-          jq -s 'map([.cells[]|select(.[1]!=2)|.[0]]) | {before:(.[0]|length),after:(.[1]|length),removed:(.[0]-.[1]),added:(.[1]-.[0])}' before.json after.json

@@ -512,9 +512,9 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   for (auto *op : candidates) {
     auto &t = op->tags;
     auto g = op->geometry.get();
-    if (dim(g) == 1 && (op->riverScale || one(str(t,"waterway"),{"tidal_channel","fairway"})) &&
-        one(str(t, "waterway"),
-            {"river", "canal", "tidal_channel", "fairway", "stream"}))
+    if (dim(g) == 1 &&
+        (op->riverScale > 0 || op->riverScale == -1 ||
+         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
       each(g, [&](Raw part) {
         if (dim(part) == 1)
           channels.push_back(clone(part));
@@ -539,7 +539,16 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   // once per padded window without joining disconnected waterways.
   auto lines = collect(std::move(channels), GEOS_MULTILINESTRING);
 
-  auto shore = metres(boundary(land).get(), center);
+  // Keep all valid water corrections and in-water hazard tests. A rejected
+  // riverbank must not recruit roads and buildings along its length.
+  auto contextBoundary = boundary(land);
+  vector<Geo> minor;
+  for (auto *o : waters)
+    if (o->riverScale == -2)
+      minor.push_back(cut(o->geometry.get(), window, frame.get()));
+  if (!minor.empty())
+    contextBoundary = minus(contextBoundary.get(), dissolve(std::move(minor)).get());
+  auto shore = metres(contextBoundary.get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
   set<const Object *> designated;

@@ -13,6 +13,7 @@
     <nd ref="3" />
     <nd ref="4" />
     <tag k="waterway" v="canal" />
+    <tag k="motorboat" v="yes" />
   </way>
   <node id="5" lon="0.05" lat="0.08" version="1" />
   <node id="6" lon="0.05" lat="0.12" version="1" />

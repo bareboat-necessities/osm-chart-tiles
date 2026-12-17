@@ -195,7 +195,8 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     if (explicitUse)
       o->riverScale = -1;
     else if (!blocked) {
-      if (w >= 30 || near || (canal && !w)) {
+      if (w >= 30 || (near && (!w || w >= limits.back())) ||
+          (canal && !w && hasFeatureName(t))) {
         o->riverScale = 65000;
         for (size_t i = 0; i < limits.size(); ++i)
           if (w >= limits[i]) {
@@ -273,7 +274,7 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     if (a.root == b.root || a.distance + b.distance + e.metres > maxGap)
       continue;
     if (!e.o->riverScale)
-      e.o->riverScale = 15000;
+      e.o->riverScale = 65000;
     retain(e.a);
     retain(e.b);
   }
@@ -281,7 +282,11 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     if (channel(*o) && !o->riverScale) {
       std::erase_if(o->roles,
                     [](auto &r) { return one(r.kind, {"River", "Canal"}); });
-      add(stats["rejections"], "minor-waterway");
+      o->riverScale = -2;
+      if (o->roles.empty()) {
+        add(stats, "candidates");
+        add(stats["rejections"], "minor-waterway");
+      }
     }
 }
 } // namespace chart
