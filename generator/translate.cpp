@@ -591,7 +591,12 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
         continue;
       }
       for (auto it = t.begin(); it != t.end();) {
-        if (special && protectedTag(t, it.key())) {
+        // Windows reuse footprints in adjacent cells. Preserve both parts
+        // of the national office classification when stripping private tags.
+        if (special && (protectedTag(t, it.key()) ||
+                        (it.key() == "office" && str(t, "office") == "government" &&
+                         (protectedTag(t, "admin_level") ||
+                          protectedTag(t, "government:level"))))) {
           ++it;
           continue;
         }
