@@ -263,6 +263,9 @@ function house(id,x,y,type,    j,width) {
         printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
             id*10+j,x-(j>=2)*width,y+(j==1 || j==2)*.000043
     printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
+    if (id==9005) print "<tag k=\"amenity\" v=\"place_of_worship\"/>"
+    if (id==9006) print "<tag k=\"man_made\" v=\"observatory\"/>"
+    if (id==9007) print "<tag k=\"shop\" v=\"convenience\"/>"
     if (id==9001) print "<tag k=\"office\" v=\"government\"/><tag k=\"admin_level\" v=\"2\"/>"
     if (id==9002) print "<tag k=\"theatre:genre\" v=\"philharmonic\"/>"
     if (id==9208) print "<tag k=\"amenity\" v=\"hospital\"/><tag k=\"addr:street\" v=\"Private\"/>"
@@ -313,7 +316,7 @@ BEGIN {
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==12'
+rows '[.[]|select(.type=="Building")]|length==14'
 rows 'INDEX(.[];.id) as $m | $m["w9000/Building"].source=={"building":"house"} and $m["w9208/Building"].source=={"building":"yes","amenity":"hospital"}'
 rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
@@ -323,7 +326,7 @@ next=$root/urban-bands/catalog.json
 for scale in 16000 5000; do
     "$charts" "$next" --features-only --scale "$scale" --dump |
       jq -se --argjson scale "$scale" '([.[]|select(.type=="Building")|.id]|sort) ==
-        (([9000,9001,9002,9003,9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
+        (([9000,9001,9002,9003,9005,9006,9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
 done
 "$charts" "$next" --features-only --scale 1 --dump |
     jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null

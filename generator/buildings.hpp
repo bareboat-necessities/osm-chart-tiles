@@ -16,7 +16,10 @@ inline bool protectedUse(const string &key, const string &value) {
         "tower", "water_tower", "communication_tower", "observation_tower",
         "communications_tower", "airport_terminal", "station",
         "museum", "gallery", "art_gallery", "church", "cathedral", "chapel",
-        "basilica", "hospital", "cemetery",
+        "basilica", "mosque", "synagogue", "temple", "gurdwara", "shrine",
+        "pagoda", "monastery", "place_of_worship", "lighthouse", "windmill",
+        "watermill", "observatory", "planetarium", "lifeboat_station",
+        "hospital", "cemetery",
         "grave_yard", "monument", "palace", "castle", "fort", "fortress",
         "fortification", "townhall", "town_hall", "theatre", "theater",
         "post_office", "customs", "border_control", "border_patrol",
@@ -30,7 +33,9 @@ inline bool protectedUse(const string &key, const string &value) {
         "court_house", "prison", "jail", "detention_centre"});
   if (key == "historic")
     return one(value, {"church", "chapel", "cathedral", "monument", "palace",
-                       "castle", "fort", "fortress", "fortification"});
+                       "castle", "fort", "fortress", "fortification", "manor",
+                       "monastery", "tower", "city_gate", "lighthouse",
+                       "windmill", "watermill"});
   if (key == "tourism")
     return one(value, {"attraction", "museum", "gallery", "art_gallery",
                        "visitor_centre", "information_office"});
@@ -45,8 +50,12 @@ inline bool protectedUse(const string &key, const string &value) {
   if (key == "station") return value == "subway";
   if (key == "public_transport") return value == "station";
   if (key == "aeroway") return one(value, {"aerodrome", "terminal", "hangar", "tower"});
+  if (key == "emergency")
+    return one(value, {"marine_rescue", "lifeboat_station", "water_rescue",
+                       "coastguard", "coast_guard"});
   if (key == "man_made")
-    return one(value, {"bridge", "monument", "tower", "water_tower",
+    return one(value, {"lighthouse", "windmill", "watermill", "observatory",
+                       "bridge", "monument", "tower", "water_tower",
                        "communications_tower", "communication_tower"});
   if (key == "industrial" || key == "commercial") return value == "port";
   if (key == "barrier") return value == "border_control";
@@ -62,8 +71,6 @@ inline bool protectedTag(const J &tags, const string &key) {
   if (key == "admin_level" && value == "2")
     return str(tags, "office") == "government" ||
            str(tags, "building") == "government";
-  if (key == "amenity" && value == "place_of_worship")
-    return str(tags, "religion") == "christian";
   return protectedUse(key, value) ||
          (key == "government:level" && str(tags, "office") == "government" &&
           one(value, {"national", "federal"}));
