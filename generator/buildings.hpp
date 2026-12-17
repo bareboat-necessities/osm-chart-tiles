@@ -13,6 +13,7 @@ inline bool buildingFootprint(const J &tags) {
 inline bool protectedUse(const string &key, const string &value) {
   if (one(key, {"building", "building:use", "amenity"}))
     return one(value, {
+        "tower", "water_tower", "communication_tower", "observation_tower",
         "museum", "gallery", "art_gallery", "church", "cathedral", "chapel",
         "basilica", "hospital", "cemetery",
         "grave_yard", "monument", "palace", "castle", "fort", "fortress",
@@ -29,7 +30,8 @@ inline bool protectedUse(const string &key, const string &value) {
   if (key == "historic")
     return one(value, {"church", "chapel", "cathedral", "monument", "palace",
                        "castle", "fort", "fortress", "fortification"});
-  if (key == "tourism") return one(value, {"attraction", "museum", "gallery", "art_gallery"});
+  if (key == "tourism")
+    return one(value, {"attraction", "museum", "gallery", "art_gallery"});
   if (key == "information")
     return one(value, {"office", "visitor_centre", "visitor_center"});
   if (key == "landuse") return one(value, {"cemetery", "education", "port"});
@@ -46,7 +48,7 @@ inline bool protectedUse(const string &key, const string &value) {
   if (one(key, {"government", "office"}))
     return one(value, {"customs", "border_control", "border_patrol",
                        "immigration", "police", "parliament", "congress",
-                       "legislative", "court", "federal"});
+                       "legislative", "court", "federal", "national"});
   return false;
 }
 

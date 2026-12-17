@@ -274,7 +274,7 @@ BEGIN {
     for(r=0;r<3;r++)
         for(i=0;i<16;i++)
             house(9000+r*100+i,4.19990-r*.00021,52.17+i*.000075,
-                  r==2 && i==8 ? "boathouse" : "yes")
+                  r==2 && i==8 ? "yes" : (r==1 && i==2 ? "tower" : "house"))
     house(9300,4.19990,52.06,"yes")
     house(9301,4.19955,52.06,"yes")
     house(9600,4.19990,52.09,"yes")
@@ -301,8 +301,8 @@ BEGIN {
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==7'
-rows 'INDEX(.[];.id) as $m | $m["w9208/Building"].source=={"building":"boathouse","amenity":"hospital"}'
+rows '[.[]|select(.type=="Building")]|length==8'
+rows 'INDEX(.[];.id) as $m | $m["w9208/Building"].source=={"building":"yes","amenity":"hospital"}'
 rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
 "$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
@@ -310,8 +310,8 @@ next=$root/urban-bands/catalog.json
 "$charts" "$next" --verify
 for scale in 16000 5000; do
     "$charts" "$next" --features-only --scale "$scale" --dump |
-      jq -se '([.[]|select(.type=="Building")|.id]|sort) ==
-        ([9208,9300,9600,9601,9611,9660,9661]|map("w\(.)/Building"))' >/dev/null
+      jq -se --argjson scale "$scale" '([.[]|select(.type=="Building")|.id]|sort) ==
+        (([9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
 done
 "$charts" "$next" --features-only --scale 1 --dump |
     jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null
