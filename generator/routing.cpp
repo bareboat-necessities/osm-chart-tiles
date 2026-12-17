@@ -1,4 +1,4 @@
-#include "native.hpp"
+#include "buildings.hpp"
 #include <bit>
 #include <cstring>
 #include <fcntl.h>
@@ -95,6 +95,15 @@ string key(char c, uint64_t n) { return c + std::to_string(n); }
 bool candidateKey(const osmium::TagList &tags) {
   static const std::unordered_set<std::string_view> keys{
       "building",
+      "tourism",
+      "information",
+      "healthcare",
+      "office",
+      "government",
+      "station",
+      "theatre:genre",
+      "theatre:type",
+      "commercial",
       "water",
       "waterway",
       "natural",
@@ -191,11 +200,19 @@ bool candidateKey(const osmium::TagList &tags) {
         k.starts_with("vhf:") || k.starts_with("harbour:") ||
         k.starts_with("waterway:"))
       return true;
+    if ((k == "railway" || k == "public_transport" || k == "barrier") &&
+        protectedUse(t.key(), t.value()))
+      return true;
     if (k == "highway" &&
         (std::string_view(t.value()) == "ford" || roadClass(t.value())))
       return true;
   }
   return false;
+}
+// Keep separately mapped facilities through routing. Only objects with
+// chart roles are emitted by the translator.
+bool routeCandidate(const J &tags) {
+  return !classify(tags).empty() || protectedBuilding(tags);
 }
 struct Rel {
   J tags, origin;
@@ -486,7 +503,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     if (r.version() > 1)
       versions.emplace_back(r.positive_id(), r.version());
     J t = tags(r);
-    bool use = !classify(t).empty();
+    bool use = routeCandidate(t);
     if (index < primary && use)
       seeds.insert(r.positive_id());
     auto &entry = rel.relations[r.positive_id()];
@@ -533,7 +550,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     if (!wanted({x, y, x, y}))
       return;
     J t = tags(n);
-    if (classify(t).empty())
+    if (!routeCandidate(t))
       return;
     auto g = take(GEOSGeom_createPointFromXY_r(ctx(), x, y));
     ++admitted;
@@ -555,7 +572,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     bool deferred = building || w.tags().has_key("highway");
     if (select && !deferred) {
       t = tags(w);
-      select = !classify(t).empty();
+      select = routeCandidate(t);
     }
     if (!member && !select)
       return;
@@ -583,7 +600,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
       return;
     if (deferred) {
       t = tags(w);
-      if (classify(t).empty())
+      if (!routeCandidate(t))
         return;
     }
     bool closed = pts.size() > 3 && w.nodes().is_closed() &&
@@ -594,7 +611,8 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     if (closed && !valid(g.get())) {
       // Retain nautical lines without inferring water or land from damaged
       // rings.
-      if (building && classify(t).front().kind == "Building") {
+      if (auto roles = classify(t); roles.empty() ||
+          (building && roles.front().kind == "Building")) {
         add(rejected, "invalid-area");
         return;
       }
@@ -821,7 +839,7 @@ void seeds(const vector<string> &paths) {
     while (auto b = reader.read())
       for (auto &r : b.select<osmium::Relation>()) {
         check(++n <= 100000, "subdivide reference window");
-        if (!classify(tags(r)).empty())
+        if (routeCandidate(tags(r)))
           ids.insert(r.id());
       }
     reader.close();

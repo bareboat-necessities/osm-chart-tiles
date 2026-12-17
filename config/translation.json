@@ -363,6 +363,7 @@
     "x-shape": 7
   },
   "buildingClearanceMetres": 100,
+  "buildingSiteContainment": true,
   "landmarkMetres": 3000,
   "airportMetres": 5000,
   "caveMetres": 500

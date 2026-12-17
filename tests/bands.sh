@@ -263,6 +263,8 @@ function house(id,x,y,type,    j,width) {
         printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
             id*10+j,x-(j>=2)*width,y+(j==1 || j==2)*.000043
     printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
+    if (id==9001) print "<tag k=\"office\" v=\"government\"/><tag k=\"admin_level\" v=\"2\"/>"
+    if (id==9002) print "<tag k=\"theatre:genre\" v=\"philharmonic\"/>"
     if (id==9208) print "<tag k=\"amenity\" v=\"hospital\"/><tag k=\"addr:street\" v=\"Private\"/>"
     if (id==9300) print "<tag k=\"tourism\" v=\"museum\"/>"
     if (id==9600) print "<tag k=\"tourism\" v=\"gallery\"/>"
@@ -271,6 +273,16 @@ function house(id,x,y,type,    j,width) {
 }
 BEGIN {
     print "<osm version=\"0.6\">"
+    # One POI in 9000, one in the gap between 9000 and 9100.
+    print "<node id=\"8001\" version=\"1\" lon=\"4.19980\" lat=\"52.17002\"><tag k=\"tourism\" v=\"museum\"/><tag k=\"name\" v=\"Museum\"/></node>"
+    print "<node id=\"8002\" version=\"1\" lon=\"4.19972\" lat=\"52.17002\"><tag k=\"amenity\" v=\"bank\"/></node>"
+    # The campus covers 9003 but only clips 9004.
+    print "<node id=\"8101\" version=\"1\" lon=\"4.19971\" lat=\"52.17021\"/>"
+    print "<node id=\"8102\" version=\"1\" lon=\"4.19994\" lat=\"52.17021\"/>"
+    print "<node id=\"8103\" version=\"1\" lon=\"4.19994\" lat=\"52.17032\"/>"
+    print "<node id=\"8104\" version=\"1\" lon=\"4.19971\" lat=\"52.17032\"/>"
+    print "<way id=\"8100\" version=\"1\"><nd ref=\"8101\"/><nd ref=\"8102\"/><nd ref=\"8103\"/><nd ref=\"8104\"/><nd ref=\"8101\"/></way>"
+    print "<relation id=\"8100\" version=\"1\"><member type=\"way\" ref=\"8100\" role=\"outer\"/><tag k=\"type\" v=\"multipolygon\"/><tag k=\"amenity\" v=\"university\"/></relation>"
     for(r=0;r<3;r++)
         for(i=0;i<16;i++)
             house(9000+r*100+i,4.19990-r*.00021,52.17+i*.000075,
@@ -301,8 +313,8 @@ BEGIN {
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==8'
-rows 'INDEX(.[];.id) as $m | $m["w9208/Building"].source=={"building":"yes","amenity":"hospital"}'
+rows '[.[]|select(.type=="Building")]|length==12'
+rows 'INDEX(.[];.id) as $m | $m["w9000/Building"].source=={"building":"house"} and $m["w9208/Building"].source=={"building":"yes","amenity":"hospital"}'
 rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
 "$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
@@ -311,7 +323,7 @@ next=$root/urban-bands/catalog.json
 for scale in 16000 5000; do
     "$charts" "$next" --features-only --scale "$scale" --dump |
       jq -se --argjson scale "$scale" '([.[]|select(.type=="Building")|.id]|sort) ==
-        (([9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
+        (([9000,9001,9002,9003,9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
 done
 "$charts" "$next" --features-only --scale 1 --dump |
     jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null
