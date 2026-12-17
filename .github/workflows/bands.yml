@@ -7,6 +7,7 @@ on:
     paths:
       - tools/bands.sh
       - generator/bands.*
+      - config/detail-exclusions.json
       - generator/shore_index.*
       - generator/frontage.cpp
       - generator/dense_cities.inc
@@ -29,6 +30,7 @@ on:
       - tools/native-runtime.sh
       - tools/ubuntu.sh
       - tools/release.sh
+      - config/detail-exclusions.json
 permissions:
   contents: read
 concurrency:

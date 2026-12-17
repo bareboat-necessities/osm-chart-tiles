@@ -2,14 +2,19 @@
 # Deterministic validation evidence from a verified public v5 catalog.
 set -euo pipefail
 grid=${OSEA_CONFIG:-config}/coverage.json
-jq --slurpfile grid "$grid" '
+mask=${OSEA_CONFIG:-config}/detail-exclusions.json
+jq --arg maskHash "$(sha256sum -- "$mask" | cut -d' ' -f1)" --slurpfile grid "$grid" --slurpfile mask "$mask" '
   def xy:
     capture("^(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
     [(.x|tonumber),(.y|tonumber)];
   def id($x;$y): "\($x)_\($y).osea";
+  if .coveragePolicy!=2 or .detailExclusionsSha256!=$maskHash then
+    error("Coverage policy or detail mask does not match this catalog")
+  else . end |
   . as $c |
+  ([$mask[0][][]|id(.[0]*2500000;.[1]*2500000)]|INDEX(.)) as $cuts |
   ($grid[0]|to_entries|[.[]|(.key|tonumber) as $y|.value[]|
-    range(.[0];.[1]+1) as $x|id($x*2500000;$y*2500000)]) as $expected |
+    range(.[0];.[1]+1) as $x|id($x*2500000;$y*2500000)|select($cuts[.]==null)]) as $expected |
   [ $expected[] | select($c.coverageEvidence[.] == null) ] as $missing |
   [ $c.coverageEvidence|to_entries[]|select(.value.thematic=="surface-only") |
     .key as $key | ($key|xy) as [$x,$y] |
@@ -26,7 +31,7 @@ jq --slurpfile grid "$grid" '
        {count:.features[$b-$base],bytes:.length,sourceCells} ] as $t |
      {band:$b,logicalTiles:($t|length),featureFragments:([$t[].count]|add//0),
       referencedBytes:([$t[].bytes]|add//0)}]),
-   coverage:{sourceCells:.sourceCellCount,
+   coverage:{detailExclusionsSha256:$maskHash,sourceCells:.sourceCellCount,
       expectedCells:($expected|length),missingExpectedCells:($missing|length),
       missingExpectedSample:($missing[:20]),
       surfaceOnlyWithThreeCommunityNeighbours:($isolated|length),

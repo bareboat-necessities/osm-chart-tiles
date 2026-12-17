@@ -112,7 +112,9 @@ check_coverage() {
 # A physical detail tile carries two or three logical views. Derive the
 # expected Coastal parents independently from the working cell IDs.
 check_bands() {
-    jq -e --slurpfile prior "$1" '
+    jq -e --arg maskHash "$(hash_file "$config/detail-exclusions.json")" \
+        --slurpfile prior "$1" --slurpfile mask "$config/detail-exclusions.json" '
+        ([$mask[0][][] | "\(.[0]*2500000)_\(.[1]*2500000).osea"] | INDEX(.)) as $cuts |
         def xy:
             capture("^(b[1-4]_)?(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
             [(.x|tonumber),(.y|tonumber)];
@@ -152,7 +154,12 @@ check_bands() {
              else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
         ($next.sourceRegions | length) == $next.sourceCellCount and
-        $next.coveragePolicy==1 and
+        # A coverage-only repack preserves retained slices. A passage
+        # refresh changes them, so require separate publications.
+        $next.coveragePolicy==2 and $next.detailExclusionsSha256==$maskHash and
+        ($prior[0].coveragePolicy//0) <= $next.coveragePolicy and
+        ($prior[0].coveragePolicy!=1 or $prior[0].passagePolicy==$next.passagePolicy) and
+        all($next.sourceRegions|keys[]; $cuts[.]==null) and
         ($next.coverageEvidence|keys)==($next.sourceRegions|keys) and
         all($next.coverageEvidence[]; (.sourceFeatures|count) and
             (.thematic == (if .sourceFeatures==0 then "surface-only" else "community" end))) and
@@ -162,12 +169,16 @@ check_bands() {
         ([$next.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==$overview and
         ([$next.tiles[]|select(.id|startswith("b2_"))|.id]|sort)==$general and
         (($same|not) or ($next.tiles|length)==($prior[0].tiles|length)) and
-        all($prior[0].sourceRegions|keys[]; $rows["b4_"+.]!=null) and
+        all($prior[0].sourceRegions|keys[];
+            $rows[coastal]!=null and ($cuts[.]!=null or $rows["b4_"+.]!=null)) and
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
-            $row != null and (($same|not) or
+            ($old.id | startswith("b4_") and $cuts[.[3:]]!=null) or
+            ($row != null and (if $prior[0].coveragePolicy==1 and
+               $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256 then
+               $row.sha256==$old.sha256 else true end) and (($same|not) or
              ($row.omittedContext==$old.omittedContext and
               (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
-               else $row.display==$old.display and $row.features==$old.features end))))
+               else $row.display==$old.display and $row.features==$old.features end)))))
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
@@ -343,7 +354,7 @@ compare_bands() {
             .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy
         ' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
-            echo "Public coverage policy updated with existing charts preserved"
+            echo "Public coverage policy updated separately from passage policy, all required charts preserved"
             return 0
         fi
         if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then

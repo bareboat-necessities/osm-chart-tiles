@@ -11,6 +11,18 @@ namespace {
 // Every public step divides 15°, so the same edges work in all six bands.
 constexpr Box scope{-45, 15, 75, 75};
 constexpr Box baselineScope{-30, 30, 60, 75};
+// Only the shared Approach/Harbour/Berthing slice is optional. Keep the
+// complete working set for passage promotion and broad surface corrections.
+set<Cell> detailExclusions() {
+  set<Cell> result;
+  for (const auto &cells : cfg("detail-exclusions"))
+    for (const auto &cell : cells)
+      check(result.insert(cell.get<Cell>()).second, "duplicate detail exclusion");
+  return result;
+}
+bool excluded(const set<Cell> &cells, const Box &b) {
+  return cells.contains({int(b[0] * 4), int(b[1] * 4)});
+}
 using Group = vector<const osea::Tile *>;
 using Grid = map<Box, Group>;
 Box parent(Box box, double step) {
@@ -318,19 +330,22 @@ void publishBands(const File &src, const File &cache, const File &out,
            {"publicBounds", scope},
            {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)},
-           {"sourceCellCount", input.tiles.size()},
+           {"sourceRegions", J::object()},
+           {"coverageEvidence", J::object()},
            {"assets", J::object()},
            {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
                  "targetFC", "fcVerified", "progress", "sourceInventory",
                  "sourceOrder", "sources", "bindingIndex", "inlandAdditionsSha256", "maxLatitude"})
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
+  const auto cuts = detailExclusions();
   // A grouped chart may draw records from multiple regional generations.
   // Resolve the original quarter-degree cell before interpreting its indices.
   {
     auto source = readJson(index);
     for (auto &tile : source.at("tiles"))
       if (auto b = tile.at("bounds").get<Box>(); owns(scope, {b[0], b[1]})) {
+        if (excluded(cuts, b)) continue;
         const auto id = str(tile, "id");
         cat["sourceRegions"][id] = tile.at("region");
         auto evidence = tile.value("coverageEvidence", J::object());
@@ -341,7 +356,9 @@ void publishBands(const File &src, const File &cache, const File &out,
       }
   }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
-  cat["coveragePolicy"] = 1;
+  cat["sourceCellCount"] = cat["sourceRegions"].size();
+  cat["coveragePolicy"] = 2;
+  cat["detailExclusionsSha256"] = digest(config / "detail-exclusions.json");
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
   cat["detailSurface"] = {{"source", "OSMSHP Full"},
@@ -378,7 +395,7 @@ void publishBands(const File &src, const File &cache, const File &out,
           for (double y = region[1]; y < region[3]; y += spec.step)
             group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
-      group(tile.bounds, &tile);
+      if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
     Pack pack{cat, tables[band - 1], out, band, {}};
     generate(areas, pack, sheet, geography, passage, jobs);
     std::cout << spec.name << " group encoded in "
@@ -433,6 +450,7 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
     if (i == 0) manifest = std::move(part);
     else check(part == manifest, "inconsistent partition metadata");
   }
+  const auto cuts = detailExclusions();
   set<std::tuple<unsigned, Box, Box>> expected;
   for (unsigned band : {1u, 2u, 3u, 4u}) {
     double step = osea::bands.at(band - 1).step;
@@ -446,7 +464,8 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
           }
     } else {
       for (auto &t : source.tiles)
-        if (owns(scope, {t.bounds[0], t.bounds[1]}))
+        if (owns(scope, {t.bounds[0], t.bounds[1]}) &&
+            (band != 4 || !excluded(cuts, t.bounds)))
           expected.emplace(band, parent(t.bounds, 15), parent(t.bounds, step));
     }
   }

@@ -14,6 +14,7 @@ on:
       - config/supplemental.json
       - generator/**
       - '!generator/packs.cpp'
+      - '!generator/bands.cpp'
       # Source verification runs in the regional workers. A reader fix
       # must retry failed cells before rebuilding the public bands.
       - include/osea/reader.hpp

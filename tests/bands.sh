@@ -138,7 +138,7 @@ expect '.bands[5].grid==0.25 and .bands[4].grid==0.25 and .broadSurface.source==
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
-  .coveragePolicy==1 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
+  .coveragePolicy==2 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
 expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor","Berthing"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
@@ -170,6 +170,29 @@ echo '{"208":[[16,17]]}' > "$OSEA_CONFIG/coverage.json"
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
 check_bands "$state/active.json" "$index"
+(
+    export OSEA_CONFIG=$root/limited
+    cp -r "$config" "$OSEA_CONFIG"
+    config=$OSEA_CONFIG
+    echo '{"test":[[17,208]]}' > "$config/detail-exclusions.json"
+    "$exe" bands "$root/work" "$root" "$root/limited-result"
+    limited=$root/limited-result/catalog.json
+    "$charts" "$limited" --verify
+    jq '.coveragePolicy=1' "$index" > "$root/original.json"
+    check_bands "$root/original.json" "$limited"
+    bash tools/coverage-report.sh "$limited" | jq -e '.coverage.expectedCells==1 and .coverage.missingExpectedCells==0'
+    reject bash tools/coverage-report.sh "$index"
+    jq 'del(.passagePolicy)' "$root/original.json" > "$root/combined.json"
+    reject compare_bands "$root/combined.json" "$limited"
+    jq '.tiles[0].sha256="changed"' "$limited" > "$root/mutated.json"
+    reject check_bands "$root/original.json" "$root/mutated.json"
+    check_bands "$state/active.json" "$limited"
+    reject check_bands "$state/active.json" "$index"
+    expect '.sourceCellCount==1 and (.sourceRegions|keys)==["40000000_520000000.osea"]' "$limited"
+    jq -e --slurpfile full "$index" '
+        def broad: [.tiles[]|select(.id|startswith("b4_")|not)];
+        broad==($full[0]|broad)' "$limited" >/dev/null
+)
 jq 'del(.tiles[0])' "$index" > "$root/missing.json"
 reject check_bands "$state/active.json" "$root/missing.json"
 jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.json"
