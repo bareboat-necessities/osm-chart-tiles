@@ -52,12 +52,15 @@ jobs:
           osmium cat original.osm.pbf --output-header=osmosis_replication_timestamp="$date" -o dated.osm.pbf
           tag=source-maritime-${date//[-:]/}-${SLICE:0:8}
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/supplement.osm.pbf"
-          bash tools/prepare-supplement.sh --maritime-only --preclipped dated.osm.pbf "$url" supplement
+          bash -x tools/prepare-supplement.sh --maritime-only --preclipped --omit-relations \
+            dated.osm.pbf "$url" supplement
           jq --arg raw "$raw" --arg id "$SLICE" --slurpfile region region.json '
             .+{origin:{provider:"SliceOSM",id:$id,sha256:$raw,region:$region[0]}}
           ' supplement/supplemental.json > manifest.json
           mv manifest.json supplement/supplemental.json
-          jq -e '(.cells|length)>0 and (.ingest.rejected["missing-node"]//0)==0 and (.ingest.rejected["missing-reference"]//0)==0' supplement/supplemental.json
+          jq -e '(.cells|length)>0 and .selection.relations==false and
+            (.ingest.rejected["missing-node"]//0)==0 and
+            (.ingest.rejected["missing-reference"]//0)==0' supplement/supplemental.json
           [[ "$(sha256sum supplement/supplement.osm.pbf | cut -d ' ' -f1)" == "$(jq -r .sha256 supplement/supplemental.json)" ]]
           cp status.json region.json supplement/
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
@@ -87,7 +90,9 @@ jobs:
             echo "Immutable source already exists; refusing to overwrite." >&2
             exit 1
           fi
-          jq -e '(.cells|length)>0 and (.ingest.rejected["missing-node"]//0)==0 and (.ingest.rejected["missing-reference"]//0)==0' supplement/supplemental.json >/dev/null
+          jq -e '(.cells|length)>0 and .selection.relations==false and
+            (.ingest.rejected["missing-node"]//0)==0 and
+            (.ingest.rejected["missing-reference"]//0)==0' supplement/supplemental.json >/dev/null
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Supplemental OSM maritime source $TAG" --prerelease --latest=false \
             --notes 'Immutable filtered OpenStreetMap snapshot (ODbL), acquired from SliceOSM. Source data only; not a navigational chart.' \

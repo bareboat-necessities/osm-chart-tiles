@@ -4,16 +4,18 @@
 set -euo pipefail
 maritime_only=no
 preclipped=no
+omit_relations=no
 while [[ "${1:-}" == --* ]]; do
     case $1 in
         --maritime-only) maritime_only=yes ;;
         --preclipped) preclipped=yes ;;
+        --omit-relations) omit_relations=yes ;;
         *) echo "unknown option: $1" >&2; exit 2 ;;
     esac
     shift
 done
 if (( $# != 3 )); then
-    echo "usage: $0 [--maritime-only] [--preclipped] SNAPSHOT.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY" >&2
+    echo "usage: $0 [--maritime-only] [--preclipped] [--omit-relations] SNAPSHOT.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 planet=$(realpath "$1")
@@ -52,15 +54,26 @@ fi
 # referenced regional node in memory twice.
 osmium tags-filter --omit-referenced "$work/region.osm.pbf" "${tags[@]}" \
     -o "$work/filtered.osm.pbf"
+if [[ $omit_relations == yes ]]; then
+    # A bounded provider can omit members of relations crossing its border.
+    # Retain complete tagged nodes and ways, then recover every way node below.
+    # The manifest records this conservative thematic restriction.
+    osmium cat --object-type node --object-type way "$work/filtered.osm.pbf" \
+        -o "$work/candidates.osm.pbf"
+else
+    ln "$work/filtered.osm.pbf" "$work/candidates.osm.pbf"
+fi
 # Recover recursive member dependencies from the original planet instead of
 # accepting a partially clipped relation from the geographic extract.
-osmium getid -r -I "$work/filtered.osm.pbf" "$planet" -o "$work/complete.osm.pbf"
+osmium getid -r -I "$work/candidates.osm.pbf" "$planet" -o "$work/complete.osm.pbf"
 osmium cat "$work/complete.osm.pbf" --clean=uid --clean=user --clean=changeset \
     --output-header=osmosis_replication_timestamp="$date" -o "$work/supplement.osm.pbf"
 osmium check-refs -r "$work/supplement.osm.pbf"
 "${OSEA_TRANSLATE:-./osea-translate}" discover "$work/supplement.osm.pbf" "$work/evidence.json"
-jq --arg url "$url" --arg mode "$maritime_only" '
-    .url=$url | if $mode=="yes" then .cells|=map(select(.[1]>=2)) else . end
+jq --arg url "$url" --arg mode "$maritime_only" --arg omitted "$omit_relations" '
+    .url=$url |
+    if $mode=="yes" then .cells|=map(select(.[1]>=2)) else . end |
+    if $omitted=="yes" then .selection.relations=false else . end
 ' "$work/evidence.json" > "$work/supplemental.json"
 mv "$work/supplement.osm.pbf" "$out/supplement.osm.pbf"
 mv "$work/supplemental.json" "$out/supplemental.json"
