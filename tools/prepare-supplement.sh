@@ -47,7 +47,7 @@ if [[ $maritime_only == no ]]; then
            nwr/natural=water nwr/water nwr/landuse=reservoir,basin
            nwr/leisure=marina,slipway nwr/boat=yes,designated,permissive
            nwr/motorboat=yes,designated,permissive nwr/ship=yes,designated,permissive
-           nwr/canoe=yes,designated,permissive)
+           nwr/route=waterway,motorboat,fairway nwr/sailboat=yes,designated,permissive nwr/CEMT)
 fi
 # Keep only directly matched objects in this pass. Recursive dependencies are
 # recovered from the original snapshot below, which avoids holding every

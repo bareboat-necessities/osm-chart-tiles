@@ -167,6 +167,7 @@ struct Object {
   Box box{};
   double reach = 0, fullArea = 0;
   int density = 0, rank = 0, approach = 0;
+  int riverScale = 0; // -1 explicit boating evidence, -2 minor bank
 };
 struct Component {
   string kind, part;
@@ -182,6 +183,11 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+bool discoveryChannel(const J &, Raw);
+bool networkCandidate(const J &);
+bool boatEvidence(const J &);
+Geo metres(Raw, XY);
+void selectWaterways(vector<Object*> &, XY, J &);
 int roadClass(std::string_view);
 bool island(const J &);
 bool hasFeatureName(const J &);

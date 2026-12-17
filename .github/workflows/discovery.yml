@@ -116,7 +116,7 @@ jobs:
             nwr/waterway=river,canal,stream,fairway,lock_gate,riverbank,dock,tidal_channel,basin \
             nwr/natural=water nwr/water nwr/landuse=reservoir,basin nwr/leisure=marina,slipway \
             nwr/boat=yes,designated,permissive nwr/motorboat=yes,designated,permissive \
-            nwr/ship=yes,designated,permissive nwr/canoe=yes,designated,permissive nwr/route=ferry \
+            nwr/ship=yes,designated,permissive nwr/route=waterway,motorboat,fairway nwr/sailboat=yes,designated,permissive nwr/CEMT nwr/route=ferry \
             --output-header=osmosis_replication_timestamp="$date" -o water.osm.pbf
           if osmium check-refs -r water.osm.pbf > references.log 2>&1; then
             complete=true

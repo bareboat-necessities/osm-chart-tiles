@@ -572,7 +572,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     bool deferred = building || w.tags().has_key("highway");
     if (select && !deferred) {
       t = tags(w);
-      select = routeCandidate(t);
+      select = routeCandidate(t) || (member && str(t, "waterway") == "stream");
     }
     if (!member && !select)
       return;
@@ -600,7 +600,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
       return;
     if (deferred) {
       t = tags(w);
-      if (!routeCandidate(t))
+      if (!routeCandidate(t) && !(member && str(t, "waterway") == "stream"))
         return;
     }
     bool closed = pts.size() > 3 && w.nodes().is_closed() &&
@@ -696,14 +696,8 @@ std::set<uint64_t> connectedWaterways(const File &pbf) {
       const auto *kind = w.tags()["waterway"];
       if (!kind || !one(kind, {"river", "canal", "fairway", "stream"})) continue;
       auto t = tags(w);
-      if (str(t, "boat") == "no" || str(t, "intermittent") == "yes") continue;
-      bool evidence = false;
-      for (auto k : {"boat", "motorboat", "ship", "canoe", "navigable"})
-        evidence |= one(str(t, k), {"yes", "designated", "permissive"});
-      // Streams require explicit boating evidence; a connection alone
-      // does not mean that a small tributary is navigable.
-      if (string(kind) == "stream" && !evidence) continue;
-      bool seed = evidence || hasFeatureName(t) || string(kind) == "fairway";
+      if (!networkCandidate(t)) continue;
+      bool seed = discoveryChannel(t, nullptr);
       auto i = ways.size();
       ways.push_back({w.positive_id(), i, 1, seed});
       for (auto &ref : w.nodes()) {

@@ -142,6 +142,7 @@ struct Prepared {
     return v;
   }
 };
+} // namespace
 Geo metres(Raw g, XY center) {
   // Local WGS84 meridian and parallel lengths. Evaluate longitude scale at
   // each latitude to avoid a constant high-latitude scale across a cell.
@@ -157,6 +158,7 @@ Geo metres(Raw g, XY center) {
       },
       &center));
 }
+namespace {
 // Index the padded input before shoreline filtering or tag removal. Even a
 // discarded inland building can disqualify its neighbour in this cell.
 struct Buildings {
@@ -492,7 +494,8 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     auto &t = o.tags;
     buildings.insert(o, includeSites);
     o.roles = classify(t);
-    if (o.roles.empty())
+    // A resolved boating relation can supply the role for a member stream.
+    if (o.roles.empty() && str(t, "waterway") != "stream")
       continue;
     if (dim(g) == 2) {
       if (water(t)) {
@@ -502,14 +505,21 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       } else if (island(t) && str(t, "boundary") != "administrative")
         islands.push_back(&o);
     }
+    candidates.push_back(&o);
+  }
+  XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
+  selectWaterways(candidates, center, stats);
+  std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
+  for (auto *op : candidates) {
+    auto &t = op->tags;
+    auto g = op->geometry.get();
     if (dim(g) == 1 &&
-        one(str(t, "waterway"),
-            {"river", "canal", "tidal_channel", "fairway", "stream"}))
+        (op->riverScale > 0 || op->riverScale == -1 ||
+         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
       each(g, [&](Raw part) {
         if (dim(part) == 1)
           channels.push_back(clone(part));
       });
-    candidates.push_back(&o);
   }
   auto levels = compose(map, window, frame.get(), waters, islands);
   if (lock.is_object() && lock.value("veniceControl", false)) {
@@ -529,8 +539,17 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   // topology tests. A MultiLineString lets GEOS index all channel segments
   // once per padded window without joining disconnected waterways.
   auto lines = collect(std::move(channels), GEOS_MULTILINESTRING);
-  XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
-  auto shore = metres(boundary(land).get(), center);
+
+  // Keep all valid water corrections and in-water hazard tests. A rejected
+  // riverbank must not recruit roads and buildings along its length.
+  auto contextBoundary = boundary(land);
+  vector<Geo> minor;
+  for (auto *o : waters)
+    if (o->riverScale == -2)
+      minor.push_back(cut(o->geometry.get(), window, frame.get()));
+  if (!minor.empty())
+    contextBoundary = minus(contextBoundary.get(), dissolve(std::move(minor)).get());
+  auto shore = metres(contextBoundary.get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
   set<const Object *> designated;

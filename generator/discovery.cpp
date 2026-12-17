@@ -5,22 +5,12 @@ namespace chart {
 namespace {
 constexpr Box published{-45, 15, 75, 75};
 
-bool permitted(const J &t) {
-  if (one(str(t, "boat"), {"yes", "designated", "permissive"}) ||
-      one(str(t, "motorboat"), {"yes", "designated", "permissive"}) ||
-      one(str(t, "ship"), {"yes", "designated", "permissive"}) ||
-      one(str(t, "canoe"), {"yes", "designated", "permissive"}))
-    return true;
-  return false;
-}
-
 bool inlandCandidate(const J &t, Raw g, bool connected) {
-  const auto w = str(t, "waterway");
-  if (one(w, {"river", "canal", "fairway", "lock_gate"}) &&
-      str(t, "boat") != "no" && str(t, "intermittent") != "yes" &&
-      (connected || hasFeatureName(t) || one(w, {"lock_gate", "fairway"})))
+  const auto &w = str(t, "waterway");
+  bool route = one(str(t, "route"), {"motorboat", "waterway", "fairway"});
+  if (connected || w == "lock_gate" ||
+      ((!w.empty() || water(t) || route) && discoveryChannel(t, g)))
     return true;
-  if (permitted(t) && (!w.empty() || water(t))) return true;
   if (one(str(t, "leisure"), {"marina", "slipway"}) ||
       str(t, "route") == "ferry") return true;
   if (!water(t) || dim(g) != 2 ||

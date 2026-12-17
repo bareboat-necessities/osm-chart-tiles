@@ -1,4 +1,5 @@
 {
+  "riverWidthsMetres": [500, 150, 50, 25, 15, 10],
   "additionalClasses": [
     "UnsurveyedArea",
     "LandArea",
