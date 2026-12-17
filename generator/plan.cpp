@@ -77,7 +77,8 @@ J pinned(string pilot, string day) {
       cells(r.at("view").get<Box>(), required);
   check(!work.empty() && (!pilot.empty() || configured == used),
         "empty plan or missing sources");
-  J result = {{"policy", p},
+  J result = {{"routingFormat", 5},
+              {"policy", p},
               {"translationSha256", digest(config / "translation.json")},
               {"bindingIndex", digest(config / "bindings.json")},
               {"roadMetres", controls.at("roadMetres")},
@@ -340,6 +341,8 @@ bool planning(const Names &a) {
     save(a[2], serial(regional(std::move(p))));
   } else if (a[0] == "regions" && a.size() == 3) {
     auto p = readJson(a[1]);
+    check(p.value("routingFormat", 0) == 5,
+          "incompatible routing format, rerun Coastal Europe before resuming");
     string url = *p.at("sources").begin();
     auto day = url.substr(url.size() - 14, 6);
     auto expected = pinned("", day);

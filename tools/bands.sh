@@ -47,10 +47,16 @@ plan)
         exit 1
     fi
     retry download_asset "$catalog_tag" catalog.json "$input"
-    if ! jq -e '.progress.complete and (.progress.pending == [])' "$input" >/dev/null; then
-        echo "Waiting for the remaining v5 regions" | tee -a "$GITHUB_STEP_SUMMARY"
-        echo 'build=no' >> "$GITHUB_OUTPUT"
-        exit 0
+    # A progressive snapshot is eligible as soon as the public footprint
+    # is complete. Other regional jobs may still be finishing.
+    if [[ $GITHUB_EVENT_NAME != pull_request ]] &&
+       jq -e '.progress.complete == false' "$input" >/dev/null; then
+        frozen_coverage > "$state/required.json"
+        if ! check_coverage "$state/required.json" "$input" 2>/dev/null; then
+            echo "Waiting for the remaining v5 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo 'build=no' >> "$GITHUB_OUTPUT"
+            exit 0
+        fi
     fi
     "$exe" validate "$input"
     sha=$(hash_file "$input")

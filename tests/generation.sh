@@ -11,6 +11,8 @@ regional=$root/regions.json
 "$exe" plan "$plan" "$regional"
 "$exe" regions "$plan" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
+jq 'del(.routingFormat)' "$plan" > "$root/unversioned"
+reject "$exe" regions "$root/unversioned" "$root/checked.json"
 jq 'del(.translationSha256,.bindingIndex,.roadMetres,.shoreMetres)' "$plan" > "$root/incomplete"
 reject "$exe" regions "$root/incomplete" "$root/checked.json"
 expect '(.jobs|length)==511 and (.sources|length)==133 and
@@ -21,6 +23,8 @@ expect '(.jobs|length)==511 and (.sources|length)==133 and
 jq '.sources.malta="https://example.com/invalid-261101.osm.pbf"' "$plan" > "$root/wrong"
 reject "$exe" regions "$root/wrong" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
+jq 'del(.routingFormat)' "$plan" > "$root/unversioned"
+reject "$exe" regions "$root/unversioned" "$root/checked.json"
 jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
 echo '{"done":{},"gaps":{}}' > "$root/none"
 "$exe" ready "$regional" "$root/all" "$root/none" 511 > "$root/groups"
@@ -231,4 +235,6 @@ rows 'INDEX(.[];.id) as $m |
     $m["w5/Lake"].attributes.scaleMinimum==200000 and
     $m["w6/Lake"] and $m["w7/osea:Water"] and $m["w8/Lake"] and
     $m["w9/SeaAreaNamedWaterArea"] and $m["w10/Lake"] and
-    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==8'
+    $m["w113/Pontoon"] and $m["w114/Rapids"] and $m["w115/Bridge"] and
+    $m["w116/CableOverhead"] and
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==12'

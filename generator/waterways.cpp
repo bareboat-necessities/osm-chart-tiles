@@ -317,8 +317,12 @@ void selectLakes(vector<Object *> &objects, vector<Object *> &waters,
         t.contains("harbour") || t.contains("anchorage") ||
         std::ranges::any_of(t.items(), [](auto &kv) { return kv.key().starts_with("seamark:"); }) ||
         std::ranges::any_of(o.roles, [](auto &r) {
-          return r.near == -1 || one(r.kind, {"Bridge", "CableSubmarine", "CableOverhead",
+          return r.near == -1 || r.kind.ends_with("Buoy") ||
+              r.kind.ends_with("Beacon") || r.kind.starts_with("Light") ||
+              one(r.kind, {"Bridge", "CableSubmarine", "CableOverhead",
               "ShorelineConstruction", "CautionArea", "FoulGround", "Sounding",
+              "Pontoon", "Rapids", "Dam", "Waterfall", "osea:Whitewater",
+              "Gate", "osea:Mooring", "RescueStation",
               "osea:Shoal", "RestrictedArea", "HarbourFacility", "FerryRoute",
               "Fairway", "Berth", "MooringArea", "AnchorageArea", "Wreck",
               "Obstruction", "UnderwaterAwashRock", "LockBasin", "DockArea",
