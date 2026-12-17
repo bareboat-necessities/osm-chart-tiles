@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 source tests/common.sh
+# The publication mask can only remove inland cells in the frozen grid.
+jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.json '
+    ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | [range($a;$b),$y] | tostring] | INDEX(.)) as $shore |
+    (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
+    ([.[][]]|unique|length)==740 and
+    all(.[][]; . as [$x,$y] | $shore[tostring]==null and
+        any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1]))
+' config/detail-exclusions.json >/dev/null
 # Keep the baseline fixture independent of the live additive inventories.
 for addition in inland-additions supplemental; do
     if [[ -f "$OSEA_CONFIG/$addition.json" ]]; then

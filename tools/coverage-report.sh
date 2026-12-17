@@ -2,14 +2,15 @@
 # Deterministic validation evidence from a verified public v5 catalog.
 set -euo pipefail
 grid=${OSEA_CONFIG:-config}/coverage.json
-jq --slurpfile grid "$grid" '
+jq --slurpfile grid "$grid" --slurpfile mask "${OSEA_CONFIG:-config}/detail-exclusions.json" '
   def xy:
     capture("^(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
     [(.x|tonumber),(.y|tonumber)];
   def id($x;$y): "\($x)_\($y).osea";
   . as $c |
+  ([$mask[0][][]|id(.[0]*2500000;.[1]*2500000)]|INDEX(.)) as $cuts |
   ($grid[0]|to_entries|[.[]|(.key|tonumber) as $y|.value[]|
-    range(.[0];.[1]+1) as $x|id($x*2500000;$y*2500000)]) as $expected |
+    range(.[0];.[1]+1) as $x|id($x*2500000;$y*2500000)|select($cuts[.]==null)]) as $expected |
   [ $expected[] | select($c.coverageEvidence[.] == null) ] as $missing |
   [ $c.coverageEvidence|to_entries[]|select(.value.thematic=="surface-only") |
     .key as $key | ($key|xy) as [$x,$y] |
