@@ -112,6 +112,11 @@ if [[ -f "$root/actual-inland-additions.json" || -f "$root/actual-supplemental.j
     ' "$root/actual-regions" >/dev/null
     if [[ -f "$root/actual-supplemental.json" ]]; then
         jq -e --slurpfile extra "$root/actual-supplemental.json" '
+            # Keep maritime ownership while sharing the regional shoreline.
+            any(.jobs["inland-planet-maritime-023"].cells[];
+                .[0]==[-72,253] and .[1]==["iceland","planet-maritime"]) and
+            any(.jobs["inland-planet-maritime-043"].cells[];
+                .[0]==[-35,210] and .[1]==["ireland-and-northern-ireland","planet-maritime"]) and
             .supplemental.sha256==$extra[0].sha256 and
             .supplemental.date==$extra[0].ingest.date and
             any(.jobs[].cells[]; .[1]==["planet-maritime"])
