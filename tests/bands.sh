@@ -252,18 +252,20 @@ compare_bands "$index" "$root/lost-detail.json" | grep -q 'packs changed'
     reject probe
 )
 
-# Three rows of 16 small houses face the straight bank at 4.2 E. The rear
-# rows near The Hague are screened, except for a boathouse. A sparse pair
-# survives in town. Beyond the city radius, 27 houses stay while 42 qualify.
+# Dense waterfront rows, a sparse pair, and two pairs separated by
+# approximately 99 and 101 m between walls at 52 degrees north.
 mkdir "$root/urban"
 fixture=$root/urban
 awk '
 function house(id,x,y,type,    j,width) {
-    width=(id==9611 ? .00011 : .00016)
+    width=(id==9611 ? .00012 : .00016)
     for(j=0;j<4;j++)
         printf "<node id=\"%d\" version=\"1\" lon=\"%.7f\" lat=\"%.7f\"/>\n",
             id*10+j,x-(j>=2)*width,y+(j==1 || j==2)*.000043
     printf "<way id=\"%d\" version=\"1\"><tag k=\"building\" v=\"%s\"/>",id,type
+    if (id==9208) print "<tag k=\"amenity\" v=\"hospital\"/><tag k=\"addr:street\" v=\"Private\"/>"
+    if (id==9300) print "<tag k=\"tourism\" v=\"museum\"/>"
+    if (id==9600) print "<tag k=\"tourism\" v=\"gallery\"/>"
     for(j=0;j<=4;j++) printf "<nd ref=\"%d\"/>",id*10+(j%4)
     print "</way>"
 }
@@ -272,17 +274,20 @@ BEGIN {
     for(r=0;r<3;r++)
         for(i=0;i<16;i++)
             house(9000+r*100+i,4.19990-r*.00021,52.17+i*.000075,
-                  r==2 && i==8 ? "boathouse" : "yes")
+                  r==2 && i==8 ? "yes" : (r==1 && i==2 ? "tower" : "house"))
     house(9300,4.19990,52.06,"yes")
     house(9301,4.19955,52.06,"yes")
-    # 23 ordinary footprints plus one small shed reach the threshold.
-    # The other group of 23 stays unscreened.
-    for(i=0;i<12;i++) {
-        house(9600+i,4.19990,52.09+i*.000052,"yes")
-        house(9620+i,4.19955,52.09+i*.000052,"yes")
-        house(9700+i,4.19990,52.11+i*.000052,"yes")
-        if (i<11) house(9720+i,4.19955,52.11+i*.000052,"yes")
-    }
+    house(9600,4.19990,52.09,"yes")
+    house(9601,4.19955,52.09,"school")
+    house(9650,4.19990,52.10,"house")
+    house(9651,4.19990,52.100933,"house")
+    house(9660,4.19990,52.11,"house")
+    house(9661,4.19990,52.110951,"house")
+    # A neighbour outside the 50 m shoreline band still counts.
+    house(9670,4.19990,52.12,"house")
+    house(9671,4.19900,52.12,"house")
+    # A small qualifying building survives the publication size filter.
+    house(9611,4.19990,52.15,"library")
     for(i=0;i<3;i++) {
         id=9800+i
         for(j=0;j<2;j++)
@@ -293,16 +298,11 @@ BEGIN {
         if (i==1) printf "<tag k=\"ref:local\" v=\"Q7\"/>"
         print "</way>"
     }
-    for(r=0;r<3;r++) {
-        for(i=0;i<9;i++)
-            house(9400+r*10+i,4.19990-r*.00021,52.205+i*.000075,"yes")
-        for(i=0;i<14;i++)
-            house(9500+r*20+i,4.19990-r*.00021,52.22+i*.000048,"yes")
-    }
     print "</osm>"
 }' > "$fixture/blocks.osm"
 window urban-test blocks
-rows '[.[]|select(.type=="Building")]|length==166'
+rows '[.[]|select(.type=="Building")]|length==8'
+rows 'INDEX(.[];.id) as $m | $m["w9208/Building"].source=={"building":"yes","amenity":"hospital"}'
 rows '[.[]|select(.type=="Road")]|length==3'
 "$exe" pack "$out" "$root/urban-work" test
 "$exe" bands "$root/urban-work" "$root" "$root/urban-bands"
@@ -310,17 +310,12 @@ next=$root/urban-bands/catalog.json
 "$charts" "$next" --verify
 for scale in 16000 5000; do
     "$charts" "$next" --features-only --scale "$scale" --dump |
-      jq -se '([.[]|select(.type=="Building")|.id]|sort) ==
-        (([range(9000;9016)|"w\(.)/Building"] +
-          ["w9208/Building","w9300/Building","w9301/Building"] +
-          [range(9600;9611)|"w\(.)/Building"] + ["w9631/Building"] +
-          [range(9700;9712),range(9720;9731)|"w\(.)/Building"] +
-          [range(0;3) as $r|range(0;9)|"w\(9400+10*$r+.)/Building"] +
-          [range(9500;9514)|"w\(.)/Building"])|sort)' >/dev/null
+      jq -se --argjson scale "$scale" '([.[]|select(.type=="Building")|.id]|sort) ==
+        (([9102,9208,9300,9600,9601,9660,9661] + (if $scale<12000 then [9611] else [] end))|sort|map("w\(.)/Building"))' >/dev/null
 done
 "$charts" "$next" --features-only --scale 1 --dump |
     jq -se '[.[]|select(.type=="Road")|.id]|sort==["w9800/Road","w9801/Road"]' >/dev/null
-expect '.frontagePolicy==2 and ([.tiles[].omittedContext|numbers]==[72]) and
+expect '.frontagePolicy==2 and ([.tiles[].omittedContext|numbers]==[1]) and
     all(.tiles[]|select(.id|startswith("b4_")); (.features|length)==2)' "$next"
 "$charts" "$next" --scale 5000 --extract "$root/local" --surfaces-only
 [[ -n $(find "$root/local" -name "b5_*.osea") && -z $(find "$root/local" -name "b6_*.osea") ]]

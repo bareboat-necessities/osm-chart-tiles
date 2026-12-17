@@ -1,0 +1,67 @@
+#pragma once
+#include "native.hpp"
+
+namespace chart {
+
+inline bool buildingFootprint(const J &tags) {
+  return !one(str(tags, "building"),
+              {"", "no", "construction", "roof", "ruins", "demolished"});
+}
+
+// Only explicit OSM classifications qualify. Never infer a use from a
+// name, address, operator or proximity to a point of interest.
+inline bool protectedUse(const string &key, const string &value) {
+  if (one(key, {"building", "building:use", "amenity"}))
+    return one(value, {
+        "tower", "water_tower", "communication_tower", "observation_tower",
+        "museum", "gallery", "art_gallery", "church", "cathedral", "chapel",
+        "basilica", "hospital", "cemetery",
+        "grave_yard", "monument", "palace", "castle", "fort", "fortress",
+        "fortification", "townhall", "town_hall", "theatre", "theater",
+        "post_office", "customs", "border_control", "border_patrol",
+        "immigration", "police", "bank", "school", "library", "fire_station",
+        "stadium", "concert_hall", "philharmonic", "college", "campus",
+        "university", "subway_station", "train_station", "railway_station",
+        "bus_station", "ferry_terminal", "transportation", "transport_hub",
+        "port", "harbour", "bridge", "exhibition_centre", "exhibition_center",
+        "visitor_centre", "visitor_center", "tourist_information", "airport",
+        "federal_government", "parliament", "congress", "courthouse",
+        "court_house", "prison", "jail", "detention_centre"});
+  if (key == "historic")
+    return one(value, {"church", "chapel", "cathedral", "monument", "palace",
+                       "castle", "fort", "fortress", "fortification"});
+  if (key == "tourism")
+    return one(value, {"attraction", "museum", "gallery", "art_gallery"});
+  if (key == "information")
+    return one(value, {"office", "visitor_centre", "visitor_center"});
+  if (key == "landuse") return one(value, {"cemetery", "education", "port"});
+  if (key == "healthcare") return value == "hospital";
+  if (key == "leisure") return value == "stadium";
+  if (key == "theatre:type") return one(value, {"concert_hall", "philharmonic"});
+  if (key == "railway") return one(value, {"station", "halt"});
+  if (key == "station") return value == "subway";
+  if (key == "public_transport") return value == "station";
+  if (key == "aeroway") return one(value, {"aerodrome", "terminal", "hangar"});
+  if (key == "man_made") return one(value, {"bridge", "monument"});
+  if (key == "industrial") return value == "port";
+  if (key == "barrier") return value == "border_control";
+  if (one(key, {"government", "office"}))
+    return one(value, {"customs", "border_control", "border_patrol",
+                       "immigration", "police", "parliament", "congress",
+                       "legislative", "court", "federal", "national"});
+  return false;
+}
+
+inline bool protectedTag(const J &tags, const string &key) {
+  const auto &value = str(tags, key);
+  return protectedUse(key, value) ||
+         (key == "government:level" && str(tags, "office") == "government" &&
+          one(value, {"national", "federal"}));
+}
+
+inline bool protectedBuilding(const J &tags) {
+  for (auto &[key, value] : tags.items())
+    if (protectedTag(tags, key)) return true;
+  return false;
+}
+} // namespace chart

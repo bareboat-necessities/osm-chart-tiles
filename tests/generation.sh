@@ -74,7 +74,7 @@ jq '.jobs["0"].inputs=["a"] | .jobs["0"].cells[][1]=["a"]' "$plan" > "$root/cont
 "$exe" build "$root/context" 0 "$root" "$root" "$root/coastal" 2
 dump "$root/coastal"
 rows 'INDEX(.[];.id) as $m |
-    $m["w1/Building"].source=={"building":"house"} and ($m["w2/Building"]|not) and
+    ($m["w1/Building"]|not) and ($m["w2/Building"]|not) and
     $m["w3/Road"].attributes.categoryOfRoad==2 and ($m["w4/Road"]|not) and
     ([$m["w3/Road"].paths[0][2,4]]|sort|.[0]>1231700 and .[0]<1232100 and .[1]>1267900 and .[1]<1268300) and
     ([.[]|select(.id=="w5/Road")]|length==2 and (map(select(.owner))|length)==1) and
