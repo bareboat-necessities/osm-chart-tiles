@@ -140,7 +140,17 @@ J pinned(string pilot, string day) {
           auto &inputs = work[it->second].second;
           inputs.insert(std::lower_bound(inputs.begin(), inputs.end(), name), name);
         } else {
-          work.emplace_back(c, Names{name});
+          // Regional water and island corrections can cross into a cell
+          // discovered only by the maritime extract. Share edge neighbours'
+          // inputs, without propagating them beyond the original grid.
+          set<string> inputs{name};
+          for (Cell d : {Cell{-1, 0}, Cell{1, 0}, Cell{0, -1}, Cell{0, 1}}) {
+            auto adjacent = byCell.find({c[0] + d[0], c[1] + d[1]});
+            if (adjacent == byCell.end()) continue;
+            const auto &sources = work[adjacent->second].second;
+            inputs.insert(sources.begin(), sources.end());
+          }
+          work.emplace_back(c, Names(inputs.begin(), inputs.end()));
         }
       }
       result["sources"][name] = url;
@@ -176,6 +186,8 @@ J pinned(string pilot, string day) {
 J regional(J plan) {
   set<Cell> coast;
   unpack(cfg("coast-grid"), [&](Cell c, auto &) { coast.insert(c); });
+  set<Cell> inland;
+  unpack(cfg("inland-grid"), [&](Cell c, auto &) { inland.insert(c); });
   set<Cell> added;
   if (fs::exists(config / "inland-additions.json"))
     unpack(cfg("inland-additions"), [&](Cell c, auto &) { added.insert(c); });
@@ -187,8 +199,13 @@ J regional(J plan) {
       // Preserve the baseline job IDs and cell ordering when augmenting
       // existing cells. An independent source must not split a live region
       // during progressive publication.
-      if (group.size() > 1 && plan.contains("supplemental"))
-        std::erase(group, str(plan.at("supplemental"), "name"));
+      if (plan.contains("supplemental")) {
+        auto supplement = str(plan.at("supplemental"), "name");
+        if (coast.contains(c) || inland.contains(c) || added.contains(c))
+          std::erase(group, supplement);
+        else
+          group = {supplement};
+      }
       string prefix = coast.contains(c) ? "" : "inland-";
       if (added.contains(c))
         prefix = "inland-added-" + std::to_string(int(std::floor(c[0] / 4.))) +
