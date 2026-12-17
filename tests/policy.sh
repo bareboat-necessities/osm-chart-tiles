@@ -30,6 +30,9 @@ source tests/common.sh
 {"seamark:buoy_lateral:category":"port"}
 EOF
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
+window seam building_seam
+rows '[.[]|select(.type=="Building")]|length==2 and
+    all(.[];.id=="w1/Building" and .source=={"building":"yes","office":"government","admin_level":"2"})'
 for order in 'old new' 'new old'; do
     window revisions $order
     rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="w5/Fairway" and .[0].paths[0][1:3]==[1100000,1600000]'

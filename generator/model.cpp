@@ -227,6 +227,7 @@ Roles classify(const J &t) {
   if (power == "generator" && str(t, "generator:source") == "wind")
     role("WindTurbine", exposed ? 0 : 350);
   if (one(man, {"tower", "chimney", "mast", "flagpole", "communication_tower",
+                "communications_tower",
                 "windmill"}))
     role("Landmark", 1000);
   if (man == "water_tower")
