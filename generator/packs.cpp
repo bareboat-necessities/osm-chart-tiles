@@ -212,11 +212,13 @@ struct Product {
       }
     check(keys(before) == keys(old.at("sources")), "missing retained evidence");
     set<string> kept;
+    map<string, set<string>> retainedTiles;
     for (auto &t : old.at("tiles"))
       if (!ids.contains(str(t, "id")) &&
           (!cat.contains("maxLatitude") || t.at("bounds").at(1) < cat.at("maxLatitude"))) {
         string region = t.at("region");
         kept.insert(region);
+        retainedTiles[region].insert(str(t, "id"));
         check(!cat.at("sources").contains(region),
               "partial replacement " + region);
         cat["tiles"].push_back(t);
@@ -238,9 +240,7 @@ struct Product {
         cat[k][key] = old.at(k).at(key);
       if (cat.contains("maxLatitude") && cat["regions"][key].contains("tiles")) {
         auto &listed = cat["regions"][key]["tiles"];
-        set<string> actual;
-        for (const auto &tile : cat.at("tiles"))
-          if (tile.at("region") == key) actual.insert(str(tile, "id"));
+        const auto &actual = retainedTiles.at(key);
         std::erase_if(listed.get_ref<J::array_t &>(), [&](const J &id) {
           return !actual.contains(id.get<string>());
         });

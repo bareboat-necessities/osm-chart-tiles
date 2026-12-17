@@ -2,7 +2,7 @@
 
 The public grid extends from 45°W to 75°E and 15°N to 75°N. Broad bands preserve the original 18 geographic regions and extend only into additional 15° regions with verified working cells. The generator retains sparse detail
 cells, including 49 Atlantic island cells and 56 eastern working cells
-previously outside the public envelope. No chart begins north of 75°N. The producer excludes 1,031 historical Arctic cells before routing and keeps region IDs stable across the cutoff. The base production plan has 9,447 regional cells and a separate offshore control.
+previously outside the public envelope. No chart extends north of 75°N. The producer excludes 1,031 historical Arctic cells before routing and keeps region IDs stable across the cutoff. The base production plan has 9,447 regional cells and a separate offshore control.
 
 Every public-band build produces a `v4-validation` CI artifact and the
 same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`
@@ -44,7 +44,7 @@ Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
 EVIDENCE...` or the coastal selector. The selector intersects the evidence
 with the regional source polygons and retains existing Natural Earth controls. The Discover European waterways workflow scans each pinned Geofabrik source and produces an additive grid artifact. The planner accepts that artifact as `config/inland-additions.json` and groups additional cells separately so existing regional ownership remains stable.
 
-For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
+For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. Use `--maritime-only` with a dated, dependency-complete regional snapshot to omit inland thematic selection. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
 source, with SHA-256 and replication date checked before ingestion and
 publication. It adds only discovered cells and existing adjacent cells,
 retains regional source order, and resolves duplicate object revisions.
