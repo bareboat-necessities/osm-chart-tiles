@@ -26,38 +26,80 @@ jobs:
       - uses: ./.github/actions/native-packages
       - run: bash tools/bands.sh compile
       - id: plan
-        run: ./osea-translate plan plan.json regions.json
+        run: |
+          env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
+          # An independent maritime snapshot has its own discovery manifest.
+          jq -rc '"inputs=\(.sourceOrder|map(select(.!="planet-maritime"))|tojson)"' plan.json >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: discovery-tools
+          name: discovery-plan
+          path: plan.json
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discovery-tools-X64
           path: |
-            plan.json
+            osea-translate
+            osea-inspect
+            runtime-debs/
+          retention-days: 7
+          if-no-files-found: error
+  arm-tools:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-packages
+      - run: bash tools/bands.sh compile
+      - uses: actions/upload-artifact@v4
+        with:
+          name: discovery-tools-ARM64
+          path: |
             osea-translate
             osea-inspect
             runtime-debs/
           retention-days: 7
           if-no-files-found: error
   scan:
-    needs: plan
+    needs: [plan, arm-tools]
     strategy:
       fail-fast: false
       # Geofabrik rejects bursts from a shared Actions address. Keep enough
       # parallelism for Europe without turning transient refusals into dozens
       # of failed regional jobs.
-      max-parallel: 5
+      max-parallel: 10
       matrix:
         source: ${{ fromJSON(needs.plan.outputs.sources) }}
-    runs-on: ubuntu-24.04
+    # Retrying failed jobs on a different runner architecture also changes
+    # the upstream connection path. Both binaries are built natively.
+    runs-on: ${{ (github.run_attempt == 2 || github.run_attempt == 4) && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 90
+    env:
+      SOURCE: ${{ matrix.source }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: discovery-tools
-      - env:
-          SOURCE: ${{ matrix.source }}
+          name: discovery-plan
+      - id: identity
+        run: |
+          url=$(jq -er --arg name "$SOURCE" '.sources[$name]' plan.json)
+          echo "key=$(printf '%s' "$url" | sha256sum | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: retained
+        with:
+          path: ${{ matrix.source }}.json
+          key: waterway-discovery-v3-${{ hashFiles('generator/**', 'config/inland.json', 'config/translation.json', 'config/bindings.json') }}-${{ matrix.source }}-${{ steps.identity.outputs.key }}
+      - uses: actions/download-artifact@v4
+        if: steps.retained.outputs.cache-hit != 'true'
+        with:
+          name: discovery-tools-${{ runner.arch }}
+      - if: steps.retained.outputs.cache-hit != 'true'
         run: |
           bash tools/native-runtime.sh bands
           source tools/ubuntu.sh
@@ -65,20 +107,42 @@ jobs:
           ubuntu_apt install -y osmium-tool
           bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
           date=$(osmium fileinfo -g header.option.osmosis_replication_timestamp region.osm.pbf)
-          osmium tags-filter --omit-referenced region.osm.pbf \
+          [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T ]]
+          # Geofabrik extracts may omit some members of relations crossing
+          # the extract boundary. Keep the resolved dependencies, audit
+          # missing references, and have the translator reject incomplete
+          # geometries individually; do not discard every complete feature.
+          osmium tags-filter region.osm.pbf \
             nwr/waterway=river,canal,stream,fairway,lock_gate,riverbank,dock,tidal_channel,basin \
             nwr/natural=water nwr/water nwr/landuse=reservoir,basin nwr/leisure=marina,slipway \
             nwr/boat=yes,designated,permissive nwr/motorboat=yes,designated,permissive \
             nwr/ship=yes,designated,permissive nwr/canoe=yes,designated,permissive nwr/route=ferry \
-            --output-header=osmosis_replication_timestamp="$date" -o selected.osm.pbf
-          osmium getid -r -I selected.osm.pbf region.osm.pbf \
             --output-header=osmosis_replication_timestamp="$date" -o water.osm.pbf
-          osmium check-refs -r water.osm.pbf
-          ./osea-translate discover water.osm.pbf "$SOURCE.json"
+          if osmium check-refs -r water.osm.pbf > references.log 2>&1; then
+            complete=true
+          else
+            status=$?
+            [[ $status == 1 ]] && grep -Eq 'missing: [0-9]+' references.log
+            complete=false
+          fi
+          cat references.log
+          ./osea-translate discover water.osm.pbf evidence.json
+          jq --arg source "$SOURCE" --arg url "$(jq -er --arg s "$SOURCE" '.sources[$s]' plan.json)" \
+            --arg hash "$(sha256sum region.osm.pbf | cut -d ' ' -f1)" \
+            --argjson complete "$complete" --rawfile refs references.log '
+            .+{source:$source,url:$url,sourceSha256:$hash,
+               references:{complete:$complete,report:$refs}}
+          ' evidence.json > "$SOURCE.json"
+      - uses: actions/cache/save@v4
+        if: steps.retained.outputs.cache-hit != 'true'
+        with:
+          path: ${{ matrix.source }}.json
+          key: ${{ steps.retained.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: waterway-${{ matrix.source }}
           path: ${{ matrix.source }}.json
+          overwrite: true
           retention-days: 7
           if-no-files-found: error
   aggregate:
@@ -91,7 +155,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: discovery-tools
+          name: discovery-plan
+      - uses: actions/download-artifact@v4
+        with:
+          name: discovery-tools-X64
       - uses: actions/download-artifact@v4
         with:
           pattern: waterway-*
@@ -99,10 +166,14 @@ jobs:
           merge-multiple: true
       - run: |
           bash tools/native-runtime.sh bands
-          mapfile -t names < <(jq -r '.sourceOrder[]' plan.json)
+          mapfile -t names < <(jq -r '.sourceOrder[]|select(.!="planet-maritime")' plan.json)
           manifests=()
           for name in "${names[@]}"; do
             [[ -s "evidence/$name.json" ]]
+            jq -e --arg name "$name" --arg url "$(jq -er --arg s "$name" '.sources[$s]' plan.json)" '
+              .source==$name and .url==$url and (.sourceSha256|test("^[0-9a-f]{64}$")) and
+              (.references.complete|type)=="boolean" and (.ingest.rejected|type)=="object"
+            ' "evidence/$name.json" >/dev/null
             manifests+=("evidence/$name.json")
           done
           bash tools/sources.sh grid inland-additions cache inland-additions.json "${manifests[@]}"

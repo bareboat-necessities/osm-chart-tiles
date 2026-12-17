@@ -6,9 +6,6 @@ on:
         description: Completed SliceOSM extract UUID
         required: true
         type: string
-  push:
-    branches: [codex/v4-coverage]
-    paths: [.github/workflows/supplement.yml]
 permissions:
   contents: read
 concurrency:
@@ -32,7 +29,7 @@ jobs:
           ubuntu_apt install -y osmium-tool
       - id: prepare
         env:
-          SLICE: ${{ inputs.slice || '45825551-e7a1-46ca-976b-24a65d12f66e' }}
+          SLICE: ${{ inputs.slice }}
         run: |
           [[ "$SLICE" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
           api=https://slice.openstreetmap.us
@@ -45,6 +42,12 @@ jobs:
           date=$(jq -er '.Timestamp' status.json)
           [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]
           curl -fLsS --retry 3 "$api/files/${SLICE}_region.json" > region.json
+          jq -e --arg id "$SLICE" '
+            .Uuid==$id and .SanitizedRegionType=="bbox" and
+            (.SanitizedRegionData|length)==4 and
+            (.SanitizedRegionData as [$s,$w,$n,$e] |
+             $s>=15 and $n<=75 and $w>=-45 and $e<=75 and $s<$n and $w<$e)
+          ' region.json >/dev/null
           curl -fLsS --retry 3 --max-filesize 5368709120 "$api/files/$SLICE.osm.pbf" -o original.osm.pbf
           raw=$(sha256sum original.osm.pbf | cut -d ' ' -f1)
           actual=$(osmium fileinfo -g header.option.osmosis_replication_timestamp original.osm.pbf)
@@ -52,7 +55,7 @@ jobs:
           osmium cat original.osm.pbf --output-header=osmosis_replication_timestamp="$date" -o dated.osm.pbf
           tag=source-maritime-${date//[-:]/}-${SLICE:0:8}
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/supplement.osm.pbf"
-          bash -x tools/prepare-supplement.sh --maritime-only --preclipped --omit-relations \
+          bash tools/prepare-supplement.sh --maritime-only --preclipped --omit-relations \
             dated.osm.pbf "$url" supplement
           jq --arg raw "$raw" --arg id "$SLICE" --slurpfile region region.json '
             .+{origin:{provider:"SliceOSM",id:$id,sha256:$raw,region:$region[0]}}
@@ -76,7 +79,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/v4-coverage')
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/download-artifact@v4
         with:

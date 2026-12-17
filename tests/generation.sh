@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 source tests/common.sh
+# Keep the baseline fixture independent of the live additive inventories.
+for addition in inland-additions supplemental; do
+    if [[ -f "$OSEA_CONFIG/$addition.json" ]]; then
+        mv "$OSEA_CONFIG/$addition.json" "$root/actual-$addition.json"
+    fi
+done
 plan=$root/plan.json
 regional=$root/regions.json
 "$exe" plan "$plan" "$regional"
@@ -75,6 +81,43 @@ jq -e --slurpfile prior "$regional" '
          any(.value.cells[]; .[0]==[28,198] and .[1]==["saarland"]))
 ' "$root/added-regions" >/dev/null
 rm "$OSEA_CONFIG/inland-additions.json"
+# Check the real manifests separately, including the publication floor.
+if [[ -f "$root/actual-inland-additions.json" || -f "$root/actual-supplemental.json" ]]; then
+    for addition in inland-additions supplemental; do
+        if [[ -f "$root/actual-$addition.json" ]]; then
+            cp "$root/actual-$addition.json" "$OSEA_CONFIG/$addition.json"
+        fi
+    done
+    "$exe" plan "$root/actual-plan" "$root/actual-regions"
+    "$exe" regions "$root/actual-plan" "$root/actual-checked"
+    cmp "$root/actual-regions" "$root/actual-checked"
+    jq -e --slurpfile prior "$regional" --slurpfile coverage "$OSEA_CONFIG/coverage.json" \
+        --slurpfile controls "$OSEA_CONFIG/europe.json" '
+        . as $p | $prior[0] as $old |
+        ([.jobs[].cells[][0]]|sort) as $cells |
+        ($controls[0].regions.offshore.view|map(.*4)) as [$x0,$y0,$x1,$y1] |
+        ($p.sourceOrder[0:($old.sourceOrder|length)]==$old.sourceOrder) and
+        all($old.jobs|keys[]; . as $key |
+            ($p.jobs[$key].cells|map(.[0]))==($old.jobs[$key].cells|map(.[0]))) and
+        ([$cells[],(range($x0;$x1) as $x | range($y0;$y1) as $y | [$x,$y])]|sort) ==
+        ([$coverage[0]|to_entries[]|(.key|tonumber) as $y|.value[]|
+            range(.[0];.[1]+1) as $x|[$x,$y]]|sort) and
+        all($cells[]; .[1]<300)
+    ' "$root/actual-regions" >/dev/null
+    if [[ -f "$root/actual-supplemental.json" ]]; then
+        jq -e --slurpfile extra "$root/actual-supplemental.json" '
+            .supplemental.sha256==$extra[0].sha256 and
+            .supplemental.date==$extra[0].ingest.date and
+            any(.jobs[].cells[]; .[1]==["planet-maritime"])
+        ' "$root/actual-regions" >/dev/null
+    fi
+    # The remaining synthetic tests construct their own region and sources.
+    for addition in inland-additions supplemental; do
+        if [[ -f "$OSEA_CONFIG/$addition.json" ]]; then
+            rm "$OSEA_CONFIG/$addition.json"
+        fi
+    done
+fi
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 cat > "$plan" <<'EOF'
 {"policy":{"contextDegrees":0.06},"sourceOrder":["a","b"],"sources":{"a":"old","b":"new"},"jobs":{"0":{"inputs":["a","b"],"cells":[[[0,0],["a","b"]],[[1,0],["a","b"]]]}}}

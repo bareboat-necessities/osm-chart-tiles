@@ -46,9 +46,10 @@ bool marineCandidate(const J &t) {
 }
 } // namespace
 
-// Accept a dated, dependency-complete OSM snapshot. It can be a filtered
-// planet extract or a regional PBF. Only geometry-supported quarter-degree
-// cells are emitted, so an empty ocean rectangle never becomes detail charts.
+// Accept a dated OSM snapshot. It can be a filtered planet extract or a
+// regional PBF. Incomplete regional objects are rejected by ingest and
+// reported. Only geometry-supported quarter-degree cells are emitted,
+// so an empty ocean rectangle never becomes detail charts.
 void discover(const File &pbf, const File &target) {
   map<Cell, unsigned> selected;
   auto envelope = rect(published);

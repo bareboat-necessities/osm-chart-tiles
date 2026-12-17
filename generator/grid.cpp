@@ -144,7 +144,9 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
   GDALAllRegister();
   auto coast = cfg("coast"), p = inland ? cfg("inland") : coast;
   auto work = additions ? set<Cell>{} : inland ? inlandMask(cache, p) : coastMask(cache, p);
-  // Optional discovery manifests come from dependency-complete OSM PBFs.
+  // Optional discovery manifests contain geometry-supported cells only.
+  // Regional PBFs can have incomplete border relations: keep the explicit
+  // ingestion and reference audit instead of treating them as complete.
   // The pinned grid still assigns every cell through the Geofabrik index.
   J discovery = J::array();
   for (const auto &file : evidence) {
@@ -158,8 +160,12 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
                 cell[1] >= 60 && cell[1] < 300, "invalid discovery cell");
       if (classes & (inland ? 1 : 2)) work.insert(cell);
     }
-    discovery.push_back({{"sha256", source.at("sha256")}, {"evidenceSha256", digest(file)},
-                         {"cells", source.at("cells").size()}});
+    J provenance = {{"sha256", source.at("sha256")}, {"evidenceSha256", digest(file)},
+                    {"cells", source.at("cells").size()}, {"ingest", source.at("ingest")}};
+    for (auto key : {"source", "url", "sourceSha256", "references"})
+      if (source.contains(key))
+        provenance[key] = source.at(key);
+    discovery.push_back(std::move(provenance));
   }
   if (inland) {
     auto existingCoast = cfg("coast-grid");

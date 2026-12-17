@@ -42,7 +42,19 @@ Discovery never infers survey quality, safe depths or navigability from tags.
 
 Pass one or more evidence files to `tools/sources.sh grid inland CACHE OUTPUT
 EVIDENCE...` or the coastal selector. The selector intersects the evidence
-with the regional source polygons and retains existing Natural Earth controls. The Discover European waterways workflow scans each pinned Geofabrik source and produces an additive grid artifact. The planner accepts that artifact as `config/inland-additions.json` and groups additional cells separately so existing regional ownership remains stable.
+with the regional source polygons and retains existing Natural Earth controls. The Discover European waterways workflow scans each pinned Geofabrik source and produces an additive grid artifact. Its manifest records dated source hashes, the reference audit and ingestion rejections for every scan. Regional boundary relations may be incomplete; only successfully assembled geometry can provide evidence. The planner accepts that artifact as `config/inland-additions.json` and groups additional cells separately so existing regional ownership remains stable.
+
+The pinned Atlantic supplement is a SliceOSM extract from 25°–65°N,
+45°–10°W, dated 2026-12-17T06:44:13Z. Its archived 285,604-byte PBF
+has 26,985 nodes and 706 ways, with 1,868 classified objects and no
+ingestion rejections. Reference checks passed. The manifest contains
+4,367 geometry-supported cells, of which 4,015 are outside the original
+regional inventory. The supplement excludes relations (whose members
+may cross the extract boundary), so it does not establish full offshore
+thematic coverage and has no implications for navigability. Its SHA-256
+is `d6ad0dae8c1202c7ae47682ca48b2b109706b1449172b69001be3f1d76de0914`.
+The immutable release download was independently compared to the
+validated artifact. The expected grid now includes those new cells.
 
 For cells outside those extracts, run `bash tools/prepare-supplement.sh PLANET.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY` on a machine with sufficient disk for the bulk input. Use `--maritime-only` with a dated, dependency-complete regional snapshot to omit inland thematic selection. A caller that has independently verified a regional input lies wholly inside the published envelope may also use `--preclipped` to avoid clipping it twice. For a bounded source that does not retain complete cross-boundary relations, `--omit-relations` conservatively keeps tagged nodes and ways and records that restriction in the manifest. The script selects European features, recursively recovers the original members from the planet, checks references, removes user metadata and creates a dated PBF plus a discovery manifest. Publish that PBF at the indicated immutable HTTPS URL and use the resulting manifest as `config/supplemental.json`. The planner adds it as a separate
 source, with SHA-256 and replication date checked before ingestion and
