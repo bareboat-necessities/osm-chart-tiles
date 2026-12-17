@@ -3,9 +3,17 @@
 # PBF. Run where bulk snapshots and temporary disk are available.
 set -euo pipefail
 maritime_only=no
-if [[ "${1:-}" == --maritime-only ]]; then maritime_only=yes; shift; fi
+preclipped=no
+while [[ "${1:-}" == --* ]]; do
+    case $1 in
+        --maritime-only) maritime_only=yes ;;
+        --preclipped) preclipped=yes ;;
+        *) echo "unknown option: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
 if (( $# != 3 )); then
-    echo "usage: $0 [--maritime-only] SNAPSHOT.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY" >&2
+    echo "usage: $0 [--maritime-only] [--preclipped] SNAPSHOT.osm.pbf IMMUTABLE_HTTPS_URL OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 planet=$(realpath "$1")
@@ -21,8 +29,14 @@ date=$(osmium fileinfo -g header.option.osmosis_replication_timestamp "$planet")
 # Keep the rectangle restriction separate from thematic selection; dependency
 # completion must be evaluated against the original planet, including objects
 # crossing the rectangle. Recover relation members from the planet below.
-osmium extract --bbox -45,15,75,75 --strategy complete_ways \
-    --overwrite "$planet" -o "$work/region.osm.pbf"
+if [[ $preclipped == yes ]]; then
+    # The caller must have verified that this dependency-complete input is
+    # wholly inside the public envelope. Avoid a redundant high-memory clip.
+    ln "$planet" "$work/region.osm.pbf"
+else
+    osmium extract --bbox -45,15,75,75 --strategy complete_ways \
+        --overwrite "$planet" -o "$work/region.osm.pbf"
+fi
 tags=("nwr/seamark:*" nwr/route=ferry,shipping,ship nwr/submarine=yes
       nwr/man_made=offshore_platform,wreck,lighthouse,beacon,buoy
       nwr/location=offshore nwr/maritime=yes nwr/boundary=marine_protected_area)
@@ -33,7 +47,11 @@ if [[ $maritime_only == no ]]; then
            nwr/motorboat=yes,designated,permissive nwr/ship=yes,designated,permissive
            nwr/canoe=yes,designated,permissive)
 fi
-osmium tags-filter "$work/region.osm.pbf" "${tags[@]}" -o "$work/filtered.osm.pbf"
+# Keep only directly matched objects in this pass. Recursive dependencies are
+# recovered from the original snapshot below, which avoids holding every
+# referenced regional node in memory twice.
+osmium tags-filter --omit-referenced "$work/region.osm.pbf" "${tags[@]}" \
+    -o "$work/filtered.osm.pbf"
 # Recover recursive member dependencies from the original planet instead of
 # accepting a partially clipped relation from the geographic extract.
 osmium getid -r -I "$work/filtered.osm.pbf" "$planet" -o "$work/complete.osm.pbf"

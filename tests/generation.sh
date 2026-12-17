@@ -44,6 +44,8 @@ bash tools/prepare-supplement.sh "$root/discovery.osm.pbf" https://example.com/s
 jq -e --slurpfile discovered "$root/discovery.json" '.cells==$discovered[0].cells and .url=="https://example.com/snapshot.osm.pbf"' "$root/supplement/supplemental.json" >/dev/null
 bash tools/prepare-supplement.sh --maritime-only "$root/discovery.osm.pbf" https://example.com/maritime.osm.pbf "$root/maritime"
 expect '.cells==[[[-160,168],2]] and .ingest.rejected=={}' "$root/maritime/supplemental.json"
+bash tools/prepare-supplement.sh --maritime-only --preclipped "$root/discovery.osm.pbf" https://example.com/preclipped.osm.pbf "$root/preclipped"
+expect '.cells==[[[-160,168],2]] and .ingest.rejected=={}' "$root/preclipped/supplemental.json"
 cp "$root/supplement/supplemental.json" "$OSEA_CONFIG/supplemental.json"
 "$exe" plan "$root/supp-plan" "$root/supp-regions"
 "$exe" regions "$root/supp-plan" "$root/supp-checked"

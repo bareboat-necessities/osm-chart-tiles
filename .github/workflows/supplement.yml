@@ -52,7 +52,7 @@ jobs:
           osmium cat original.osm.pbf --output-header=osmosis_replication_timestamp="$date" -o dated.osm.pbf
           tag=source-maritime-${date//[-:]/}-${SLICE:0:8}
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/supplement.osm.pbf"
-          bash tools/prepare-supplement.sh --maritime-only dated.osm.pbf "$url" supplement
+          bash tools/prepare-supplement.sh --maritime-only --preclipped dated.osm.pbf "$url" supplement
           jq --arg raw "$raw" --arg id "$SLICE" --slurpfile region region.json '
             .+{origin:{provider:"SliceOSM",id:$id,sha256:$raw,region:$region[0]}}
           ' supplement/supplemental.json > manifest.json
