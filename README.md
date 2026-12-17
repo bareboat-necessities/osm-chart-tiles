@@ -8,7 +8,7 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) lists actual published coverage. Bands 4 and 5 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) lists actual published coverage. Bands 4 and 5 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator. Use the five-band reader with a fresh catalog and matching packs. Readers built for a different band table reject this catalog.
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |

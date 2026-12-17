@@ -56,9 +56,11 @@ int main() {
   struct Request {Bounds bounds; unsigned scale; bool display;};
   std::vector<Request> cases;
   std::mt19937 rng(42);
-  for (int i=0;i<2500;++i) {
+  constexpr auto detailCount = bands.size() - 3;
+  for (size_t i = 0; i < 2500; ++i) {
     double x = -30 + (rng()%600)/10., y=30+(rng()%250)/10.;
-    cases.push_back({{x,y,x+.3,y+.2},bands[(i%3)+3].scale,bool(i%2)});
+    cases.push_back({{x,y,x+.3,y+.2},bands.at(3 + i % detailCount).scale,
+                     bool((i / detailCount) % 2)});
   }
   for (auto &b : bands)
     for (bool display : {true,false}) {
