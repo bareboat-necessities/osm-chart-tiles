@@ -220,7 +220,7 @@ reject check_coverage "$root/bad-public" "$root/first/catalog.json"
     echo '{}' > "$state/assets/$public_tag"
     for stage in missing staged; do
         open_release() { [[ $stage == staged ]]; }
-        rm "$state/events"
+        rm -f "$state/events"
         cp "$root/subset/catalog.json" "$state/prior/catalog.json"
         watch_public_coverage
         publish_recovered_coverage
