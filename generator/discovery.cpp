@@ -77,14 +77,19 @@ void discover(const File &pbf, const File &target) {
             selected[{x, y}] |= reason;
         }
     };
-    if (marine) {
-      auto part = clip(shape, envelope.get());
-      if (!empty(part.get())) mark(part.get(), 2);
-    }
-    if (inland && intersects(shape, inlandScope.get())) {
-      auto part = clip(shape, inlandScope.get());
-      if (!empty(part.get())) mark(part.get(), 1);
-    }
+    auto select = [&](Raw scope, unsigned reason) {
+      // Route relations can legitimately combine an area with linear side
+      // channels. GEOS precision overlay rejects a mixed-dimension collection,
+      // so clip its atomic members and retain each supported dimension.
+      each(shape, [&](Raw primitive) {
+        if (!intersects(primitive, scope)) return;
+        auto part = clip(primitive, scope);
+        if (!empty(part.get())) mark(part.get(), reason);
+      });
+    };
+    if (marine) select(envelope.get(), 2);
+    if (inland && intersects(shape, inlandScope.get()))
+      select(inlandScope.get(), 1);
   };
   auto evidence = ingest({pbf}, 0, 1, record, true, {published});
   J result = {{"schema", 1}, {"bounds", published}, {"sha256", digest(pbf)},
