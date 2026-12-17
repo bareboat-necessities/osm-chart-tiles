@@ -117,6 +117,40 @@ jobs:
             echo "release=no" >> "$GITHUB_OUTPUT"
             echo "offshore=true" >> "$GITHUB_OUTPUT"
           fi
+      - name: Route and generate real source-only Atlantic cells
+        if: github.event_name == 'pull_request' && hashFiles('config/supplemental.json') != ''
+        run: |
+          env -u GITHUB_OUTPUT ./osea-translate plan full.json full-regions.json
+          # Sample across the full longitude/latitude range, not just one
+          # dense coastal cell; each sampled cell has independent OSM data.
+          jq -e '
+            [.jobs[].cells[]|select(.[1]==["planet-maritime"])] |
+            sort_by(.[0][0],.[0][1]) as $cells |
+            select(($cells|length)>=24) |
+            [range(0;24) as $i | $cells[($i*($cells|length)/24|floor)]]
+          ' full-regions.json > sample.json
+          jq --slurpfile sample sample.json '
+            .jobs={"supplement-pilot":{inputs:["planet-maritime"],cells:$sample[0]}}
+          ' full-regions.json > supplement-plan.json
+          mkdir -p supplement-routed supplement-out
+          bash tools/sources.sh extract supplement-plan.json planet-maritime supplement.osm.pbf
+          ./osea-translate route supplement-plan.json planet-maritime supplement.osm.pbf supplement-routed
+          ./osea-translate build supplement-plan.json supplement-pilot cache supplement-routed supplement-out 4
+          jq -e --slurpfile manifest config/supplemental.json '
+            (.tiles|length)==24 and
+            all(.tiles[]; .inputs==["planet-maritime"] and .coverageEvidence.missingReferences==0) and
+            any(.tiles[]; .coverageEvidence.retained>0) and
+            .sources["planet-maritime"].sha256==$manifest[0].sha256 and
+            .sources["planet-maritime"].date==$manifest[0].ingest.date and
+            .sources["planet-maritime"].rejected=={}
+          ' supplement-out/worker-supplement-pilot.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && hashFiles('config/supplemental.json') != ''
+        with:
+          name: supplement-pilot
+          path: supplement-out/worker-supplement-pilot.json
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: plan

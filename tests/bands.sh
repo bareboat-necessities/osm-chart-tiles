@@ -205,6 +205,17 @@ sha=$(hash_file "$root/work/catalog.json")
 jq '.progress = {complete:true,pending:[]}' "$index" > "$root/complete.json"
 printf '%s %s %s\n' "$GITHUB_SHA" "$sha" "$(hash_file "$root/complete.json")" > "$root/receipt"
 frozen_coverage > "$root/frozen.json"
+# A PR uses the verified live source intersection, not the future full
+# footprint. The production check must still reject the missing new cell.
+echo '{"208":[[16,18]]}' > "$OSEA_CONFIG/coverage.json"
+frozen_coverage > "$root/expanded.json"
+reject check_coverage "$root/expanded.json" "$root/work/catalog.json"
+preview_coverage "$root/expanded.json" "$root/work/catalog.json" > "$root/preview.json"
+cmp "$root/frozen.json" "$root/preview.json"
+check_coverage "$root/preview.json" "$root/work/catalog.json"
+check_bands "$root/preview.json" "$index"
+reject check_bands "$root/expanded.json" "$index"
+echo '{"208":[[16,17]]}' > "$OSEA_CONFIG/coverage.json"
 published_bands "$sha" "$root/complete.json" "$root/frozen.json" "$root/receipt"
 reject published_bands "other" "$root/complete.json" "$root/frozen.json" "$root/receipt"
 reject published_bands "$sha" "$root/missing.json" "$root/frozen.json" "$root/receipt"

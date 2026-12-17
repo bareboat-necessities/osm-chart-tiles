@@ -7,6 +7,18 @@ state=$(mktemp -d)
 trap 'rm -r "$state"' EXIT
 input=band-input/catalog.json
 parts=4
+coverage_floor() {
+    local target=$1
+    frozen_coverage > "$target"
+    if [[ ${GITHUB_EVENT_NAME:-} == pull_request ]]; then
+        preview_coverage "$target" "$input" > "$state/preview.json"
+        local pending
+        pending=$(jq -n --slurpfile all "$target" --slurpfile preview "$state/preview.json" \
+            '$all[0].sourceCellCount-$preview[0].sourceCellCount')
+        mv "$state/preview.json" "$target"
+        echo "PR preview: $pending newly expected cells await production generation; full publication still requires every expected cell." | tee -a "$GITHUB_STEP_SUMMARY"
+    fi
+}
 case "$1" in
 check)
     if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == workflow_run ]] &&
@@ -38,7 +50,7 @@ plan)
         lists+=("$!")
     done
     chart_product
-    frozen_coverage > "$state/frozen.json"
+    coverage_floor "$state/frozen.json"
     check_coverage "$state/frozen.json" "$input"
     for pid in "${lists[@]}"; do wait "$pid"; done
     echo '{}' > band-input/reuse.json
@@ -84,7 +96,7 @@ compare|publish)
     for ((i=0; i<parts; ++i)); do indexes+=("results/band-$i/catalog.json"); done
     "$exe" join-bands "$input" charts "${indexes[@]}"
     next=charts/catalog.json
-    frozen_coverage > "$state/frozen.json"
+    coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     echo "Combined catalog $(hash_file "$next")" | tee -a "$GITHUB_STEP_SUMMARY"
     jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |

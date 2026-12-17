@@ -178,6 +178,16 @@ frozen_coverage() {
          select(length>0) | {sourceCellCount:length,sourceRegions:INDEX(.),tiles:[]}' \
         "$config/coverage.json"
 }
+# PRs cannot publish new source cells. Validate all expected cells present
+# in the immutable working snapshot, without changing the production floor.
+# The caller also checks the previous public catalog independently.
+preview_coverage() {
+    jq -e --slurpfile working "$2" '
+        ($working[0].tiles|INDEX(.id)) as $live |
+        .sourceRegions |= with_entries(select($live[.key] != null)) |
+        .sourceCellCount = (.sourceRegions|length) |
+        select(.sourceCellCount>0)' "$1"
+}
 # The receipt is a performance hint from a successful publication on main.
 # Require the exact revision and both catalog hashes, a complete, independently
 # checked footprint and the live asset inventory before skipping a duplicate.
