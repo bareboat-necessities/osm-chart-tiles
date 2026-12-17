@@ -14,10 +14,11 @@ bool permitted(const J &t) {
   return false;
 }
 
-bool inlandCandidate(const J &t, Raw g) {
+bool inlandCandidate(const J &t, Raw g, bool connected) {
   const auto w = str(t, "waterway");
   if (one(w, {"river", "canal", "fairway", "lock_gate"}) &&
-      str(t, "boat") != "no" && str(t, "intermittent") != "yes")
+      str(t, "boat") != "no" && str(t, "intermittent") != "yes" &&
+      (connected || hasFeatureName(t) || one(w, {"lock_gate", "fairway"})))
     return true;
   if (permitted(t) && (!w.empty() || water(t))) return true;
   if (one(str(t, "leisure"), {"marina", "slipway"}) ||
@@ -53,8 +54,10 @@ void discover(const File &pbf, const File &target) {
   auto envelope = rect(published);
   auto inlandScope = polygon(cfg("inland").at("selection").at("envelope")
                                  .get<vector<XY>>());
-  auto record = [&](const string &, const J &tags, const J &, Raw shape) {
-    bool inland = inlandCandidate(tags, shape);
+  auto network = connectedWaterways(pbf);
+  auto record = [&](const string &id, const J &tags, const J &, Raw shape) {
+    bool connected = id.starts_with("w") && network.contains(std::stoull(id.substr(1)));
+    bool inland = inlandCandidate(tags, shape, connected);
     bool marine = marineCandidate(tags);
     if (!inland && !marine) return;
     if (!intersects(shape, envelope.get())) return;

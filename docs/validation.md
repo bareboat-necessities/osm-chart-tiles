@@ -37,8 +37,7 @@ run the correctness comparison.
 
 `osea-translate discover SNAPSHOT.osm.pbf evidence.json` finds sparse
 quarter-degree cells using actual OSM geometry. Use a sorted, dated snapshot
-including all referenced members. Rivers and canals, boating evidence,
-marinas, and lakes of approximately 5 km² or larger provide inland evidence.
+including all referenced members. Rivers and canals connected by shared OSM nodes to named or boating-tagged waterways, boating evidence, marinas, and lakes of approximately 5 km² or larger provide inland evidence. Streams require explicit boating evidence.
 Seamarks, ferry routes and offshore structures provide maritime evidence.
 Discovery never infers survey quality, safe depths or navigability from tags.
 

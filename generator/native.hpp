@@ -193,6 +193,7 @@ using Cell = std::array<int, 2>;
 using Sink = std::function<void(const string &, const J &, const J &, Raw)>;
 J ingest(const vector<File> &, int, int, const Sink &, bool,
          const vector<Box> &, std::ostream * = nullptr);
+std::set<uint64_t> connectedWaterways(const File &);
 void route(const J &, string, const File &, const File &);
 Objects load(const File &, const J &, Cell, const J &, J * = nullptr);
 struct Basemap;

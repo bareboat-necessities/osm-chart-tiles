@@ -38,7 +38,8 @@ pbf discovery discovery
 expect '(.cells|map(.[0])) as $c |
     ($c|index([[-160,168]]))!=null and ($c|index([[60,300]]))==null and
     ($c|index([[16,204]]))!=null and ($c|index([[18,204]]))!=null and
-    ($c|index([[24,208]]))==null and ($c|index([[32,208]]))!=null' "$root/discovery.json"
+    ($c|index([[24,208]]))==null and ($c|index([[32,208]]))!=null and
+    ($c|index([[19,204]]))!=null and ($c|index([[40,208]]))==null' "$root/discovery.json"
 bash tools/prepare-supplement.sh "$root/discovery.osm.pbf" https://example.com/snapshot.osm.pbf "$root/supplement"
 jq -e --slurpfile discovered "$root/discovery.json" '.cells==$discovered[0].cells and .url=="https://example.com/snapshot.osm.pbf"' "$root/supplement/supplemental.json" >/dev/null
 cp "$root/supplement/supplemental.json" "$OSEA_CONFIG/supplemental.json"
