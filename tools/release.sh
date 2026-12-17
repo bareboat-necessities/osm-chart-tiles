@@ -121,6 +121,8 @@ check_bands() {
             $x >= -450000000 and $x < 750000000 and $y >= 150000000 and $y < 750000000;
         def coastal:
             xy | map((. / 12500000 | floor) * 12500000) | "b3_\(.[0])_\(.[1]).osea";
+        def region:
+            xy | map((. / 150000000 | floor) * 150000000);
         def count: type=="number" and .>=0 and .==floor;
         # The first passage-policy refresh may add visible rows and light
         # reach, but may never shrink a view or change its omitted context.
@@ -131,6 +133,13 @@ check_bands() {
             .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
             .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
         . as $next | .tiles | INDEX(.id) as $rows |
+        ([range(-30;60;15) as $x | range(30;75;15) as $y |
+           [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
+        ([$regions[] | "b1_\(.[0])_\(.[1]).osea"]|sort) as $overview |
+        ([$regions[] | . as [$x,$y] |
+           range($x;$x+150000000;50000000) as $a |
+           range($y;$y+150000000;50000000) as $b |
+           "b2_\($a)_\($b).osea"]|sort) as $general |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $same |
         $next.format==4 and $next.schema==4 and $next.passagePolicy==2 and
         $next.publicBounds == [-45,15,75,75] and $next.frontagePolicy == 2 and
@@ -150,8 +159,8 @@ check_bands() {
         all($next.sourceRegions | keys[]; $rows["b4_"+.] != null and $rows[coastal] != null) and
         ([$next.tiles[]|select(.id|startswith("b4_"))]|length)==$next.sourceCellCount and
         ([$next.assets[].band] | unique) == [1,2,3,4] and
-        ([$next.tiles[]|select(.id|startswith("b1_"))]|length)==32 and
-        ([$next.tiles[]|select(.id|startswith("b2_"))]|length)==288 and
+        ([$next.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==$overview and
+        ([$next.tiles[]|select(.id|startswith("b2_"))|.id]|sort)==$general and
         (($same|not) or ($next.tiles|length)==($prior[0].tiles|length)) and
         all($prior[0].sourceRegions|keys[]; $rows["b4_"+.]!=null) and
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |

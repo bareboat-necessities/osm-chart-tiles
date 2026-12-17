@@ -10,6 +10,7 @@ namespace {
 // Include the Atlantic archipelagos and the European eastern envelope.
 // Every public step divides 15°, so the same edges work in all six bands.
 constexpr Box scope{-45, 15, 75, 75};
+constexpr Box baselineScope{-30, 30, 60, 75};
 using Group = vector<const osea::Tile *>;
 using Grid = map<Box, Group>;
 Box parent(Box box, double step) {
@@ -26,9 +27,14 @@ struct Partition {
   set<string> packs;
   Partition(const vector<osea::Tile> &input, BandPart part) {
     map<Box, uint64_t> cost;
-    for (double x = scope[0]; x < scope[2]; x += 15)
-      for (double y = scope[1]; y < scope[3]; y += 15)
+    // Keep all existing broad-water regions. Beyond the original grid only
+    // admit 15° areas with actual working cells (islands and coastal extensions).
+    for (double x = baselineScope[0]; x < baselineScope[2]; x += 15)
+      for (double y = baselineScope[1]; y < baselineScope[3]; y += 15)
         cost[{x, y, x + 15, y + 15}] = 1;
+    for (auto &t : input)
+      if (owns(scope, {t.bounds[0], t.bounds[1]}))
+        cost.try_emplace(parent(t.bounds, 15), 1);
     check(part.count && part.count <= cost.size() && part.number < part.count,
           "invalid band partition");
     for (auto &t : input)
@@ -317,7 +323,7 @@ void publishBands(const File &src, const File &cache, const File &out,
            {"tiles", J::array()}};
   for (auto k : {"profile", "basemap", "attribution", "scamin", "mapping",
                  "targetFC", "fcVerified", "progress", "sourceInventory",
-                 "sourceOrder", "sources", "bindingIndex", "inlandAdditionsSha256"})
+                 "sourceOrder", "sources", "bindingIndex", "inlandAdditionsSha256", "maxLatitude"})
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
   // A grouped chart may draw records from multiple regional generations.
   // Resolve the original quarter-degree cell before interpreting its indices.
@@ -367,9 +373,10 @@ void publishBands(const File &src, const File &cache, const File &out,
     };
     // Only the two broad bands fill gaps between working cells.
     if (band <= 2)
-      for (double x = scope[0]; x < scope[2]; x += spec.step)
-        for (double y = scope[1]; y < scope[3]; y += spec.step)
-          group({x, y, x + spec.step, y + spec.step}, nullptr);
+      for (auto region : assigned.regions)
+        for (double x = region[0]; x < region[2]; x += spec.step)
+          for (double y = region[1]; y < region[3]; y += spec.step)
+            group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
       group(tile.bounds, &tile);
     Pack pack{cat, tables[band - 1], out, band, {}};
@@ -430,11 +437,13 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
   for (unsigned band : {1u, 2u, 3u, 4u}) {
     double step = osea::bands.at(band - 1).step;
     if (band < 3) {
-      for (double x = scope[0]; x < scope[2]; x += step)
-        for (double y = scope[1]; y < scope[3]; y += step) {
-          Box b{x, y, x + step, y + step};
-          expected.emplace(band, parent(b, 15), b);
-        }
+      const Partition all(source.tiles, {0, 1});
+      for (auto region : all.regions)
+        for (double x = region[0]; x < region[2]; x += step)
+          for (double y = region[1]; y < region[3]; y += step) {
+            Box b{x, y, x + step, y + step};
+            expected.emplace(band, region, b);
+          }
     } else {
       for (auto &t : source.tiles)
         if (owns(scope, {t.bounds[0], t.bounds[1]}))

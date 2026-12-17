@@ -1,9 +1,8 @@
 # European v4 validation
 
-The public grid extends from 45°W to 75°E and 15°N to 75°N. It contains
-32 Overview and 288 General squares. The generator retains sparse detail
+The public grid extends from 45°W to 75°E and 15°N to 75°N. Broad bands preserve the original 18 geographic regions and extend only into additional 15° regions with verified working cells. The generator retains sparse detail
 cells, including 49 Atlantic island cells and 56 eastern working cells
-previously outside the public envelope. No chart begins north of 75°N.
+previously outside the public envelope. No chart begins north of 75°N. The producer excludes 1,031 historical Arctic cells before routing and keeps region IDs stable across the cutoff. The base production plan has 9,447 regional cells and a separate offshore control.
 
 Every public-band build produces a `v4-validation` CI artifact and the
 same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`

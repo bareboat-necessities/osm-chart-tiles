@@ -7,8 +7,8 @@ regional=$root/regions.json
 cmp "$regional" "$root/checked.json"
 jq 'del(.translationSha256,.bindingIndex,.roadMetres,.shoreMetres)' "$plan" > "$root/incomplete"
 reject "$exe" regions "$root/incomplete" "$root/checked.json"
-expect '(.jobs|length)==518 and (.sources|length)==133 and
-  ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==10478 and ($owners|length)==10478 and
+expect '(.jobs|length)==511 and (.sources|length)==133 and
+  ([.jobs[].cells[][0]] as $owners | ($owners|unique|length)==9447 and ($owners|length)==9447 and all($owners[]; .[1]<300) and
   all([[30.36,59.93],[31.6,60.75],[28.18,59.3],[35.4,61.7],[37.62,55.75],[49.1,55.79],
        [19.05,47.50],[6.96,50.94],[-9.14,38.7],[24.96,60.15],[1.31,51.12],[12.34,45.43],
        [30.74,46.48]][];map(.*4|floor) as $key|$owners|index([$key])))' "$regional"
@@ -17,8 +17,8 @@ reject "$exe" regions "$root/wrong" "$root/checked.json"
 cmp "$regional" "$root/checked.json"
 jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
 echo '{"done":{},"gaps":{}}' > "$root/none"
-"$exe" ready "$regional" "$root/all" "$root/none" 518 > "$root/groups"
-expect 'length<260 and ([.[].members[]]|unique|length)==518 and ([.[].cells]|add)==10478 and
+"$exe" ready "$regional" "$root/all" "$root/none" 511 > "$root/groups"
+expect 'length<260 and ([.[].members[]]|unique|length)==511 and ([.[].cells]|add)==9447 and
     all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
 echo '{"pbf-malta":{"id":42,"digest":"x"}}' > "$root/one"
 "$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"

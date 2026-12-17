@@ -140,8 +140,8 @@ expect '.format==4 and .schema==4 and all(.assets[]; .url|contains("tiles-europe
   ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
-    ([range(-45;75;15) as $x|range(15;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
-  ([.tiles[]|select(.id|startswith("b2_"))]|length)==288 and
+    ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
+  ([.tiles[]|select(.id|startswith("b2_"))]|length)==162 and
   ([.tiles[]|select(.id|startswith("b4_"))|.features|length]==[3,3])' "$index"
 for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 65000:5 15001:5 15000:6; do
     scale=${pair%:*}
@@ -349,6 +349,7 @@ window edge harbour
 expect '(.tiles|length)==2' "$root/edge-work/catalog.json"
 "$exe" bands "$root/edge-work" "$root" "$root/edge-bands"
 expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-450000000_520000000.osea"] and
+    ([.tiles[]|select(.id|startswith("b1_"))]|length)==19 and
     [.tiles[]|select(.id|test("^b[3-6]_"))|.id] ==
     ["b3_-450000000_512500000.osea","b4_-450000000_520000000.osea"]' "$root/edge-bands/catalog.json"
 

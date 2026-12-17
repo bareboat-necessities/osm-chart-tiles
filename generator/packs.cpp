@@ -213,7 +213,8 @@ struct Product {
     check(keys(before) == keys(old.at("sources")), "missing retained evidence");
     set<string> kept;
     for (auto &t : old.at("tiles"))
-      if (!ids.contains(str(t, "id"))) {
+      if (!ids.contains(str(t, "id")) &&
+          (!cat.contains("maxLatitude") || t.at("bounds").at(1) < cat.at("maxLatitude"))) {
         string region = t.at("region");
         kept.insert(region);
         check(!cat.at("sources").contains(region),
@@ -235,6 +236,15 @@ struct Product {
     for (auto &key : kept) {
       for (auto k : {"sources", "regions", "availability"})
         cat[k][key] = old.at(k).at(key);
+      if (cat.contains("maxLatitude") && cat["regions"][key].contains("tiles")) {
+        auto &listed = cat["regions"][key]["tiles"];
+        set<string> actual;
+        for (const auto &tile : cat.at("tiles"))
+          if (tile.at("region") == key) actual.insert(str(tile, "id"));
+        std::erase_if(listed.get_ref<J::array_t &>(), [&](const J &id) {
+          return !actual.contains(id.get<string>());
+        });
+      }
       reports[key] = std::move(before.at(key));
       auto &s = cat["sources"][key];
       if (key == "offshore")
@@ -282,6 +292,7 @@ struct Product {
     cat["pilot"] = plan.at("pilot");
     for (auto k : {"sourceOrder", "inlandIndexSha256", "inlandPolicySha256"})
       cat[k] = plan.at(k);
+    if (plan.contains("maxLatitude")) cat["maxLatitude"] = plan.at("maxLatitude");
     if (plan.contains("inlandAdditionsSha256"))
       cat["inlandAdditionsSha256"] = plan.at("inlandAdditionsSha256");
     check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");

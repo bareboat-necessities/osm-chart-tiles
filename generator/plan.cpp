@@ -49,7 +49,7 @@ J pinned(string pilot, string day) {
   vector<Work> work;
   auto record = [&](Cell cell, const Names &inputs) {
     check(seen.insert(cell).second, "duplicate coverage");
-    if (pilot.empty() || std::ranges::find(inputs, pilot) != inputs.end()) {
+    if (cell[1] < 300 && (pilot.empty() || std::ranges::find(inputs, pilot) != inputs.end())) {
       work.emplace_back(cell, inputs);
       used.insert(inputs.begin(), inputs.end());
     }
@@ -85,6 +85,7 @@ J pinned(string pilot, string day) {
               {"indexSha256", coast.at("indexSha256")},
               {"inlandPolicySha256", inland.at("policySha256")},
               {"inlandIndexSha256", inland.at("indexSha256")},
+              {"maxLatitude", 75},
               {"pilot", pilot.empty() ? J(nullptr) : J(pilot)}};
   if (fs::exists(config / "inland-additions.json"))
     result["inlandAdditionsSha256"] = digest(config / "inland-additions.json");
@@ -193,6 +194,17 @@ J regional(J plan) {
                  "_" + std::to_string(int(std::floor(c[1] / 4.))) + "-";
       groups[{prefix, group}].push_back({c, inputs});
     }
+  // Keep historical job numbering stable while removing the Arctic cells.
+  // Empty placeholders preserve the original groups' 72-cell boundaries;
+  // they are never routed, scheduled or published.
+  auto placeholders = [&](Cell c, const Names &names) {
+    if (c[1] >= 300 &&
+        (plan.at("pilot").is_null() ||
+         std::ranges::find(names, plan.at("pilot").get<string>()) != names.end()))
+      groups[{coast.contains(c) ? "" : "inland-", names}].push_back({c, {}});
+  };
+  unpack(cfg("coast-grid"), placeholders);
+  unpack(cfg("inland-grid"), placeholders);
   auto &jobs = plan["jobs"];
   jobs = J::object();
   for (auto &[group, items] : groups) {
@@ -203,14 +215,17 @@ J regional(J plan) {
       std::ostringstream key;
       key << prefix << join(names, "+") << "-" << std::setfill('0')
           << std::setw(3) << i / 72;
-      auto &job = jobs[key.str()];
+      J job = {{"cells", J::array()}};
       set<string> inputs;
       for (size_t j = i; j < std::min(items.size(), i + 72); ++j) {
         const auto &[cell, required] = items[j];
+        if (required.empty()) continue;
         inputs.insert(required.begin(), required.end());
         job["cells"].push_back({cell, required});
       }
+      if (inputs.empty()) continue;
       job["inputs"] = inputs;
+      jobs[key.str()] = std::move(job);
     }
   }
   return plan;
