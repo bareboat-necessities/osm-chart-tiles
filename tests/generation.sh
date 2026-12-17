@@ -46,6 +46,7 @@ expect '(.cells|map(.[0])) as $c |
     ($c|index([[16,204]]))!=null and ($c|index([[18,204]]))!=null and
     ($c|index([[24,208]]))==null and ($c|index([[32,208]]))!=null and
     ($c|index([[19,204]]))!=null and ($c|index([[40,208]]))==null and
+    ($c|index([[36,208]]))==null and
     ($c|index([[18,206]]))==null and ($c|index([[20,207]]))!=null and
     ($c|index([[48,208]]))!=null' "$root/discovery.json"
 bash tools/prepare-supplement.sh "$root/discovery.osm.pbf" https://example.com/snapshot.osm.pbf "$root/supplement"
@@ -213,6 +214,7 @@ rows 'any(.[]; .id=="0_0/LandArea" and [.paths[][0]]==[2,3])
 
 window boat_filter boat_filter
 rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
-      ["w1/River","w11/Canal","w2/River","w3/River","w4/Canal","w8/River","w9/River"] and
+      ["w1/River","w11/Canal","w13/River","w2/River","w3/River","w4/Canal","w8/River","w9/River"] and
+      any(.[];.id=="w2/River" and .attributes.scaleMinimum==15000) and
       any(.[];.id=="w8/River" and .attributes.scaleMinimum==700000) and
       all(.[];(.id|startswith("w10/")|not)) and any(.[];.type=="UnsurveyedArea")'

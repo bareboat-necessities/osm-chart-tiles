@@ -572,7 +572,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     bool deferred = building || w.tags().has_key("highway");
     if (select && !deferred) {
       t = tags(w);
-      select = routeCandidate(t);
+      select = routeCandidate(t) || (member && str(t, "waterway") == "stream");
     }
     if (!member && !select)
       return;
@@ -600,7 +600,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
       return;
     if (deferred) {
       t = tags(w);
-      if (!routeCandidate(t))
+      if (!routeCandidate(t) && !(member && str(t, "waterway") == "stream"))
         return;
     }
     bool closed = pts.size() > 3 && w.nodes().is_closed() &&

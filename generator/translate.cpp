@@ -494,7 +494,8 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     auto &t = o.tags;
     buildings.insert(o, includeSites);
     o.roles = classify(t);
-    if (o.roles.empty())
+    // A resolved boating relation can supply the role for a member stream.
+    if (o.roles.empty() && str(t, "waterway") != "stream")
       continue;
     if (dim(g) == 2) {
       if (water(t)) {

@@ -88,7 +88,8 @@ bool discoveryChannel(const J &t, Raw g) {
   if (excluded(t))
     return false;
   const auto &w = str(t, "waterway");
-  if (w == "stream")
+  if (!one(w, {"river", "riverbank", "canal"}) &&
+      !one(str(t, "water"), {"river", "canal"}))
     return false;
   double size = width(t);
   if (size > 0)
@@ -131,6 +132,7 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     Object *o;
     Node a, b;
     double metres;
+    int scale;
   };
   vector<Edge> edges;
   for (auto *o : objects) {
@@ -149,9 +151,12 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
       facilities.insert(o);
   }
   for (auto *o : objects) {
-    if (!channel(*o))
-      continue;
     auto &t = o->tags;
+    if (!channel(*o)) {
+      if (str(t, "waterway") != "stream" || !routes.contains(o->key))
+        continue;
+      o->roles.push_back({"River"});
+    }
     auto g = o->geometry.get();
     bool explicitUse = boatEvidence(t) || routes.contains(o->key);
     bool line = type(g) == GEOS_LINESTRING;
@@ -196,17 +201,18 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
       }
     }
     bool canal = str(t, "waterway") == "canal" || str(t, "water") == "canal";
+    int scale = 65000;
+    for (size_t i = 0; i < limits.size(); ++i)
+      if (w >= limits[i]) {
+        scale = scales[i];
+        break;
+      }
     if (explicitUse)
       o->riverScale = -1;
     else if (!blocked) {
       if (w >= 30 || (near && (!w || w >= limits.back())) ||
           (canal && !w && hasFeatureName(t))) {
-        o->riverScale = 65000;
-        for (size_t i = 0; i < limits.size(); ++i)
-          if (w >= limits[i]) {
-            o->riverScale = scales[i];
-            break;
-          }
+        o->riverScale = scale;
       }
     }
     if (!line || (blocked && !explicitUse))
@@ -222,9 +228,9 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
             "channel length");
       links[a].push_back(edges.size());
       links[b].push_back(edges.size());
-      edges.push_back({o, a, b, length});
+      edges.push_back({o, a, b, length, scale});
       if (w >= limits[4])
-        o->riverScale = w >= limits[3] ? 200000 : 65000;
+        o->riverScale = scale;
     }
   }
   // A known medium-width reach may join a terminal directly. For gaps
@@ -264,7 +270,7 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     while (best.at(n).via != edges.size()) {
       auto &e = edges[best.at(n).via];
       if (!e.o->riverScale)
-        e.o->riverScale = 65000;
+        e.o->riverScale = e.scale;
       n = e.a == n ? e.b : e.a;
     }
   };
@@ -278,7 +284,7 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
     if (a.root == b.root || a.distance + b.distance + e.metres > maxGap)
       continue;
     if (!e.o->riverScale)
-      e.o->riverScale = 65000;
+      e.o->riverScale = e.scale;
     retain(e.a);
     retain(e.b);
   }
