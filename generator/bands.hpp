@@ -5,7 +5,6 @@ namespace chart {
 using Block = osea::source::Block;
 struct Selection {
   osea::source::Omitted omitted;
-  bool berthing = false;
 };
 Selection selectDetail(const osea::Tile &, vector<Block> &);
 Bytes approachMask(const vector<osea::Feature> &, Box);

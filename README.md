@@ -8,7 +8,7 @@ European community nautical vectors with a standalone C++20 reader. Each `.osea`
 
 ## What is available
 
-The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) lists actual published coverage. Bands 4–6 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator.
+The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-catalog-v5/catalog.json) lists actual published coverage. Bands 4 and 5 share a single physical chart for each quarter-degree cell. The reader selects its logical view and skips unrelated compressed blocks. The S-101-style scale minimum still governs visibility within the band. Only request the band for the current display denominator. Use the five-band reader with a fresh catalog and matching packs. Readers built for a different band table reject this catalog.
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
@@ -16,14 +16,13 @@ The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/rel
 | 2 General | > 700,000 to 2,000,000 | 5° | Full, generalized | Navigation lines, local fairways, additional river and canal axes, and regional names alongside Overview features |
 | 3 Coastal | > 200,000 to 700,000 | 1.25° | Full, generalized | Named bays and channels, fairways, routes, waterways and major aids |
 | 4 Approach | > 65,000 to 200,000 | 0.25° | Generalized where valid | Harbor entrances and waterways |
-| 5 Harbor | > 15,000 to 65,000 | 0.25° | Full | Port features, marks and facilities |
-| 6 Berthing | ≤ 15,000 | 0.25° | Full | Pier and slip detail, all retained records available for inspection |
+| 5 Harbor | ≤ 65,000 | 0.25° | Full | Port facilities, marks, piers, slips and all retained detail |
 
-Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All six bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
+Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All five bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
 
-The public grid spans 45°W to 75°E and 15°N to 75°N across all six bands. Overview and General retain their original 18 geographic regions, plus additional 15° regions containing verified detail cells. Coastal covers the parents of verified regional cells inside this rectangle. Every detail cell provides Approach and Harbor. Berthing covers cells with port, marina, quay or dock evidence. Harbor remains active at close zoom in the other detail cells. The Canaries and western Azores are included. The public grid excludes all cells north of 75°N. Background shoreline coverage does not imply complete thematic coverage.
+The public grid spans 45°W to 75°E and 15°N to 75°N across all five bands. Overview and General retain their original 18 geographic regions, plus additional 15° regions containing verified detail cells. Coastal covers the parents of verified regional cells inside this rectangle. Every detail cell provides Approach and Harbor. Harbor stays active through the closest zoom. The Canaries and western Azores are included. The public grid excludes all cells north of 75°N. Background shoreline coverage does not imply complete thematic coverage.
 
-In Germany and in Russia east of 45°E, selected inland river and canal cells stop at Coastal (band 3). The [detail mask](config/detail-exclusions.json) omits 185 German and 555 Russian cells from bands 4–6 and the public detail inventory. It leaves the working grid and bands 1–3 intact.
+In Germany and in Russia east of 45°E, selected inland river and canal cells stop at Coastal (band 3). The [detail mask](config/detail-exclusions.json) omits 185 German and 555 Russian cells from bands 4 and 5 and the public detail inventory. It leaves the working grid and bands 1–3 intact.
 
 Each pair is the southwest corner in quarter degrees, longitude first. The mask uses the v5 snapshot with catalog SHA-256 `f4fc42b7b8a0b3a4ade3de6d1bddc8800c7b4f37677def8043322d69ca256919`. To refresh it, exclude the [coastal grid](config/coast-grid.json) from consideration, select cells by center using Natural Earth 1:50m country boundaries (DEU anywhere, RUS only at or east of 45°E), and keep only cells containing a River or Canal feature. Border cells follow their centers. Review the mask before updating the coverage policy.
 
@@ -88,7 +87,7 @@ build/osea-inspect out-release/catalog.json --scale 25000 --bounds 4.485 52.447 
 build/osea-inspect out-release/catalog.json --scale 5000 --bounds 12.33 45.42 12.35 45.44 --extract out-venice
 ```
 
-Use `--verify` without a scale to verify all six bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags and revision provenance. Keep the catalog for attribution and source dates.
+Use `--verify` without a scale to verify all five bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags and revision provenance. Keep the catalog for attribution and source dates.
 
 ## Tests and small validation builds
 
@@ -169,7 +168,7 @@ For a repeat build, save the plan and each original PBF. Pass each saved PBF to 
 
 ## Regional working set
 
-The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v5`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v5-w15`. The build tags stay the same across public chart format revisions so a later run can resume work and build all six scale bands. Chart clients only need the public catalog and the geographic releases listed above.
+The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v5`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v5-w15`. The build tags stay the same across public chart format revisions so a later run can resume work and build all five scale bands. Chart clients only need the public catalog and the geographic releases listed above.
 
 A new dated plan rebuilds all selected regions so neighboring features, visibility and shoreline corrections are reconsidered. Repeating the identical plan preserves verified progress. The [publisher](tools/release.sh) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 

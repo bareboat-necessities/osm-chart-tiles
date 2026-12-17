@@ -54,15 +54,6 @@ Selection selectDetail(const osea::Tile &tile, vector<Block> &blocks) {
       tile, 4, blocks,
       [&](const string &id, const string &kind, const J &tags, bool context,
           const vector<osea::Path> &paths) {
-        if (str(tags, "leisure") == "marina" ||
-            one(kind,
-                {"Berth", "HarbourFacility", "FloatingDock", "DryDock"}) ||
-            (kind == "DockArea" && (str(tags, "water") == "dock" ||
-                                    str(tags, "waterway") == "dock")) ||
-            one(str(tags, "man_made"), {"quay", "wharf"}) ||
-            one(str(tags, "seamark:type"),
-                {"berth", "harbour", "marina", "quay", "floating_dock"}))
-          result.berthing = true;
         if (kind == "Road" && context && !hasFeatureName(tags) &&
             one(str(tags, "highway"),
                 {"track", "service", "living_street", "residential",

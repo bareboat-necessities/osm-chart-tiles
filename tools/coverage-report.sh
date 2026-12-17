@@ -25,7 +25,7 @@ jq --arg maskHash "$(sha256sum -- "$mask" | cut -d' ' -f1)" --slurpfile grid "$g
    publicBounds,progress:(.progress//null),physicalTiles:(.tiles|length),
    logicalTiles:([.tiles[].features|length]|add),
    packs:(.assets|length),downloadBytes:([.assets[].bytes]|add),
-   byBand:([range(1;7) as $b |
+   byBand:([range(1;($c.bands|length)+1) as $b |
      [ $c.tiles[] | (.id[1:2]|tonumber) as $base |
        select($base<=$b and $b<$base+(.features|length)) |
        {count:.features[$b-$base],bytes:.length,sourceCells} ] as $t |

@@ -10,9 +10,8 @@ A catalog row names one physical slice by `b<band>_<westE7>_<southE7>.osea`, ali
 |---|---|---|
 | 1, 2 or 3 | One count | The corresponding broad band |
 | 4 | Two counts | Approach and Harbor, with Harbor extending to the closest zoom |
-| 4 | Three counts | Approach, Harbor and Berthing |
 
-`Catalog::open` exposes logical IDs numbered 1–6. The local views of a cell share one pack slice and one digest. An extracted file uses the logical ID as its filename. Use `Catalog::query` or `selects` for display selection. A zero denominator selects the finest available view with SCAMIN disabled. The [model](model.md#dense-waterfronts) explains the building and road selections. Policy 2 records deleted context once per physical slice as `omittedContext`. An absent count means zero.
+`Catalog::open` exposes logical IDs numbered 1–5. The local views of a cell share one pack slice and one digest. An extracted file uses the logical ID as its filename. Use `Catalog::query` for display selection. A zero denominator selects the finest available view with SCAMIN disabled. The [model](model.md#dense-waterfronts) explains the building and road selections. Policy 2 records deleted context once per physical slice as `omittedContext`. An absent count means zero.
 
 The public grid is half open at the north and east edges of `[-30,30,60,75]`. The publisher records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs. The private source index remains separate.
 
@@ -27,7 +26,7 @@ The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 5, a bit mask
 | 8 | Four signed E7 display bounds including symbol reach |
 | 24, 28, 32 | Byte offset within the slice, compressed and decoded block sizes |
 | 36, 40 | Compressed and decoded sizes of the core stream |
-| 44 | Original Berthing SCAMIN, otherwise the effective SCAMIN for broad charts |
+| 44 | Original local SCAMIN, otherwise the effective SCAMIN for broad charts |
 
 Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[5, strings, rows, approachMask]`. Supplementary inspection data are `[5, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
 
@@ -53,7 +52,7 @@ Each tag value is either a positive integer in the key's domain in `valueDomains
 
 Geometry uses unsigned LEB128. Each byte string starts with a path count. Each path begins with `4 × point count + kind`, using the kinds described below. Start each path at (0, 0). An even command gives twice the ZigZag longitude delta, followed by the ZigZag latitude delta. Append the resulting E7 point to the frame's literal table. An odd command gives twice a zero-based literal index plus one. The next integer is twice a run length plus a reverse bit. Copy at least two existing literals in that direction. Only literal points enter the table. The final copied coordinate becomes the next delta origin. Counts, closure, coordinate ranges, references and exact end positions are checked.
 
-A nonempty surface mask contains one bit per original vertex, least significant bit first, in row order with geometry before real edges. A point path must retain its single vertex. Lines must retain both endpoints and polygon rings at least four vertices including the closing point. Verification checks the mask and the bounds of the original geometry before any simplification. Approach retains the marked vertices. Harbor and Berthing use the exact original E7 paths. The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area. An empty mask means every view uses the full surface. The producer round-trips the ordered full records before compression and verifies every view with the standalone reader before publishing the catalog last.
+A nonempty surface mask contains one bit per original vertex, least significant bit first, in row order with geometry before real edges. A point path must retain its single vertex. Lines must retain both endpoints and polygon rings at least four vertices including the closing point. Verification checks the mask and the bounds of the original geometry before any simplification. Approach retains the marked vertices. Harbor uses the exact original E7 paths. The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area. An empty mask means every view uses the full surface. The producer round-trips the ordered full records before compression and verifies every view with the standalone reader before publishing the catalog last.
 
 ## Regional working format
 

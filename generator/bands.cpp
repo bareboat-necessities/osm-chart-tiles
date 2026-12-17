@@ -8,10 +8,10 @@
 namespace chart {
 namespace {
 // Include the Atlantic archipelagos and the European eastern envelope.
-// Every public step divides 15°, so the same edges work in all six bands.
+// Every public step divides 15°, so the same edges work in all five bands.
 constexpr Box scope{-45, 15, 75, 75};
 constexpr Box baselineScope{-30, 30, 60, 75};
-// Only the shared Approach/Harbour/Berthing slice is optional. Keep the
+// Only the shared Approach/Harbor slice is optional. Keep the
 // complete working set for passage promotion and broad surface corrections.
 set<Cell> detailExclusions() {
   set<Cell> result;
@@ -138,10 +138,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
     check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
     selection = selectDetail(*cells.front(), blocks);
   }
-  unsigned last = band < 4 ? band : selection.berthing ? 6 : 5;
-  unsigned views = band < 4 ? osea::bandBit(band)
-                            : osea::detailViews |
-                                  (selection.berthing ? osea::bandBit(6) : 0);
+  const unsigned last = band < 4 ? band : osea::bands.size();
+  const unsigned views = band < 4 ? osea::bandBit(band) : osea::detailViews;
   vector<size_t> counts(last - band + 1);
   Box display = b;
   size_t raw = 0, omitted = 0;
@@ -155,7 +153,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
     if (!kept)
       continue;
     // Each block belongs to every view whose visibility interval it
-    // intersects. Without local berth evidence Harbor extends to scale 1.
+    // intersects. Harbor extends to scale 1.
     if (band < 4)
       block.localScale = block.scale;
     block.lod = osea::blockViews(views, block.scale);
@@ -368,11 +366,10 @@ void publishBands(const File &src, const File &cache, const File &out,
                          {"regionalWaterCorrections", true}};
   cat["frontagePolicy"] = 2;
   cat["passagePolicy"] = 2;
-  // The three detail bands share the same grid. Decide frontage once for
+  // The two detail bands share the same grid. Decide frontage once for
   // each working cell, then release its index before opening the next one.
   std::array<J, 4> tables;
-  static_assert(osea::bands[3].step == osea::bands[4].step &&
-                osea::bands[4].step == osea::bands[5].step);
+  static_assert(osea::bands[3].step == osea::bands[4].step);
   // Index promotions during the existing Coastal scan. Broad bands can
   // then skip local frames without discarding low-ranked route fragments.
   // The final catalog is still assembled in band order.

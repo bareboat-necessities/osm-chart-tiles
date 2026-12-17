@@ -43,16 +43,16 @@ template <class F> void reject(F f) {
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
-  static_assert(blockViews(56, 15000) == 32 && blockViews(56, 15001) == 48 &&
-                blockViews(56, 65000) == 48 && blockViews(56, 65001) == 56);
+  static_assert(blockViews(detailViews, 15000) == bandBit(5) &&
+                blockViews(detailViews, 65000) == bandBit(5) &&
+                blockViews(detailViews, 65001) == detailViews);
   static_assert(viewScale(4, 700000, 90000) == 700000 &&
                 viewScale(5, 700000, 90000) == 90000 &&
                 viewScale(5, 700000, 65000) == 65000 &&
-                viewScale(6, 700000, 12000) == 12000 &&
                 viewScale(4, 700000, 200000) == 200000);
-  static_assert(blockViews(24, 1) == 16 && selects(5, 24, 6) &&
-                !selects(5, 56, 6));
-  auto t = tileIdentity("b6_0_0.osea");
+  static_assert(bandForScale(0) == 5 && bandForScale(15000) == 5 && !bandBit(6));
+  reject([] { tileIdentity("b6_0_0.osea"); });
+  auto t = tileIdentity("b5_0_0.osea");
   t.file = std::filesystem::path(argv[1]) / t.id;
   auto empty = Json::array();
   Json strings = {"Custom:名", "Ångström / العربية", "arbitrary", "other",
@@ -71,7 +71,7 @@ int main(int argc, char **argv) try {
        empty,
        {63, 1}});
   auto write = [&](const Json &feature, unsigned version = 5,
-                   bool mixed = false, unsigned views = bandBit(6),
+                   bool mixed = false, unsigned views = detailViews,
                    Json surfacePath = Json::binary({1, 4, 4, 2}),
                    Json mask = Json::binary({})) {
     Json surface = Json::array({"water",

@@ -109,7 +109,7 @@ check_coverage() {
             else true end
         end' "$2" >/dev/null
 }
-# A physical detail tile carries two or three logical views. Derive the
+# A physical detail tile carries two logical views. Derive the
 # expected Coastal parents independently from the working cell IDs.
 check_bands() {
     jq -e --arg maskHash "$(hash_file "$config/detail-exclusions.json")" \
@@ -143,13 +143,15 @@ check_bands() {
            range($y;$y+150000000;50000000) as $b |
            "b2_\($a)_\($b).osea"]|sort) as $general |
         ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $same |
+        ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
+        ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
         $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
         $next.publicBounds == [-45,15,75,75] and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
             (.features|type=="array" and all(.[];count)) and
             (if (.id|startswith("b4_")) then
-                (.features|length==2 or length==3) and (.features==(.features|sort)) and
+                (.features|length==2) and (.features==(.features|sort)) and
                 ((.omittedContext//0)|count)
              else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
@@ -178,7 +180,10 @@ check_bands() {
                $row.sha256==$old.sha256 else true end) and (($same|not) or
              ($row.omittedContext==$old.omittedContext and
               (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
-               else $row.display==$old.display and $row.features==$old.features end)))))
+               elif $prior[0].bands!=$next.bands and ($old.id|startswith("b4_")) then
+                   $row.display==$old.display and $row.features==[$old.features[0],$old.features[-1]]
+               else $row.display==$old.display and $row.features==$old.features and
+                   ($prior[0].bands==$next.bands or $row.sha256==$old.sha256) end)))))
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
@@ -228,23 +233,33 @@ unchanged_bands() {
     published_bands "$sha" "$active" "$frozen" "$receipt" || return 1
     check_coverage "$frozen" "$input" || return 1
     check_coverage "$active" "$input" || return 1
+    public_assets "$active" || return 1
+    catalog_references "$active" > "$state/live" || return 1
+    verify_inventory "$state/live" || return 1
+    require_current_input "$input"
+}
+# Check the already-published asset inventory independently of the
+# reader's band table. Only new candidates go through the current decoder.
+public_assets() {
+    local active=$1
     # Never use unchecked strings as release tags or file paths. Only v5
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg base "https://github.com/$repo/releases/download/" '
-        (.assets | length > 0) and all(.assets | to_entries[];
+        .format==5 and .schema==5 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
             ($tag | test("^tiles-europe-v5-n[0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
-    catalog_references "$active" > "$state/live" || return 1
-    verify_inventory "$state/live" || return 1
-    require_current_input "$input"
 }
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         retry download_asset "$catalog_tag" catalog.json "$state/active.json"
-        references "$state/active.json" > "$state/live"
+        local sha
+        sha=$(hash_file "$state/active.json")
+        matches "$catalog_tag" "$sha.catalog.json" "$sha" || return 1
+        public_assets "$state/active.json" || return 1
+        catalog_references "$state/active.json" > "$state/live"
     else
         frozen_coverage > "$state/active.json"
     fi
@@ -360,6 +375,11 @@ compare_bands() {
         if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
             echo "Passage policy updated with all existing coverage and view counts preserved or expanded"
+            return 0
+        fi
+        if ! jq -e --slurpfile next "$next" '.bands==$next[0].bands' "$prior" >/dev/null; then
+            check_bands "$prior" "$next" || return 1
+            echo "Updated band table with identical broad slices, Approach counts and full detail"
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then

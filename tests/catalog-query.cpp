@@ -14,13 +14,12 @@ static void check(bool ok) {
 }
 int main() {
   Catalog catalog;
-  // 10,000 physical detail cells, mixed two/three views and long sector reach.
+  // 10,000 physical detail cells, two views each and long sector reach.
   for (int i = 0; i < 10000; ++i) {
     auto x = -100 + i % 200;
     auto y = 140 + i / 200;
     Bounds b{x / 4., y / 4., (x + 1) / 4., (y + 1) / 4.};
-    unsigned views = i % 3 ? 24 : 56;
-    for (unsigned band = 4; band <= (views == 24 ? 5u : 6u); ++band) {
+    for (unsigned band = 4; band <= bands.size(); ++band) {
       Tile t;
       t.id = std::to_string(i) + "/" + std::to_string(band);
       t.bounds = t.display = b;
@@ -29,7 +28,7 @@ int main() {
         t.display[3] += 2;
       }
       t.band = band;
-      t.viewMask = views;
+      t.viewMask = detailViews;
       catalog.tiles.push_back(t);
     }
   }
@@ -44,7 +43,7 @@ int main() {
   auto linear = [&](Bounds b, unsigned scale, bool display) {
     std::vector<Tile> results;
     for (const auto &t : catalog.tiles)
-      if (selects(t.band, t.viewMask, bandForScale(scale)) &&
+      if (t.band == bandForScale(scale) &&
           intersects(b, display ? t.display : t.bounds)) results.push_back(t);
     return results;
   };
@@ -57,9 +56,11 @@ int main() {
   struct Request {Bounds bounds; unsigned scale; bool display;};
   std::vector<Request> cases;
   std::mt19937 rng(42);
-  for (int i=0;i<2500;++i) {
+  constexpr auto detailCount = bands.size() - 3;
+  for (size_t i = 0; i < 2500; ++i) {
     double x = -30 + (rng()%600)/10., y=30+(rng()%250)/10.;
-    cases.push_back({{x,y,x+.3,y+.2},bands[(i%3)+3].scale,bool(i%2)});
+    cases.push_back({{x,y,x+.3,y+.2},bands.at(3 + i % detailCount).scale,
+                     bool((i / detailCount) % 2)});
   }
   for (auto &b : bands)
     for (bool display : {true,false}) {
