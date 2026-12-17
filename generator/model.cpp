@@ -315,8 +315,10 @@ Roles classify(const J &t) {
   }
   if (one(w, {"river", "riverbank"}) || waterType == "river")
     role("River");
-  if (w == "stream" && (boat(t) || named(t)))
-    role("River", boat(t) ? 0 : 250);
+  if (w == "stream" && boatEvidence(t))
+    role("River");
+  if (one(str(t, "route"), {"motorboat", "waterway"}))
+    role("osea:Waterway");
   if (w == "canal" || waterType == "canal")
     role("Canal");
   if (w == "tidal_channel" || one(waterType, {"channel", "tidal_channel"}))
@@ -1206,6 +1208,10 @@ vector<Feature> translate(const Object &o, J &rep) {
     if (c.attrs.contains("osea:information"))
       add(rep["mapped"], "ContactDetails");
     c.scale = threshold(o, k, c.reason);
+    if (o.riverScale > 0 && one(k, {"River", "Canal"})) {
+      c.scale = o.riverScale;
+      c.reason = "inland channel width or connection";
+    }
     scale = std::max(scale, c.scale);
     string id = o.key + "/" + k + (c.part.empty() ? "" : "/" + c.part);
     features.push_back({&o, std::move(c), id, features.empty()});

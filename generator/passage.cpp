@@ -85,6 +85,8 @@ unsigned passageScale(const string &k, const J &t, unsigned scale) {
     if (one(str(t, "boat"), {"yes", "designated"}) ||
         one(str(t, "CEMT"), {"I", "II", "III"}))
       return max(scale, scale >= 349999 ? 5000000u : 2000000u);
+    if (k != "Tideway" && !boatEvidence(t))
+      return scale;
     if (named(t)) {
       if (scale >= 349999)
         return max(scale, 5000000u);

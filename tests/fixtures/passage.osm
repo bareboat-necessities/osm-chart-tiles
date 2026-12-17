@@ -75,7 +75,7 @@
   <way id="8201" version="1">
     <nd ref="8103"/><nd ref="8104"/>
     <tag k="waterway" v="canal"/>
-    <tag k="name" v="Shipping Canal"/>
+    <tag k="name" v="Shipping Canal"/><tag k="ship" v="yes"/>
   </way>
   <way id="8202" version="1">
     <nd ref="8103"/><nd ref="8104"/>

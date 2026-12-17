@@ -121,3 +121,9 @@ window mixed_river mixed_river
 rows 'any(.[]; .id=="0_0/LandArea" and [.paths[][0]]==[2,3])
       and any(.[]; .id=="0_0/UnsurveyedArea" and [.paths[][0]]==[2])
       and any(.[]; .id=="r21/River" and ([.paths[][0]]|sort)==[1,2])'
+
+window boat_filter boat_filter
+rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
+      ["w1/River","w2/River","w3/River","w4/Canal","w8/River","w9/River"] and
+      any(.[];.id=="w8/River" and .attributes.scaleMinimum==700000) and
+      all(.[];(.id|startswith("w10/")|not)) and any(.[];.type=="UnsurveyedArea")'

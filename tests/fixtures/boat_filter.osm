@@ -1,0 +1,29 @@
+<osm version="0.6">
+  <node id="1" version="1" lon="0.01" lat="0.10"/>
+  <node id="2" version="1" lon="0.03" lat="0.10"/>
+  <node id="3" version="1" lon="0.034" lat="0.10"/>
+  <node id="4" version="1" lon="0.04" lat="0.10"/>
+  <node id="5" version="1" lon="0.07" lat="0.10"/>
+  <node id="6" version="1" lon="0.03" lat="0.17"/>
+  <node id="7" version="1" lon="0.08" lat="0.10"/>
+  <node id="8" version="1" lon="0.09" lat="0.10"/>
+  <node id="9" version="1" lon="0.10" lat="0.10"/>
+  <node id="10" version="1" lon="0.12" lat="0.10"/>
+  <node id="11" version="1" lon="0.15" lat="0.10"/>
+  <node id="12" version="1" lon="0.12" lat="0.0997"/>
+  <node id="13" version="1" lon="0.15" lat="0.0997"/>
+  <node id="14" version="1" lon="0.15" lat="0.1003"/>
+  <node id="15" version="1" lon="0.12" lat="0.1003"/>
+  <node id="16" version="1" lon="0.025" lat="0.14"/>
+  <node id="17" version="1" lon="0.035" lat="0.14"/>
+  <way id="1" version="1"><nd ref="1"/><nd ref="2"/><tag k="waterway" v="river"/><tag k="CEMT" v="III"/></way>
+  <way id="2" version="1"><nd ref="2"/><nd ref="3"/><tag k="waterway" v="river"/></way>
+  <way id="3" version="1"><nd ref="3"/><nd ref="4"/><tag k="waterway" v="river"/></way>
+  <way id="4" version="1"><nd ref="4"/><nd ref="5"/><tag k="waterway" v="canal"/><tag k="width" v="4"/><tag k="motorboat" v="yes"/></way>
+  <way id="5" version="1"><nd ref="2"/><nd ref="6"/><tag k="waterway" v="river"/><tag k="name" v="Long tributary"/><tag k="width" v="5"/></way>
+  <way id="6" version="1"><nd ref="7"/><nd ref="8"/><tag k="waterway" v="stream"/><tag k="name" v="Named stream"/></way>
+  <way id="7" version="1"><nd ref="8"/><nd ref="9"/><tag k="waterway" v="canal"/><tag k="usage" v="irrigation"/></way>
+  <way id="8" version="1"><nd ref="10"/><nd ref="11"/><tag k="waterway" v="river"/><tag k="name" v="Measured"/></way>
+  <way id="9" version="1"><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="12"/><tag k="natural" v="water"/><tag k="water" v="river"/></way>
+  <way id="10" version="1"><nd ref="16"/><nd ref="17"/><tag k="bridge" v="yes"/></way>
+</osm>

@@ -142,6 +142,7 @@ struct Prepared {
     return v;
   }
 };
+} // namespace
 Geo metres(Raw g, XY center) {
   // Local WGS84 meridian and parallel lengths. Evaluate longitude scale at
   // each latitude to avoid a constant high-latitude scale across a cell.
@@ -157,6 +158,7 @@ Geo metres(Raw g, XY center) {
       },
       &center));
 }
+namespace {
 // Index the padded input before shoreline filtering or tag removal. Even a
 // discarded inland building can disqualify its neighbour in this cell.
 struct Buildings {
@@ -502,14 +504,21 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       } else if (island(t) && str(t, "boundary") != "administrative")
         islands.push_back(&o);
     }
-    if (dim(g) == 1 &&
+    candidates.push_back(&o);
+  }
+  XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
+  selectWaterways(candidates, center, stats);
+  std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
+  for (auto *op : candidates) {
+    auto &t = op->tags;
+    auto g = op->geometry.get();
+    if (dim(g) == 1 && (op->riverScale || one(str(t,"waterway"),{"tidal_channel","fairway"})) &&
         one(str(t, "waterway"),
             {"river", "canal", "tidal_channel", "fairway", "stream"}))
       each(g, [&](Raw part) {
         if (dim(part) == 1)
           channels.push_back(clone(part));
       });
-    candidates.push_back(&o);
   }
   auto levels = compose(map, window, frame.get(), waters, islands);
   if (lock.is_object() && lock.value("veniceControl", false)) {
@@ -529,7 +538,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   // topology tests. A MultiLineString lets GEOS index all channel segments
   // once per padded window without joining disconnected waterways.
   auto lines = collect(std::move(channels), GEOS_MULTILINESTRING);
-  XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
+
   auto shore = metres(boundary(land).get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
