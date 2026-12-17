@@ -112,7 +112,8 @@ check_coverage() {
 # A physical detail tile carries two or three logical views. Derive the
 # expected Coastal parents independently from the working cell IDs.
 check_bands() {
-    jq -e --slurpfile prior "$1" --slurpfile mask "$config/detail-exclusions.json" '
+    jq -e --arg maskHash "$(hash_file "$config/detail-exclusions.json")" \
+        --slurpfile prior "$1" --slurpfile mask "$config/detail-exclusions.json" '
         ([$mask[0][][] | "\(.[0]*2500000)_\(.[1]*2500000).osea"] | INDEX(.)) as $cuts |
         def xy:
             capture("^(b[1-4]_)?(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
@@ -153,7 +154,11 @@ check_bands() {
              else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
         ($next.sourceRegions | length) == $next.sourceCellCount and
-        $next.coveragePolicy==2 and
+        # A coverage-only repack preserves retained slices. A passage
+        # refresh changes them, so require separate publications.
+        $next.coveragePolicy==2 and $next.detailExclusionsSha256==$maskHash and
+        ($prior[0].coveragePolicy//0) <= $next.coveragePolicy and
+        ($prior[0].coveragePolicy!=1 or $prior[0].passagePolicy==$next.passagePolicy) and
         all($next.sourceRegions|keys[]; $cuts[.]==null) and
         ($next.coverageEvidence|keys)==($next.sourceRegions|keys) and
         all($next.coverageEvidence[]; (.sourceFeatures|count) and
@@ -349,7 +354,7 @@ compare_bands() {
             .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy
         ' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
-            echo "Public coverage policy updated with all required charts preserved"
+            echo "Public coverage policy updated separately from passage policy, all required charts preserved"
             return 0
         fi
         if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then

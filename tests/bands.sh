@@ -180,6 +180,12 @@ check_bands "$state/active.json" "$index"
     "$charts" "$limited" --verify
     jq '.coveragePolicy=1' "$index" > "$root/original.json"
     check_bands "$root/original.json" "$limited"
+    bash tools/coverage-report.sh "$limited" | jq -e '.coverage.expectedCells==1 and .coverage.missingExpectedCells==0'
+    reject bash tools/coverage-report.sh "$index"
+    jq 'del(.passagePolicy)' "$root/original.json" > "$root/combined.json"
+    reject compare_bands "$root/combined.json" "$limited"
+    jq '.tiles[0].sha256="changed"' "$limited" > "$root/mutated.json"
+    reject check_bands "$root/original.json" "$root/mutated.json"
     check_bands "$state/active.json" "$limited"
     reject check_bands "$state/active.json" "$index"
     expect '.sourceCellCount==1 and (.sourceRegions|keys)==["40000000_520000000.osea"]' "$limited"

@@ -358,6 +358,7 @@ void publishBands(const File &src, const File &cache, const File &out,
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
   cat["sourceCellCount"] = cat["sourceRegions"].size();
   cat["coveragePolicy"] = 2;
+  cat["detailExclusionsSha256"] = digest(config / "detail-exclusions.json");
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
   cat["detailSurface"] = {{"source", "OSMSHP Full"},
