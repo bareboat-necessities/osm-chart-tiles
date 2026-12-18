@@ -518,6 +518,10 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
   std::sort(order.begin(), order.end(), [](auto *a, auto *b) {
     if (a->component.scale != b->component.scale)
       return a->component.scale > b->component.scale;
+    // Homogeneous blocks share tag keys and class-specific attributes.
+    // Keep coordinates ordered within each class and the same 64-row cap.
+    if (a->component.kind != b->component.kind)
+      return a->component.kind < b->component.kind;
     if (a->source->xy != b->source->xy)
       return a->source->xy < b->source->xy;
     return a->id < b->id;

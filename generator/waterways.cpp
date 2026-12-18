@@ -123,6 +123,7 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
   check(limits.back() > 0 && std::is_sorted(limits.rbegin(), limits.rend()),
         "river widths");
   constexpr int scales[] = {5000000, 2000000, 700000, 200000, 65000, 15000};
+  const auto leisure = policy.at("recreationalCanals").get<set<string>>();
   Index banks, facilities;
   map<Object *, Geo> boundaries;
   set<string> routes;
@@ -211,7 +212,8 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
       o->riverScale = -1;
     else if (!blocked) {
       if (w >= 30 || (near && (!w || w >= limits.back())) ||
-          (canal && !w && hasFeatureName(t))) {
+          (canal &&
+           ((!w && hasFeatureName(t)) || leisure.contains(str(t, "name"))))) {
         o->riverScale = scale;
       }
     }
@@ -399,11 +401,13 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
                        double contextMetres, J &stats) {
   auto &rules = policy.at("isolatedLakes");
   auto percent = rules.at("dropPercent").get<int>();
+  auto minimum = rules.at("minAreaMetres2").get<double>();
   auto maximum = rules.at("maxAreaMetres2").get<double>();
   auto distance = rules.at("shoreDistanceMetres").get<double>();
-  check(percent >= 0 && percent <= 100 && maximum > 0 && distance > 0,
+  check(percent >= 0 && percent <= 100 && minimum >= 0 &&
+            minimum <= maximum && distance > 0,
         "isolated lake policy");
-  if (!percent || empty(wet.get()))
+  if (empty(wet.get()))
     return;
   XY origin{(cell[0] + cell[2]) / 2, (cell[1] + cell[3]) / 2};
   struct Basin {
@@ -445,7 +449,7 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
         str(o->tags, "natural") == "coastline" || island(o->tags))
       evidence.insert(o);
   std::erase_if(small, [&](Basin &lake) {
-    if (!empty(coast.get())) {
+    if (lake.size >= minimum && !empty(coast.get())) {
       auto metric = metres(lake.shape, origin);
       if (shoreline.within(metric.get(), distance))
         return true;
@@ -478,7 +482,11 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
   const auto x = std::lround((cell[0] + 180) * 4);
   const auto y = std::lround((cell[1] + 90) * 4);
   const auto phase = (x * 37 + y * 61 + 50) % 100;
-  auto count = (small.size() * percent + phase) / 100;
+  // Always fill tiny disconnected ponds, even near larger water. Only
+  // apply the fractional quota to the remaining distant lakes.
+  size_t tiny = std::count_if(small.begin(), small.end(),
+                              [&](const Basin &b) { return b.size < minimum; });
+  auto count = tiny + ((small.size() - tiny) * percent + phase) / 100;
   add(stats, "isolatedLakeCandidates", small.size());
   add(stats, "isolatedLakesRemoved", count);
   if (!count)

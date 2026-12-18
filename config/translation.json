@@ -1,5 +1,10 @@
 {
-  "isolatedLakes": {"dropPercent": 65, "maxAreaMetres2": 500000, "shoreDistanceMetres": 1000},
+  "recreationalCanals": [
+    "Canal du Midi", "Canal du Nivernais", "Llangollen Canal",
+    "Oxford Canal", "South Oxford Canal", "North Oxford Canal",
+    "Grand Union Canal", "Kennet and Avon Canal", "Kennet & Avon Canal"
+  ],
+  "isolatedLakes": {"minAreaMetres2": 100000, "dropPercent": 65, "maxAreaMetres2": 500000, "shoreDistanceMetres": 1000},
   "lakeAreasMetres2": [10000, 50000, 500000, 5000000],
   "minorRoadMetres": [100, 50, 30],
   "riverWidthsMetres": [500, 150, 50, 25, 15, 10],
