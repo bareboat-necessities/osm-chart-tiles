@@ -1,7 +1,7 @@
 name: Coastal Europe
 on:
   schedule:
-    - cron: '17 4 3 * *'
+    - cron: '17 4 * * 3'
   push:
     branches: [main]
     paths:
@@ -142,7 +142,23 @@ jobs:
           mkdir -p supplement-routed supplement-out
           bash tools/sources.sh extract supplement-plan.json planet-maritime supplement.osm.pbf
           ./osea-translate route supplement-plan.json planet-maritime supplement.osm.pbf supplement-routed
-          ./osea-translate build supplement-plan.json supplement-pilot cache supplement-routed supplement-out 4
+          export OSEA_CELL_VERSION=pilot
+          pilot() {
+            ./osea-translate build supplement-plan.json supplement-pilot cache supplement-routed "$1" 4
+          }
+          pilot supplement-out
+          mv next-cells previous-cells
+          pilot repeat | tee repeat.log
+          grep -Fx 'Reused 24/24 cells' repeat.log
+          for file in supplement-out/*.osea supplement-out/*.evidence.zst; do
+            cmp "$file" "repeat/${file##*/}"
+          done
+          files=(previous-cells/*.osea)
+          truncate -s 1 "${files[0]}"
+          pilot repaired | tee repaired.log
+          grep -Fx 'Reused 23/24 cells' repaired.log
+          OSEA_CELL_VERSION=changed pilot invalidated | tee invalidated.log
+          grep -Fx 'Reused 0/24 cells' invalidated.log
           jq -e --slurpfile manifest config/supplemental.json '
             (.tiles|length)==24 and
             all(.tiles[]; .inputs==["planet-maritime"] and .coverageEvidence.missingReferences==0) and

@@ -4,6 +4,7 @@
 #include "shore_index.hpp"
 #include <atomic>
 #include <cstring>
+#include <cstdlib>
 #include <fcntl.h>
 #include <gdal.h>
 #include <mutex>
@@ -713,6 +714,55 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
 } catch (const std::exception &e) {
   throw std::runtime_error("tile " + tileId(b) + ": " + e.what());
 }
+// Fingerprint the resolved, padded input, after cross-extract revision
+// selection. A dated URL alone must not invalidate an unchanged cell.
+string cellKey(const string &version, Box b, double context, int level,
+               const Objects &rows) {
+  string data = serial(J::array({version, b, context, level}));
+  for (const auto &[id, o] : rows) {
+    data += serial(J::array({id, o.key, o.tags, o.origin}));
+    data += hash(wkb(o.geometry.get()));
+  }
+  return hash(data);
+}
+
+std::optional<Result> restoreCell(const File &out, Box b, const string &key) {
+  const string name = tileId(b) + ".osea";
+  const File dir = "previous-cells";
+  if (!fs::exists(dir / (name + ".json")))
+    return {};
+  try {
+    auto record = readJson(dir / (name + ".json"));
+    if (str(record, "key") != key)
+      return {};
+    auto &value = record.at("result");
+    check(hash(serial(value)) == str(record, "checksum"), "cell metadata");
+    Result r{value.at("tile"), value.at("edges"), value.at("stats"),
+             value.at("raw").get<size_t>()};
+    auto &t = r.tile;
+    check(str(t, "id") == name && t.at("bounds") == b, "cell bounds");
+    auto size = t.at("length").get<size_t>();
+    osea::source::verify({dir / name, 0, size, str(t, "sha256"), name, b,
+                          t.at("display").get<Box>()});
+    fs::copy_file(dir / name, out / name, fs::copy_options::overwrite_existing);
+    return r;
+  } catch (const std::exception &e) {
+    std::osyncstream(std::cerr) << "Rebuilding " << name << ": " << e.what() << '\n';
+    return {};
+  }
+}
+
+void rememberCell(const File &out, Box b, const string &key, const Result &r) {
+  const File dir = "next-cells";
+  const string name = tileId(b) + ".osea";
+  fs::create_directories(dir);
+  fs::copy_file(out / name, dir / name, fs::copy_options::overwrite_existing);
+  J value = {{"tile", r.tile}, {"edges", r.edges}, {"stats", r.stats},
+             {"raw", r.raw}};
+  save(dir / (name + ".json"),
+       serial({{"key", key}, {"checksum", hash(serial(value))}, {"result", value}}));
+}
+
 void mergeStats(J &totals, const J &part) {
   for (auto &[key, data] : part.items()) {
     if (data.is_object()) {
@@ -750,6 +800,8 @@ void build(const J &plan, string job, const File &cache, const File &src,
   double context = plan.at("policy").at("contextDegrees");
   auto &cells = assignment.at("cells");
   vector<Result> results(cells.size());
+  const char *version = std::getenv("OSEA_CELL_VERSION");
+  std::atomic_size_t reused{0};
   std::atomic_size_t next{0};
   std::mutex mutex;
   std::exception_ptr error;
@@ -764,7 +816,18 @@ void build(const J &plan, string job, const File &cache, const File &src,
         Box b = bounds(c[0], c[1]);
         J overlap = J::object();
         auto rows = load(src, meta, c, entry[1], &overlap);
-        auto r = generate(*base, rows, b, context, out, level);
+        string key;
+        std::optional<Result> prior;
+        if (version && *version) {
+          key = cellKey(version, b, context, level, rows);
+          prior = restoreCell(out, b, key);
+          if (prior)
+            ++reused;
+        }
+        auto r = prior ? std::move(*prior)
+                       : generate(*base, rows, b, context, out, level);
+        if (!key.empty())
+          rememberCell(out, b, key, r);
         r.tile["inputs"] = entry[1];
         r.tile["coverageEvidence"]["overlap"] = std::move(overlap);
         auto data = serial(r.stats);
@@ -788,6 +851,8 @@ void build(const J &plan, string job, const File &cache, const File &src,
   }
   if (error)
     std::rethrow_exception(error);
+  if (version && *version)
+    std::cout << "Reused " << reused.load() << "/" << cells.size() << " cells\n";
   J tiles = J::array(), edges = J::array(), total = J::object();
   for (auto &r : results) {
     mergeStats(total, r.stats);

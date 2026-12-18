@@ -32,6 +32,9 @@ jobs:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       MEMBERS: ${{ toJSON(matrix.members) }}
+      CELL_ARTIFACT: cells-europe-${{ matrix.members[0] }}
+      PRODUCER: .github/workflows/regional.yml
+      REVISION: ${{ inputs.revision }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -58,6 +61,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ROUTED: ${{ toJSON(matrix.artifacts) }}
         run: bash tools/actions.sh inputs
+      - id: prior
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/cell-cache.sh
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run != ''
+        continue-on-error: true
+        with:
+          name: ${{ env.CELL_ARTIFACT }}
+          path: previous-cells
+          run-id: ${{ steps.prior.outputs.run }}
+          github-token: ${{ github.token }}
       - name: Verify the plan and build the complete regions
         run: |
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
@@ -65,6 +81,14 @@ jobs:
           fi
           bash tools/native-runtime.sh
           bash tools/worker.sh
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ env.CELL_ARTIFACT }}
+          path: next-cells/
+          retention-days: 15
+          overwrite: true
+          compression-level: 1
       - uses: actions/upload-artifact@v4
         with:
           name: chart-${{ matrix.key }}
