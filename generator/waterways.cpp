@@ -505,7 +505,9 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
   }
   std::erase_if(waters, [&](Object *o) { return rejected.contains(o); });
   auto patches = dissolve(std::move(fill));
-  land = take(GEOSUnionPrec_r(ctx(), land.get(), patches.get(), 1e-7));
+  // Precision noding can collapse a narrow spit to a line. GEOSBoundary
+  // requires the polygonal shore, even when the fill produces a collection.
+  land = surface(take(GEOSUnionPrec_r(ctx(), land.get(), patches.get(), 1e-7)));
   wet = surface(minus(wet.get(), patches.get()));
 }
 } // namespace chart
