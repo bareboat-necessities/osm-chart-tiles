@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "step": 0.25,
+  "index": "https://download.geofabrik.de/index-v1.json",
+  "bounds": [
+    120,
+    15,
+    165,
+    60
+  ],
+  "seaSeeds": [
+    [
+      145,
+      35
+    ],
+    [
+      135,
+      39
+    ],
+    [
+      133.5,
+      34.2
+    ],
+    [
+      127,
+      26
+    ]
+  ],
+  "sourceGroups": {
+    "japan": [
+      "chubu",
+      "chugoku",
+      "hokkaido",
+      "kansai",
+      "kanto",
+      "kyushu",
+      "shikoku",
+      "tohoku"
+    ]
+  },
+  "retainWindows": [
+    "tokyo",
+    "osaka",
+    "biwa",
+    "hiroshima",
+    "yokohama"
+  ],
+  "workers": 24,
+  "contextDegrees": 0.06,
+  "product": "japan"
+}

@@ -1,0 +1,142 @@
+name: Country chart snapshot
+on:
+  workflow_call:
+    inputs:
+      country:
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  COUNTRY: ${{ inputs.country }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sources: ${{ steps.plan.outputs.sources }}
+      workers: ${{ steps.plan.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-packages
+      - run: bash tools/native-build.sh
+      - id: plan
+        run: |
+          bash tools/pacific.sh "$COUNTRY" plan
+          install -m755 build/osea-inspect public-inspect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+          path: |
+            plan.json
+            osea-translate
+            osea-inspect
+            public-inspect
+          retention-days: 7
+          overwrite: true
+  route:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON(needs.plan.outputs.sources) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+      - run: bash tools/native-runtime.sh
+      - run: bash tools/pacific.sh "$COUNTRY" route "$SOURCE"
+        env:
+          SOURCE: ${{ matrix.source }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-pbf-${{ matrix.source }}
+          path: routed/
+          compression-level: 1
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+  build:
+    needs: [plan, route]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.workers) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.country }}-pbf-@(${{ matrix.inputs }})
+          merge-multiple: true
+          path: routed
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: bash tools/native-runtime.sh
+      - run: bash tools/pacific.sh "$COUNTRY" build "$JOB"
+        env:
+          JOB: ${{ matrix.job }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-cells-${{ matrix.job }}
+          path: out/
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.country }}-cells-*
+          merge-multiple: true
+          path: out
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: |
+          bash tools/native-runtime.sh
+          chmod +x public-inspect
+          bash tools/check-native.sh ./public-inspect
+      - run: bash tools/pacific.sh "$COUNTRY" publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-validation
+          path: validation.json

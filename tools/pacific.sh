@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Independent country snapshots. Only complete, verified catalogs can be published.
+set -euo pipefail
+case "$1" in australia|japan) export OSEA_MARKET=$1 ;; *) exit 2 ;; esac
+export OSEA_CONFIG=$(mktemp -d)
+state=$(mktemp -d)
+trap 'rm -rf "$state" "$OSEA_CONFIG"' EXIT
+mkdir -p "$OSEA_CONFIG"
+cp config/{basemap,bindings,geography,translation}.json config/"$1"/*.json "$OSEA_CONFIG/"
+cp "$OSEA_CONFIG/controls.json" "$OSEA_CONFIG/europe.json"
+source tools/release.sh
+case "$2" in
+    plan)
+        "$exe" plan plan.json regions.json
+        jq -e --slurpfile grid "$config/coverage.json" '
+          ([.jobs[].cells[][0]]|sort) ==
+          ([$grid[0]|to_entries[]|(.key|tonumber) as $y|.value[]|
+             range(.[0];.[1]+1) as $x|[$x,$y]]|sort)' plan.json >/dev/null
+        jq -r '"sources=\(.sources|keys|tojson)",
+          "workers=\(.jobs|to_entries|map({job:.key,inputs:(.value.inputs|join("|"))})|tojson)"' plan.json >> "$GITHUB_OUTPUT"
+        ;;
+    route)
+        bash tools/sources.sh extract plan.json "$3" input.osm.pbf
+        "$exe" route plan.json "$3" input.osm.pbf routed
+        ;;
+    build)
+        bash tools/sources.sh surface cache
+        "$exe" build plan.json "$3" cache routed out 4
+        ;;
+    publish)
+        [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $GITHUB_EVENT_NAME != pull_request ]]
+        bash tools/sources.sh surface cache
+        bash tools/sources.sh geography cache
+        mapfile -t jobs < <(jq -r '.jobs|keys[]' plan.json)
+        "$exe" batch plan.json out working - "${jobs[@]}"
+        "$exe" validate working/catalog.json
+        "$exe" bands working cache charts 4
+        next=charts/catalog.json
+        ./public-inspect "$next" --verify
+        frozen_coverage > "$state/frozen"
+        check_bands "$state/frozen" "$next"
+        jq -e --slurpfile floor "$state/frozen" '
+            .progress.complete and .progress.pending==[] and
+            .sourceCellCount==$floor[0].sourceCellCount and
+            all(.coverageEvidence[];has("missingReferences"))' "$next" >/dev/null
+        total=$(( $(stat -c %s "$next") + $(jq -er '[.assets[].bytes]|add' "$next") ))
+        echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+        ((total <= 900000000))
+        bash tools/coverage-report.sh "$next" > validation.json
+        chart_product
+        open_release "$catalog_tag" create
+        publication_baseline working/catalog.json
+        check_bands "$state/active.json" "$next"
+        publish_snapshot charts
+        ;;
+    *) exit 2 ;;
+esac
