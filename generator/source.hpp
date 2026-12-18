@@ -1,6 +1,7 @@
 #pragma once
 #include <osea/reader.hpp>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
 // Multi-resolution working cells belong to the regional generator only.
 namespace osea::source {
@@ -19,8 +20,14 @@ struct PublicFrame {
 };
 using DetailMask =
     std::function<std::vector<uint8_t>(const std::vector<Feature> &, Bounds)>;
+// Indices are into the surface literal stream of this tile only.
+struct Shoreline {
+  std::vector<Point> points;
+  std::unordered_map<uint64_t, unsigned> first;
+  bool used = false;
+};
 PublicFrame publicFrame(const Block &, const Omitted &, unsigned &kept,
-                        const DetailMask & = {});
+                        const DetailMask & = {}, Shoreline * = nullptr);
 void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {

@@ -39,7 +39,7 @@ surface() {
         done
         rm -r "$tmp"
         (cd "$cache/shp" && sha256sum -c --status <<< "$sums")
-    done < <(jq -c --arg mode "${2:-all}" '.levels | if $mode=="broad" then [.full] else . end | .[]' "$c")
+    done < <(jq -c --arg mode "${2:-all}" '.levels | if $mode=="broad" then [.crude,.low,.medium] else . end | .[]' "$c")
 }
 geography() {
     local dir=$1/geography url sha

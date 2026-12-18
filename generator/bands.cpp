@@ -143,11 +143,13 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   vector<size_t> counts(last - band + 1);
   Box display = b;
   size_t raw = 0, omitted = 0;
+  osea::source::Shoreline shore;
   for (auto &block : blocks) {
     expand(display, block.bounds);
     unsigned kept;
-    auto frame = osea::source::publicFrame(
-        block, selection.omitted, kept, band == 4 ? approachMask : nullptr);
+    auto frame =
+        osea::source::publicFrame(block, selection.omitted, kept,
+                                  band == 4 ? approachMask : nullptr, &shore);
     omitted += block.count - kept;
     block.count = kept;
     if (!kept)
@@ -176,6 +178,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   }
   std::erase_if(blocks, [](auto &block) { return !block.count; });
   auto bytes = encodeSections(b, blocks, views, raw);
+  if (shore.used)
+    bytes[7] |= 1;
   check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
             blocks.size() <= osea::Limits{}.maxBlocks,
         "oversize " + id);
@@ -355,14 +359,16 @@ void publishBands(const File &src, const File &cache, const File &out,
   }
   cat["coverage"] = "Broad surfaces use OSMSHP. Detailed community coverage is partial. Depth unknown.";
   cat["sourceCellCount"] = cat["sourceRegions"].size();
-  cat["coveragePolicy"] = 2;
+  cat["coveragePolicy"] = 3;
   cat["detailExclusionsSha256"] = digest(config / "detail-exclusions.json");
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
   cat["detailSurface"] = {{"source", "OSMSHP Full"},
                           {"regionalCorrections", true},
                           {"approachToleranceDegrees", .000045}};
-  cat["broadSurface"] = {{"source", "OSMSHP Full"}, {"toleranceDegrees", broadTolerance},
+  cat["broadSurface"] = {{"source", "OSMSHP"},
+                         {"levels", {"crude", "low", "medium"}},
+                         {"toleranceDegrees", broadTolerance},
                          {"regionalWaterCorrections", true}};
   cat["frontagePolicy"] = 2;
   cat["passagePolicy"] = 2;
