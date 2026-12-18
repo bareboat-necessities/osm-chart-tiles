@@ -32,6 +32,16 @@ int main(int argc, char **argv) {
   OGR_G_AddPoint_2D(ring, w, s);
   if (OGR_G_AddGeometryDirectly(polygon, ring) != OGRERR_NONE)
     return 4;
+  if (argc == 7 && std::string(argv[6]) == "pond") {
+    auto hole = OGR_G_CreateGeometry(wkbLinearRing);
+    OGR_G_AddPoint_2D(hole, .2, .1);
+    OGR_G_AddPoint_2D(hole, .201, .1);
+    OGR_G_AddPoint_2D(hole, .201, .101);
+    OGR_G_AddPoint_2D(hole, .2, .101);
+    OGR_G_AddPoint_2D(hole, .2, .1);
+    if (OGR_G_AddGeometryDirectly(polygon, hole) != OGRERR_NONE)
+      return 4;
+  }
   auto f = OGR_F_Create(OGR_L_GetLayerDefn(layer));
   if (OGR_F_SetGeometryDirectly(f, polygon) != OGRERR_NONE)
     return 5;

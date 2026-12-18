@@ -99,6 +99,26 @@ string digest(const File &);
 Bytes compress(std::span<const uint8_t>, int);
 using Raw = const GEOSGeometry *;
 GEOSContextHandle_t ctx();
+struct Prepared {
+  const GEOSPreparedGeometry *g;
+  explicit Prepared(Raw shape) : g(GEOSPrepare_r(ctx(), shape)) {
+    check(g, "prepare");
+  }
+  Prepared(const Prepared &) = delete;
+  Prepared &operator=(const Prepared &) = delete;
+  ~Prepared() { GEOSPreparedGeom_destroy_r(ctx(), g); }
+  bool hits(Raw shape) const {
+    auto v = GEOSPreparedIntersects_r(ctx(), g, shape);
+    check(v != 2, "intersects");
+    return v;
+  }
+  bool within(Raw shape, double metres) const {
+    auto v = GEOSPreparedDistanceWithin_r(ctx(), g, shape, metres);
+    check(v != 2, "shoreline distance");
+    return v;
+  }
+};
+
 struct Dispose {
   void operator()(GEOSGeometry *g) const { GEOSGeom_destroy_r(ctx(), g); }
 };
@@ -185,6 +205,8 @@ struct Feature {
 using Objects = map<string, Object>;
 bool water(const J &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
+void trimIsolatedLakes(Geo &, Geo &, const vector<Object *> &,
+                       vector<Object *> &, Box, Box, double, J &);
 inline bool marineRoadKey(const string &k) {
   return k.starts_with("seamark:") || k.starts_with("ref:") ||
          k.starts_with("bridge:") || k.starts_with("harbour:") ||

@@ -299,6 +299,57 @@ void selectWaterways(vector<Object *> &objects, XY center, J &stats) {
       }
     }
 }
+static bool nautical(const Object &o) {
+  auto &t = o.tags;
+  return o.riverScale > 0 || o.riverScale == -1 || boatEvidence(t) ||
+         one(str(t, "water"),
+             {"canal", "dock", "lagoon", "lock", "tidal_channel"}) ||
+         one(str(t, "waterway"),
+             {"fairway", "dock", "marina", "lock_gate", "tidal_channel"}) ||
+         one(str(t, "leisure"), {"marina", "slipway"}) ||
+         one(str(t, "route"), {"ferry", "shipping"}) ||
+         one(str(t, "tidal"), {"yes", "true", "1"}) || t.contains("mooring") ||
+         t.contains("harbour") || t.contains("anchorage") ||
+         std::ranges::any_of(
+             t.items(),
+             [](auto &kv) { return kv.key().starts_with("seamark:"); }) ||
+         std::ranges::any_of(o.roles, [](auto &r) {
+           return r.near == -1 || r.kind.ends_with("Buoy") ||
+                  r.kind.ends_with("Beacon") || r.kind.starts_with("Light") ||
+                  one(r.kind, {"Bridge",
+                               "CableSubmarine",
+                               "CableOverhead",
+                               "ShorelineConstruction",
+                               "CautionArea",
+                               "FoulGround",
+                               "Sounding",
+                               "Pontoon",
+                               "Rapids",
+                               "Dam",
+                               "Waterfall",
+                               "osea:Whitewater",
+                               "Gate",
+                               "osea:Mooring",
+                               "RescueStation",
+                               "osea:Shoal",
+                               "RestrictedArea",
+                               "HarbourFacility",
+                               "FerryRoute",
+                               "Fairway",
+                               "Berth",
+                               "MooringArea",
+                               "AnchorageArea",
+                               "Wreck",
+                               "Obstruction",
+                               "UnderwaterAwashRock",
+                               "LockBasin",
+                               "DockArea",
+                               "FloatingDock",
+                               "NavigationLine",
+                               "SmallCraftFacility"});
+         });
+}
+
 // Classify complete inland polygons before constructing land holes and the
 // shoreline index. Use the same padded evidence on both sides of a seam.
 void selectLakes(vector<Object *> &objects, vector<Object *> &waters,
@@ -306,29 +357,6 @@ void selectLakes(vector<Object *> &objects, vector<Object *> &waters,
   auto limits = policy.at("lakeAreasMetres2").get<std::array<double, 4>>();
   check(limits.front() > 0 && std::ranges::is_sorted(limits), "lake areas");
   Index evidence;
-  auto nautical = [](const Object &o) {
-    auto &t = o.tags;
-    return o.riverScale > 0 || o.riverScale == -1 || boatEvidence(t) ||
-        one(str(t, "water"), {"canal", "dock", "lagoon", "lock", "tidal_channel"}) ||
-        one(str(t, "waterway"), {"fairway", "dock", "marina", "lock_gate", "tidal_channel"}) ||
-        one(str(t, "leisure"), {"marina", "slipway"}) ||
-        one(str(t, "route"), {"ferry", "shipping"}) ||
-        one(str(t, "tidal"), {"yes", "true", "1"}) || t.contains("mooring") ||
-        t.contains("harbour") || t.contains("anchorage") ||
-        std::ranges::any_of(t.items(), [](auto &kv) { return kv.key().starts_with("seamark:"); }) ||
-        std::ranges::any_of(o.roles, [](auto &r) {
-          return r.near == -1 || r.kind.ends_with("Buoy") ||
-              r.kind.ends_with("Beacon") || r.kind.starts_with("Light") ||
-              one(r.kind, {"Bridge", "CableSubmarine", "CableOverhead",
-              "ShorelineConstruction", "CautionArea", "FoulGround", "Sounding",
-              "Pontoon", "Rapids", "Dam", "Waterfall", "osea:Whitewater",
-              "Gate", "osea:Mooring", "RescueStation",
-              "osea:Shoal", "RestrictedArea", "HarbourFacility", "FerryRoute",
-              "Fairway", "Berth", "MooringArea", "AnchorageArea", "Wreck",
-              "Obstruction", "UnderwaterAwashRock", "LockBasin", "DockArea",
-              "FloatingDock", "NavigationLine", "SmallCraftFacility"});
-        });
-  };
   for (auto *o : objects) {
     o->lakeScale = 0;
     if (nautical(*o)) evidence.insert(o);
@@ -361,5 +389,114 @@ void selectLakes(vector<Object *> &objects, vector<Object *> &waters,
     }
     return true;
   });
+}
+// Rank connected water components, not individual OSM rows. A lake can
+// appear in both the Full basemap and multiple overlapping corrections.
+// Only change complete components inside one cell, beyond the road and
+// building search radius of every neighbouring cell.
+void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
+                       vector<Object *> &waters, Box cell, Box window,
+                       double contextMetres, J &stats) {
+  auto &rules = policy.at("isolatedLakes");
+  auto percent = rules.at("dropPercent").get<int>();
+  auto maximum = rules.at("maxAreaMetres2").get<double>();
+  auto distance = rules.at("shoreDistanceMetres").get<double>();
+  check(percent >= 0 && percent <= 100 && maximum > 0 && distance > 0,
+        "isolated lake policy");
+  if (!percent || empty(wet.get()))
+    return;
+  XY origin{(cell[0] + cell[2]) / 2, (cell[1] + cell[3]) / 2};
+  struct Basin {
+    Raw shape;
+    Box box;
+    double size;
+    vector<Object *> rows;
+  };
+  vector<Basin> small;
+  vector<Geo> open;
+  double dx =
+      contextMetres /
+      (110000 * std::cos(std::max(std::abs(cell[1]), std::abs(cell[3])) *
+                         .017453292519943));
+  double dy = contextMetres / 110000;
+  each(wet.get(), [&](Raw part) {
+    if (dim(part) != 2)
+      return;
+    auto b = extent(part);
+    double size = area(part) * 111320. * 111320. *
+                  std::cos((b[1] + b[3]) * .008726646259971648);
+    if (size >= maximum || b[0] <= window[0] + 1e-7 ||
+        b[1] <= window[1] + 1e-7 || b[2] >= window[2] - 1e-7 ||
+        b[3] >= window[3] - 1e-7) {
+      open.push_back(metres(part, origin));
+      return;
+    }
+    if (b[0] > cell[0] + dx && b[1] > cell[1] + dy && b[2] < cell[2] - dx &&
+        b[3] < cell[3] - dy && GEOSGetNumInteriorRings_r(ctx(), part) == 0)
+      small.push_back({part, b, size, {}});
+  });
+  if (small.empty())
+    return;
+  auto coast = collect(std::move(open), GEOS_MULTIPOLYGON);
+  Prepared shoreline(coast.get());
+  Index evidence;
+  for (auto *o : objects)
+    if (water(o->tags) || nautical(*o) || o->tags.contains("waterway") ||
+        str(o->tags, "natural") == "coastline" || island(o->tags))
+      evidence.insert(o);
+  std::erase_if(small, [&](Basin &lake) {
+    if (!empty(coast.get())) {
+      auto metric = metres(lake.shape, origin);
+      if (shoreline.within(metric.get(), distance))
+        return true;
+    }
+    for (auto *o : evidence.query(lake.shape)) {
+      Raw g = o->geometry.get();
+      if (!intersects(lake.shape, g))
+        continue;
+      const auto &t = o->tags;
+      if (nautical(*o) || o->riverScale || t.contains("waterway") ||
+          !water(t) ||
+          !one(str(t, "water"), {"", "lake", "pond", "reservoir"}) ||
+          str(t, "landuse") == "basin" || dim(g) != 2 ||
+          std::ranges::any_of(o->roles,
+                              [](const Role &r) {
+                                return !one(r.kind, {"Lake", "osea:Water",
+                                                     "SeaAreaNamedWaterArea"});
+                              }) ||
+          GEOSCovers_r(ctx(), lake.shape, g) != 1)
+        return true;
+      lake.rows.push_back(o);
+    }
+    return false;
+  });
+  std::sort(small.begin(), small.end(), [](const Basin &a, const Basin &b) {
+    return std::tie(a.size, a.box) < std::tie(b.size, b.box);
+  });
+  // Spread fractional quotas over the quarter-degree grid. Rounding to
+  // nearest in every cell would remove every singleton at 65 percent.
+  const auto x = std::lround((cell[0] + 180) * 4);
+  const auto y = std::lround((cell[1] + 90) * 4);
+  const auto phase = (x * 37 + y * 61 + 50) % 100;
+  auto count = (small.size() * percent + phase) / 100;
+  add(stats, "isolatedLakeCandidates", small.size());
+  add(stats, "isolatedLakesRemoved", count);
+  if (!count)
+    return;
+  vector<Geo> fill;
+  set<Object *> rejected;
+  for (size_t i = 0; i < count; i++) {
+    fill.push_back(clone(small[i].shape));
+    rejected.insert(small[i].rows.begin(), small[i].rows.end());
+  }
+  for (auto *o : rejected) {
+    o->roles.clear();
+    add(stats, "candidates");
+    add(stats["rejections"], "isolated-lake");
+  }
+  std::erase_if(waters, [&](Object *o) { return rejected.contains(o); });
+  auto patches = dissolve(std::move(fill));
+  land = take(GEOSUnionPrec_r(ctx(), land.get(), patches.get(), 1e-7));
+  wet = surface(minus(wet.get(), patches.get()));
 }
 } // namespace chart
