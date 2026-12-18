@@ -167,20 +167,34 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
         provenance[key] = source.at(key);
     discovery.push_back(std::move(provenance));
   }
-  if (inland) {
-    auto existingCoast = cfg("coast-grid");
-    for (const auto &row : existingCoast.at("coverage"))
-      for (const auto &run : row.at(1))
-        for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
-          work.erase({x, run.at(0)});
-  }
+  string docDestinations;
   if (additions) {
-    check(inland && !evidence.empty(), "additional grid requires inland evidence");
-    auto baseline = cfg("inland-grid");
-    for (const auto &row : baseline.at("coverage"))
-      for (const auto &run : row.at(1))
-        for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
-          work.erase({x, run.at(0)});
+    check(inland, "inland grid required");
+    // Manually selected boating areas use the same padded extract
+    // intersections as discovery. Do not create new owners for old cells.
+    if (fs::exists(config / "inland-destinations.json")) {
+      auto destinations = cfg("inland-destinations");
+      for (const auto &area : destinations)
+        for (const auto &c : area.get<vector<Cell>>()) {
+          check(c[0] >= -180 && c[0] < 300 && c[1] >= 60 && c[1] < 300,
+                "invalid destination");
+          work.insert(c);
+        }
+      docDestinations = digest(config / "inland-destinations.json");
+    }
+    check(!docDestinations.empty() || !evidence.empty(),
+          "missing inland selection");
+  }
+  if (inland) {
+    for (auto key : {"coast-grid", "inland-grid"}) {
+      if (!additions && string(key) == "inland-grid")
+        continue;
+      auto baseline = cfg(key);
+      for (const auto &row : baseline.at("coverage"))
+        for (const auto &run : row.at(1))
+          for (int x = run.at(1); x < run.at(2).get<int>(); ++x)
+            work.erase({x, run.at(0)});
+    }
   }
   set<string> needed;
   for (auto &v : coast.at("sourceGroups"))
@@ -194,6 +208,8 @@ void grid(const File &cache, const File &target, bool inland, const vector<File>
   auto idx = cache / "geofabrik.json";
   auto data = readJson(idx);
   J doc = {{"indexSha256", digest(idx)}, {"policySha256", signature(p)}, {"coverage", J::array()}};
+  if (!docDestinations.empty())
+    doc["destinationsSha256"] = docDestinations;
   if (!discovery.empty()) doc["discovery"] = std::move(discovery);
   struct Source {
     Box b;

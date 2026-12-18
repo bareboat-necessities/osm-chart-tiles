@@ -2,13 +2,16 @@
 source tests/common.sh
 # The original mask excludes no coast-grid cells. The high-resolution
 # mask can also exclude inland cells inside the old one-cell buffer.
-jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.json '
+jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.json \
+    --slurpfile areas config/inland-destinations.json '
     ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | range($a;$b) as $x | [$x,$y] | tostring] | INDEX(.)) as $shore |
     ([.[][]|tostring]|INDEX(.)) as $cuts |
     (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
     (.inland|length)==44 and (.interior|length)==3863 and
     ([.[][]]|unique|length)==4647 and
     ([.interior[] | select($shore[tostring]!=null)]|length)==769 and
+    all($areas[0][][]; . as [$x,$y] |
+        any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
     all(del(.interior)[][]; $shore[tostring]==null) and
     all([[19,209],[49,181],[99,240],[100,240],[0,206],[114,181],[117,181],
          [120,239],[129,186],[38,216],[57,214]][]; $cuts[tostring]==null) and
@@ -239,7 +242,7 @@ rows 'any(.[]; .id=="0_0/LandArea" and [.paths[][0]]==[2,3])
 
 window boat_filter boat_filter
 rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
-      ["w1/River","w11/Canal","w13/River","w2/River","w3/River","w4/Canal","w8/River","w9/River"] and
+      ["w1/River","w11/Canal","w13/River","w15/Canal","w2/River","w3/River","w4/Canal","w8/River","w9/River"] and
       any(.[];.id=="w2/River" and .attributes.scaleMinimum==15000) and
       any(.[];.id=="w8/River" and .attributes.scaleMinimum==700000) and
       all(.[];(.id|startswith("w10/")|not)) and any(.[];.type=="UnsurveyedArea")'
@@ -247,26 +250,25 @@ rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
 # Remove two isolated inland waters and their road context before composition.
 setup '[0,0,0.25,0.25]' -1 -1 1 1
 window far_lakes inland_lakes
-expect '.isolatedLakeCandidates==2 and .isolatedLakesRemoved==1' "$out/test.report.json"
+expect '.isolatedLakeCandidates==2 and .isolatedLakesRemoved==2' "$out/test.report.json"
 rows 'INDEX(.[];.id) as $m |
-    ($m["w3/Lake"]|not) and $m["w4/Lake"] and
-    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==11 and
-    ($m["0_0/UnsurveyedArea"].paths|length)==11'
+    ($m["w3/Lake"]|not) and ($m["w4/Lake"]|not) and
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==10 and
+    ($m["0_0/UnsurveyedArea"].paths|length)==10'
 
-# Within 1 km of the sea both ordinary lakes survive the second pass.
+# Near open water the 2.8 ha lake disappears and the 11 ha lake stays.
 setup '[0,0,0.25,0.25]' -1 0.055 1 1
 window inland_lakes inland_lakes
 rows 'INDEX(.[];.id) as $m |
     ($m["w1/Lake"]|not) and ($m["w2/osea:Water"]|not) and ($m["w12/Road"]|not) and
-    $m["w3/Lake"].origin[2]==1704067200 and
-    $m["w3/Lake"].attributes.scaleMinimum==65000 and
+    ($m["w3/Lake"]|not) and
     $m["w4/Lake"].attributes.scaleMinimum==65000 and
     $m["w5/Lake"].attributes.scaleMinimum==200000 and
     $m["w6/Lake"] and $m["w7/osea:Water"] and $m["w8/Lake"] and
     $m["w9/SeaAreaNamedWaterArea"] and $m["w10/Lake"] and
     $m["w113/Pontoon"] and $m["w114/Rapids"] and $m["w115/Bridge"] and
     $m["w116/CableOverhead"] and
-    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==12'
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==11'
 
 # One Full basemap hole and 19 untyped OSM ponds rank as 20 basins.
 # The smallest OSM pond is the only shoreline near a house and road.
@@ -278,7 +280,7 @@ awk 'BEGIN {
     for (i=1;i<=20;i++) {
         x=i==20 ? 0.0101 : i/100
         y=i==20 ? 0.0997 : 0.1
-        d=i==20 ? 0.0001 : 0.001+i*0.0001
+        d=i==20 ? 0.0001 : 0.003+i*0.0001
         for (j=0;j<4;j++)
             printf "<node id=\"%d\" version=\"1\" lon=\"%.5f\" lat=\"%.5f\"/>\n", i*10+j,x+d*(j==1||j==2),y+d*(j>=2)
     }
@@ -306,3 +308,9 @@ setup '[0,0,0.25,0.25]' -1 0.095 1 1 pond
 window coastal_ponds ponds
 rows 'INDEX(.[];.id) as $m |
     $m["w1/osea:Water"] and $m["w20/Building"] and $m["w21/Road"]'
+# Eighteen untyped ponds, one wastewater pond and the Full basemap hole fall below 10 ha.
+sed -i 's/lat="0.10[34][0-9]0"/lat="0.10100"/g' "$fixture/ponds.osm"
+sed -i 's|<way id="1">|&<tag k="water" v="wastewater"/>|' "$fixture/ponds.osm"
+window small_ponds ponds
+expect '.isolatedLakeCandidates==20 and .isolatedLakesRemoved==20' "$out/test.report.json"
+rows 'all(.[]; .type!="osea:Water" and .type!="Building" and .type!="Road")'

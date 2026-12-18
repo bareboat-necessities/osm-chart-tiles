@@ -59,6 +59,10 @@ J pinned(string pilot, string day) {
   if (fs::exists(config / "inland-additions.json")) {
     auto additions = cfg("inland-additions");
     check(additions.at("policySha256") == signature(ext), "regenerate inland additions");
+    if (additions.contains("destinationsSha256"))
+      check(additions.at("destinationsSha256") ==
+                digest(config / "inland-destinations.json"),
+            "regenerate destination coverage");
     unpack(additions, [&](Cell c, const Names &inputs) {
       check(c[1] < 300 && std::ranges::all_of(inputs, [&](const string &n) {
                   return urls.contains(n);
