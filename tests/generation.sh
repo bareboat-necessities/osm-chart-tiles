@@ -246,6 +246,15 @@ rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
 
 # Remove two isolated inland waters and their road context before composition.
 setup '[0,0,0.25,0.25]' -1 -1 1 1
+window far_lakes inland_lakes
+expect '.isolatedLakeCandidates==2 and .isolatedLakesRemoved==1' "$out/test.report.json"
+rows 'INDEX(.[];.id) as $m |
+    ($m["w3/Lake"]|not) and $m["w4/Lake"] and
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==11 and
+    ($m["0_0/UnsurveyedArea"].paths|length)==11'
+
+# Within 1 km of the sea both ordinary lakes survive the second pass.
+setup '[0,0,0.25,0.25]' -1 0.055 1 1
 window inland_lakes inland_lakes
 rows 'INDEX(.[];.id) as $m |
     ($m["w1/Lake"]|not) and ($m["w2/osea:Water"]|not) and ($m["w12/Road"]|not) and
@@ -258,3 +267,42 @@ rows 'INDEX(.[];.id) as $m |
     $m["w113/Pontoon"] and $m["w114/Rapids"] and $m["w115/Bridge"] and
     $m["w116/CableOverhead"] and
     ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==12'
+
+# One Full basemap hole and 19 untyped OSM ponds rank as 20 basins.
+# The smallest OSM pond is the only shoreline near a house and road.
+setup '[0,0,0.25,0.25]' -1 -1 1 1 pond
+fixture="$root/fixtures"
+mkdir "$fixture"
+awk 'BEGIN {
+    print "<osm version=\"0.6\">"
+    for (i=1;i<=20;i++) {
+        x=i==20 ? 0.0101 : i/100
+        y=i==20 ? 0.0997 : 0.1
+        d=i==20 ? 0.0001 : 0.001+i*0.0001
+        for (j=0;j<4;j++)
+            printf "<node id=\"%d\" version=\"1\" lon=\"%.5f\" lat=\"%.5f\"/>\n", i*10+j,x+d*(j==1||j==2),y+d*(j>=2)
+    }
+    for (i=1;i<=21;i++) {
+        printf "<way id=\"%d\" version=\"1\">",i
+        for (j=0;j<(i==21 ? 2 : 5);j++)
+            printf "<nd ref=\"%d\"/>",(i==21 ? 20 : i)*10+j%4
+        if (i==21) print "<tag k=\"highway\" v=\"primary\"/>"
+        else if (i==20) print "<tag k=\"building\" v=\"yes\"/>"
+        else print "<tag k=\"natural\" v=\"water\"/>"
+        print "</way>"
+    }
+    print "</osm>"
+}' > "$fixture/ponds.osm"
+window ponds ponds
+expect '.isolatedLakeCandidates==20 and .isolatedLakesRemoved==13 and
+    .rejections["isolated-lake"]==12' "$out/test.report.json"
+rows 'INDEX(.[];.id) as $m |
+    ($m["w12/osea:Water"]|not) and $m["w13/osea:Water"] and
+    ($m["w20/Building"]|not) and ($m["w21/Road"]|not) and
+    ([$m["0_0/LandArea"].paths[]|select(.[0]==3)]|length)==7 and
+    ($m["0_0/UnsurveyedArea"].paths|length)==7'
+
+setup '[0,0,0.25,0.25]' -1 0.095 1 1 pond
+window coastal_ponds ponds
+rows 'INDEX(.[];.id) as $m |
+    $m["w1/osea:Water"] and $m["w20/Building"] and $m["w21/Road"]'

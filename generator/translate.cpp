@@ -125,23 +125,6 @@ Geo base(const Sheet &sheet, Box b, Raw frame, double tolerance = 0) {
   }
   return dissolve(std::move(pieces));
 }
-struct Prepared {
-  const GEOSPreparedGeometry *g;
-  explicit Prepared(Raw shape) : g(GEOSPrepare_r(ctx(), shape)) {
-    check(g, "prepare");
-  }
-  ~Prepared() { GEOSPreparedGeom_destroy_r(ctx(), g); }
-  bool hits(Raw shape) const {
-    auto v = GEOSPreparedIntersects_r(ctx(), g, shape);
-    check(v != 2, "intersects");
-    return v;
-  }
-  bool within(Raw shape, double metres) const {
-    auto v = GEOSPreparedDistanceWithin_r(ctx(), g, shape, metres);
-    check(v != 2, "shoreline distance");
-    return v;
-  }
-};
 } // namespace
 Geo metres(Raw g, XY center) {
   // Local WGS84 meridian and parallel lengths. Evaluate longitude scale at
@@ -514,9 +497,6 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   XY center{(b[0] + b[2]) / 2, (b[1] + b[3]) / 2};
   selectWaterways(candidates, center, stats);
   selectLakes(candidates, waters, window, stats);
-  for (auto *o : waters)
-    stats["waterCorrections"].push_back(
-        {o->key, J::array({o->origin[0], o->origin[1], o->origin[2]})});
   std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
   for (auto *op : candidates) {
     auto &t = op->tags;
@@ -540,9 +520,15 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
                 !intersects(channel.get(), dry.get()),
             "Venice surface regression");
   }
+  auto sea = minus(mask.get(), levels.back().get());
+  trimIsolatedLakes(levels.back(), sea, candidates, waters, b, window,
+                    std::max(map.band, map.roadBand), stats);
+  for (auto *o : waters)
+    stats["waterCorrections"].push_back(
+        {o->key, J::array({o->origin[0], o->origin[1], o->origin[2]})});
+  std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
   auto surfaceTime = seconds(start);
   auto land = levels.back().get();
-  auto sea = minus(mask.get(), land);
   // On GEOS 3.12 a generic GeometryCollection falls back to repeated
   // topology tests. A MultiLineString lets GEOS index all channel segments
   // once per padded window without joining disconnected waterways.
@@ -711,6 +697,12 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       {"retained", stats.value("retained", 0)},
       {"missingReferences", stats.value("rejections", J::object())
                                 .value("missing-reference", 0)}};
+  if (stats.value("isolatedLakeCandidates", 0)) {
+    result.tile["coverageEvidence"]["isolatedLakeCandidates"] =
+        stats.at("isolatedLakeCandidates");
+    result.tile["coverageEvidence"]["isolatedLakesRemoved"] =
+        stats.at("isolatedLakesRemoved");
+  }
   result.stats = std::move(stats);
   std::osyncstream(std::cout)
       << tileId(b) << " features " << result.tile["features"] << " bytes "

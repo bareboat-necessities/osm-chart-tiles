@@ -1,4 +1,5 @@
 {
+  "isolatedLakes": {"dropPercent": 65, "maxAreaMetres2": 500000, "shoreDistanceMetres": 1000},
   "lakeAreasMetres2": [10000, 50000, 500000, 5000000],
   "minorRoadMetres": [100, 50, 30],
   "riverWidthsMetres": [500, 150, 50, 25, 15, 10],
