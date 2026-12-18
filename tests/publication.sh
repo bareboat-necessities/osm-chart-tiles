@@ -339,3 +339,13 @@ for change in '.mapping=3' '.scamin=5' '.bindingIndex="stale"' 'del(.sourceOrder
 done
 jq 'del(.translationSha256)' "$plan" > "$root/stale"
 reject "$exe" batch "$root/stale" "$root/out" "$root/bad" - east
+
+# A delayed country retry cannot roll back a newer public catalog.
+echo '{"tiles":[]}' > "$root/floor"
+echo '{"sourceInventory":{"a":{"date":"2026-01-01T00:00:00Z"}}}' > "$root/jan"
+echo '{"sourceInventory":{"a":{"date":"2026-02-01T00:00:00Z"}}}' > "$root/feb"
+check_country_dates "$root/floor" "$root/jan"
+check_country_dates "$root/jan" "$root/feb"
+check_country_dates "$root/feb" "$root/feb"
+reject check_country_dates "$root/feb" "$root/jan"
+reject check_country_dates "$root/jan" "$root/floor"

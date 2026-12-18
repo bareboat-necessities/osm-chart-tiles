@@ -1,6 +1,6 @@
 # OSEA 5 scale charts
 
-The public entry point is `tiles-europe-catalog-v5/catalog.json`. Both `format` and `schema` must equal 5. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
+Public catalogs use `tiles-<region>-catalog-v5/catalog.json` for `europe`, `australia` and `japan`. Australia and Japan require a v5 reader that recognizes their separate pack namespaces. Europe-only builds reject those catalogs. If rolling back the reader, deselect the Pacific catalogs first. Both `format` and `schema` must equal 5. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
 
 ## Physical charts and views
 
@@ -13,7 +13,7 @@ A catalog row names one physical slice by `b<band>_<westE7>_<southE7>.osea`, ali
 
 `Catalog::open` exposes logical IDs numbered 1–5. The local views of a cell share one pack slice and one digest. An extracted file uses the logical ID as its filename. Use `Catalog::query` for display selection. A zero denominator selects the finest available view with SCAMIN disabled. The [model](model.md#dense-waterfronts) explains the building and road selections. Policy 2 records deleted context once per physical slice as `omittedContext`. An absent count means zero.
 
-The public grid is half open at the north and east edges of `[-45,15,75,75]`. The reader requires coveragePolicy 3. The publisher records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs. The private source index remains separate.
+The grids exclude their north and east edges. Europe covers `[-45,15,75,75]`, Australia `[90,-60,180,0]` and Japan `[120,15,165,60]`. The reader requires coveragePolicy 3. The publisher records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs. The private source index remains separate.
 
 ## Public header and directory
 
@@ -68,7 +68,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Geographic releases
 
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v5-n45-w15`. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v5-n45-w15`. Use `tiles-australia-v5-s45-e150` for Sydney and `tiles-japan-v5-n30-e135` for Tokyo. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
 
 The generator reads its separate working index from `tiles-europe-build-v5/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v5-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 

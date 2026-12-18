@@ -11,7 +11,7 @@ cp "$OSEA_CONFIG/controls.json" "$OSEA_CONFIG/europe.json"
 source tools/release.sh
 case "$2" in
     plan)
-        "$exe" plan plan.json regions.json
+        env -u GITHUB_OUTPUT "$exe" plan plan.json regions.json
         jq -e --slurpfile grid "$config/coverage.json" '
           ([.jobs[].cells[][0]]|sort) ==
           ([$grid[0]|to_entries[]|(.key|tonumber) as $y|.value[]|
@@ -51,6 +51,9 @@ case "$2" in
         open_release "$catalog_tag" create
         publication_baseline working/catalog.json
         check_bands "$state/active.json" "$next"
+        # The workflow serializes both scheduled runs and retries. A retry
+        # may own older artifacts even after acquiring the writer slot.
+        check_country_dates "$state/active.json" "$next"
         publish_snapshot charts
         ;;
     *) exit 2 ;;

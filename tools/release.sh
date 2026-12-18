@@ -267,6 +267,22 @@ public_assets() {
             ($tag | test("^tiles-"+$market+"-v5-[ns][0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
 }
+# Country workflows assemble the entire snapshot without retaining regional
+# packs. Use the live source timestamps as a floor, including across retries.
+check_country_dates() {
+    jq -e --slurpfile previous "$1" '
+        def stamp:
+            .sourceInventory | select(type=="object" and length>0) |
+            [.[].date | fromdateiso8601] | unique | select(length==1) | .[0];
+        stamp as $new |
+        if ($previous[0]|has("sourceInventory")) then
+            $new >= ($previous[0]|stamp)
+        else
+            # Only the frozen grid of a first publication has no source dates.
+            ($previous[0]|has("format")|not) and $previous[0].tiles==[]
+        end
+    ' "$2" >/dev/null || { echo "Stale or invalid country snapshot" >&2; return 1; }
+}
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         retry download_asset "$catalog_tag" catalog.json "$state/active.json"
