@@ -461,7 +461,8 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
       const auto &t = o->tags;
       if (nautical(*o) || o->riverScale || t.contains("waterway") ||
           !water(t) ||
-          !one(str(t, "water"), {"", "lake", "pond", "reservoir"}) ||
+          !one(str(t, "water"), {"", "lake", "pond", "reservoir", "wastewater",
+                                  "reflecting_pool", "pool"}) ||
           str(t, "landuse") == "basin" || dim(g) != 2 ||
           std::ranges::any_of(o->roles,
                               [](const Role &r) {

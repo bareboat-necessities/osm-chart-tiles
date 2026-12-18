@@ -308,8 +308,9 @@ setup '[0,0,0.25,0.25]' -1 0.095 1 1 pond
 window coastal_ponds ponds
 rows 'INDEX(.[];.id) as $m |
     $m["w1/osea:Water"] and $m["w20/Building"] and $m["w21/Road"]'
-# All nineteen untyped ponds and the Full basemap hole fall below 10 ha.
+# Eighteen untyped ponds, one wastewater pond and the Full basemap hole fall below 10 ha.
 sed -i 's/lat="0.10[34][0-9]0"/lat="0.10100"/g' "$fixture/ponds.osm"
+sed -i 's|<way id="1">|&<tag k="water" v="wastewater"/>|' "$fixture/ponds.osm"
 window small_ponds ponds
 expect '.isolatedLakeCandidates==20 and .isolatedLakesRemoved==20' "$out/test.report.json"
 rows 'all(.[]; .type!="osea:Water" and .type!="Building" and .type!="Road")'
