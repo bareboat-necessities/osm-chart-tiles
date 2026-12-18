@@ -363,8 +363,7 @@ void publishBands(const File &src, const File &cache, const File &out,
   cat["detailExclusionsSha256"] = digest(config / "detail-exclusions.json");
   const auto sheet = sheetReader(cache);
   const auto geography = loadGeography(cache, cat);
-  cat["detailSurface"] = {{"source", "OSMSHP"},
-                          {"levels", {"crude", "low", "medium"}},
+  cat["detailSurface"] = {{"source", "OSMSHP Full"},
                           {"regionalCorrections", true},
                           {"approachToleranceDegrees", .000045}};
   cat["broadSurface"] = {{"source", "OSMSHP"},

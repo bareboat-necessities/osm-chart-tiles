@@ -134,7 +134,7 @@ for scale in 90000 22000 5000; do
     expect 'length>0' "$root/shore-$scale"
     if (( scale==5000 )); then cmp "$root/shore-22000" "$root/shore-$scale"; fi
 done
-expect '.bands[4].above==0 and .bands[4].grid==0.25 and .broadSurface.levels==["crude","low","medium"]' "$index"
+expect '.bands[4].above==0 and .bands[4].grid==0.25 and .detailSurface.source=="OSMSHP Full" and .broadSurface.levels==["crude","low","medium"]' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
