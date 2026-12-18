@@ -7,10 +7,10 @@ jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.
     ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | range($a;$b) as $x | [$x,$y] | tostring] | INDEX(.)) as $shore |
     ([.[][]|tostring]|INDEX(.)) as $cuts |
     (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
-    (.inland|length)==44 and (.interior|length)==3863 and
-    ([.[][]]|unique|length)==4647 and
-    ([.interior[] | select($shore[tostring]!=null)]|length)==769 and
-    all($areas[0][][]; . as [$x,$y] |
+    (.inland|length)==44 and (.interior|length)==3669 and
+    ([.[][]]|unique|length)==4453 and
+    ([.interior[] | select($shore[tostring]!=null)]|length)==764 and
+    all($areas[0][][]; . as [$x,$y] | $cuts[tostring]==null and
         any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
     all(del(.interior)[][]; $shore[tostring]==null) and
     all([[19,209],[49,181],[99,240],[100,240],[0,206],[114,181],[117,181],

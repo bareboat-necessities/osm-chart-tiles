@@ -162,6 +162,15 @@ int main(int argc, char **argv) try {
     if (enclosed && component.size() <= 4)
       keep.insert(component.begin(), component.end());
   }
+  // Destination cells are independent exceptions. Apply them after
+  // filling small holes so they cannot expand into whole river corridors.
+  auto destinations = read("inland-destinations");
+  for (const auto &area : destinations)
+    for (auto p : area.get<Cells>()) {
+      if (!grid.contains(p))
+        throw std::runtime_error("Destination outside eligible coverage");
+      keep.insert(p);
+    }
   for (auto p : keep)
     grid.erase(p);
   std::vector<Cell> removed(grid.begin(), grid.end());
