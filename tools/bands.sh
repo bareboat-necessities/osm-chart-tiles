@@ -117,6 +117,13 @@ compare|publish)
     next=charts/catalog.json
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
+    # Charge each immutable pack once, including its unused intervals.
+    total=$(( $(stat -c %s "$next") + $(jq -er '[.assets[].bytes]|add' "$next") ))
+    echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+    if ((total > 900000000)); then
+        echo "::error::European OSEA download exceeds 900 MB"
+        exit 1
+    fi
     echo "Combined catalog $(hash_file "$next")" | tee -a "$GITHUB_STEP_SUMMARY"
     jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |
         "Group \($a[.[0].pack].band) · \(length) slices · \(map(.features|length)|add) views · \(map(.length)|add) bytes"' "$next" |

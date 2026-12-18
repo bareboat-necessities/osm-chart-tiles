@@ -181,10 +181,19 @@ check_bands "$state/active.json" "$index"
     export OSEA_CONFIG=$root/limited
     cp -r "$config" "$OSEA_CONFIG"
     config=$OSEA_CONFIG
-    echo '{"test":[[17,208]]}' > "$config/detail-exclusions.json"
+    echo '{"test":[[17,208],[20,208]]}' > "$config/detail-exclusions.json"
     "$exe" bands "$root/work" "$root" "$root/limited-result"
     limited=$root/limited-result/catalog.json
     "$charts" "$limited" --verify
+    compare_bands "$index" "$limited"
+    # A removed parent is allowed only when none of its children remain.
+    jq '.sourceRegions["50000000_520000000.osea"]="test" |
+        .tiles += [{"id":"b3_50000000_512500000.osea"},{"id":"b4_50000000_520000000.osea"}]' "$index" > "$root/extra.json"
+    check_bands "$root/extra.json" "$limited"
+    jq '.tiles |= map(select(.id|startswith("b3_")|not))' "$limited" > "$root/missing-parent.json"
+    reject check_bands "$root/extra.json" "$root/missing-parent.json"
+    jq '.tiles[0].sha256="changed"' "$limited" > "$root/changed-slice.json"
+    reject check_bands "$index" "$root/changed-slice.json"
     jq '.coveragePolicy=2' "$index" > "$root/prior.json"
     check_bands "$root/prior.json" "$limited"
     jq '.tiles[0].features[0]+=1' "$limited" > "$root/changed.json"
