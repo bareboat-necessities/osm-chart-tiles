@@ -720,7 +720,8 @@ string cellKey(const string &version, Box b, double context, int level,
                const Objects &rows) {
   string data = serial(J::array({version, b, context, level}));
   for (const auto &[id, o] : rows) {
-    data += serial(J::array({id, o.key, o.tags, o.origin}));
+    // Routing may clip a polygon while retaining its original extent and area.
+    data += serial(J::array({id, o.tags, o.origin, o.xy, o.box, o.fullArea}));
     data += hash(wkb(o.geometry.get()));
   }
   return hash(data);
@@ -742,6 +743,8 @@ std::optional<Result> restoreCell(const File &out, Box b, const string &key) {
     auto &t = r.tile;
     check(str(t, "id") == name && t.at("bounds") == b, "cell bounds");
     auto size = t.at("length").get<size_t>();
+    check(fs::file_size(dir / name) == size && str(t, "sha256").size() == 64,
+          "cell length or digest");
     osea::source::verify({dir / name, 0, size, str(t, "sha256"), name, b,
                           t.at("display").get<Box>()});
     fs::copy_file(dir / name, out / name, fs::copy_options::overwrite_existing);

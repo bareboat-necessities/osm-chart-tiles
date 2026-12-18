@@ -61,6 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ROUTED: ${{ toJSON(matrix.artifacts) }}
         run: bash tools/actions.sh inputs
+      - run: bash tools/native-runtime.sh
       - id: prior
         continue-on-error: true
         env:
@@ -79,7 +80,6 @@ jobs:
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
             bash tools/sources.sh surface cache
           fi
-          bash tools/native-runtime.sh
           bash tools/worker.sh
       - uses: actions/upload-artifact@v4
         continue-on-error: true
