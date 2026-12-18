@@ -11,8 +11,8 @@ namespace {
 // Every public step divides 15°, so the same edges work in all five bands.
 constexpr Box scope{-45, 15, 75, 75};
 constexpr Box baselineScope{-30, 30, 60, 75};
-// Only the shared Approach/Harbor slice is optional. Keep the
-// complete working set for passage promotion and broad surface corrections.
+// Keep Coastal parents with at least one published detail cell. All
+// working cells still contribute corrections and names to bands 1 and 2.
 set<Cell> detailExclusions() {
   set<Cell> result;
   for (const auto &cells : cfg("detail-exclusions"))
@@ -197,7 +197,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
 // tiles, but stop assigning work at 128 MiB of ready data or eight tasks
 // per worker. Each active encoder may still produce one bounded slice.
 void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
-              const Geography &geography, PassageIndex &passage, unsigned jobs) {
+              const Geography &geography, PassageIndex &passage, unsigned jobs,
+              const set<Cell> &cuts) {
   struct Task {
     Box bounds;
     const Group *cells;
@@ -252,7 +253,15 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
       ++written;
       lock.unlock();
       changed.notify_all();
-      pack.append(std::move(result));
+      // The Coastal pass also populates the passage index used by the
+      // two broad bands. Suppress only the finished slice, so even at
+      // the new boundary every retained slice is byte-for-byte stable.
+      const auto &cells = *tasks[written - 1].cells;
+      if (pack.band != 3 ||
+          std::any_of(cells.begin(), cells.end(), [&](auto *cell) {
+            return !excluded(cuts, cell->bounds);
+          }))
+        pack.append(std::move(result));
     }
     pack.flush();
   }
@@ -400,7 +409,7 @@ void publishBands(const File &src, const File &cache, const File &out,
     for (auto &tile : input.tiles)
       if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
     Pack pack{cat, tables[band - 1], out, band, {}};
-    generate(areas, pack, sheet, geography, passage, jobs);
+    generate(areas, pack, sheet, geography, passage, jobs, cuts);
     std::cout << spec.name << " group encoded in "
               << seconds(begin) << " s" << std::endl;
   }
@@ -468,7 +477,7 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
     } else {
       for (auto &t : source.tiles)
         if (owns(scope, {t.bounds[0], t.bounds[1]}) &&
-            (band != 4 || !excluded(cuts, t.bounds)))
+            !excluded(cuts, t.bounds))
           expected.emplace(band, parent(t.bounds, 15), parent(t.bounds, step));
     }
   }

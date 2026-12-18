@@ -142,7 +142,10 @@ check_bands() {
            range($x;$x+150000000;50000000) as $a |
            range($y;$y+150000000;50000000) as $b |
            "b2_\($a)_\($b).osea"]|sort) as $general |
-        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $same |
+        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $sameInput |
+        ($sameInput and $prior[0].detailExclusionsSha256 != $next.detailExclusionsSha256) as $repack |
+        ($sameInput and ($repack|not)) as $same |
+        ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
         $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
@@ -170,15 +173,17 @@ check_bands() {
         ([$next.assets[].band] | unique) == [1,2,3,4] and
         ([$next.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==$overview and
         ([$next.tiles[]|select(.id|startswith("b2_"))|.id]|sort)==$general and
+        ([$next.tiles[]|select(.id|startswith("b3_"))|.id]|sort)==($parents|keys) and
         (($same|not) or ($next.tiles|length)==($prior[0].tiles|length)) and
         all($prior[0].sourceRegions|keys[];
-            $rows[coastal]!=null and ($cuts[.]!=null or $rows["b4_"+.]!=null)) and
+            $cuts[.]!=null or ($rows[coastal]!=null and $rows["b4_"+.]!=null)) and
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
             ($old.id | startswith("b4_") and $cuts[.[3:]]!=null) or
-            ($row != null and (if $prior[0].coveragePolicy==1 and
-               $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256 then
+            ($old.id | startswith("b3_") and $parents[.]==null) or
+            ($row != null and (if $repack or ($prior[0].coveragePolicy==1 and
+               $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256) then
                $row.sha256==$old.sha256 else true end) and
-             ((($same or ($prior[0].coveragePolicy==2 and
+             ((($sameInput or ($prior[0].coveragePolicy==2 and
                 $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256))|not) or
              ($row.omittedContext==$old.omittedContext and
               (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
@@ -368,7 +373,8 @@ compare_bands() {
         echo "No verified public baseline is available for comparison"
     elif [[ $(jq -er .sourceCatalogSHA256 "$prior") == $(jq -er .sourceCatalogSHA256 "$next") ]]; then
         if ! jq -e --slurpfile next "$next" '
-            .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy
+            .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy and
+            .detailExclusionsSha256 == $next[0].detailExclusionsSha256
         ' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
             echo "Public coverage policy updated separately from passage policy, all required charts preserved"

@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 source tests/common.sh
-# The publication mask can only remove inland cells in the frozen grid.
+# The original mask excludes no coast-grid cells. The high-resolution
+# mask can also exclude inland cells inside the old one-cell buffer.
 jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.json '
     ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | range($a;$b) as $x | [$x,$y] | tostring] | INDEX(.)) as $shore |
+    ([.[][]|tostring]|INDEX(.)) as $cuts |
     (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
-    (.inland|length)==44 and ([.[][]]|unique|length)==784 and
-    all(.[][]; . as [$x,$y] | $shore[tostring]==null and
+    (.inland|length)==44 and (.interior|length)==3863 and
+    ([.[][]]|unique|length)==4647 and
+    ([.interior[] | select($shore[tostring]!=null)]|length)==769 and
+    all(del(.interior)[][]; $shore[tostring]==null) and
+    all([[19,209],[49,181],[99,240],[100,240],[0,206],[114,181],[117,181],
+         [120,239],[129,186],[38,216],[57,214]][]; $cuts[tostring]==null) and
+    all(.[][]; . as [$x,$y] |
         any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1]))
 ' config/detail-exclusions.json >/dev/null
 # Keep the baseline fixture independent of the live additive inventories.
