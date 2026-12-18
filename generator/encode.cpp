@@ -740,6 +740,65 @@ void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry
   });
 }
 
+// Reduce thematic water outlines at Coastal scale too. A single vertex
+// decision applies to fill and stroke. Pin cuts and all path endpoints.
+bool coastalWater(osea::Feature &f) {
+  using P = osea::Point;
+  vector<Geo> parts;
+  polygons(f.geometry,
+           [&](auto rings) { parts.push_back(pathPolygon(rings)); });
+  if (parts.empty())
+    return false;
+  auto full = collect(std::move(parts), GEOS_MULTIPOLYGON);
+  if (!valid(full.get()))
+    return false;
+  Geo simple(
+      GEOSCoverageSimplifyVW_r(ctx(), full.get(), broadTolerance[2] / 4, 0));
+  if (!simple || !valid(simple.get()))
+    return false;
+  auto key = [](P p) {
+    return uint64_t(uint32_t(p.lonE7)) << 32 | uint32_t(p.latE7);
+  };
+  std::unordered_set<uint64_t> keep;
+  Paths output;
+  append(output, simple.get(), 2);
+  for (auto &path : output) {
+    P p{};
+    for (size_t i = 1; i < path.size(); i += 2) {
+      p.lonE7 += path[i];
+      p.latE7 += path[i + 1];
+      keep.insert(key(p));
+    }
+  }
+  for (auto *paths : {&f.geometry, &f.realEdges})
+    for (auto &path : *paths) {
+      keep.insert(key(path.points.front()));
+      keep.insert(key(path.points.back()));
+    }
+  auto rings = f.geometry, edges = f.realEdges;
+  bool changed = false;
+  for (auto *paths : {&rings, &edges})
+    for (auto &path : *paths) {
+      if (paths == &rings && path.kind < osea::Path::exterior)
+        continue;
+      changed |= std::erase_if(path.points, [&](P p) {
+                   return p.lonE7 % 2500000 && p.latE7 % 2500000 &&
+                          !keep.contains(key(p));
+                 }) != 0;
+      if (path.points.size() < (paths == &rings ? 4u : 2u))
+        return false;
+    }
+  if (!changed)
+    return false;
+  vector<Geo> reduced;
+  polygons(rings, [&](auto group) { reduced.push_back(pathPolygon(group)); });
+  if (!valid(collect(std::move(reduced), GEOS_MULTIPOLYGON).get()))
+    return false;
+  f.geometry.swap(rings);
+  f.realEdges.swap(edges);
+  return true;
+}
+
 // A working frame may contain a channel, roads and a local buoy at the
 // same scale. Move only qualifying rows and never append a second copy.
 void promote(Block &&block, unsigned band, vector<Block> &out,
@@ -756,6 +815,7 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
   auto get = [&](const J &i) -> const string & {
     return strings.at(i.get<unsigned>()).get_ref<const string &>();
   };
+  bool reduced = false;
   map<unsigned, vector<size_t>> groups;
   for (size_t i = 0; i < rows.size(); ++i) {
     const auto &row = rows[i];
@@ -777,10 +837,14 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
               paths[i].geometry);
     }
     unsigned scale = passageScale(kind, tags, block.scale);
-    if (scale > floor) groups[scale].push_back(i);
+    if (scale > floor) {
+      if (band == 3 && water(tags))
+        reduced |= coastalWater(paths[i]);
+      groups[scale].push_back(i);
+    }
   }
   if (groups.empty()) return;
-  if (groups.size() == 1 && groups.begin()->first == block.scale) {
+  if (!reduced && groups.size() == 1 && groups.begin()->first == block.scale) {
     out.push_back(std::move(block));
     return;
   }

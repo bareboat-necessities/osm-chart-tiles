@@ -351,16 +351,6 @@ struct FrameWriter {
       head(intern(std::string_view(s).substr(slash)));
     } else emit(s);
   }
-  void provenance(const Json &a) {
-    if (a.empty()) { array(0); return; }
-    array(4);
-    for (unsigned i = 0; i < 3; ++i) emit(a.at(i));
-    array(2 * a.at(3).size());
-    for (const auto &m : a.at(3)) {
-      emit(packed(m.at(0).get_ref<const std::string &>()));
-      coded("@member", m.at(1).get_ref<const std::string &>());
-    }
-  }
   void binary(const Bytes &bytes) {
     head(bytes.size(), 0x40);
     body.insert(body.end(), bytes.begin(), bytes.end());
@@ -388,6 +378,7 @@ struct FrameWriter {
 };
 
 struct PointWriter {
+  Shoreline *shore = nullptr;
   std::vector<Point> literals;
   std::unordered_map<uint64_t, unsigned> first;
   static void var(Bytes &d, uint64_t n) {
@@ -426,7 +417,34 @@ struct PointWriter {
               reverse = r;
             }
           }
-        if (best >= 2) {
+        bool shared = false;
+        if (shore && v.size() - i > best) {
+          auto match = shore->first.find(key);
+          if (match != shore->first.end()) {
+            const size_t j = match->second;
+            const auto &pool = shore->points;
+            for (bool r : {false, true}) {
+              size_t n = 1, limit = std::min(v.size() - i,
+                                             r ? j + 1 : pool.size() - j);
+              while (n < limit && v[i + n] == pool[r ? j - n : j + n])
+                ++n;
+              if (n > best) {
+                shared = true;
+                best = n;
+                index = j;
+                reverse = r;
+              }
+            }
+          }
+        }
+        if (shared) {
+          if (fresh)
+            first.erase(at);
+          shore->used = true;
+          var(data, 2ull * index + 1);
+          var(data, reverse);
+          var(data, best);
+        } else if (best >= 2) {
           var(data, 2ull * index + 1);
           var(data, 2 * best + reverse);
         } else {
@@ -446,7 +464,7 @@ struct PointWriter {
 // Verify each emitted block against the decoded private rows before
 // publication.
 PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
-                        const DetailMask &simplify) {
+                        const DetailMask &simplify, Shoreline *shore) {
   const Limits limits;
   const auto limit = block.kind ? limits.blockBytes : limits.surfaceBytes;
   require(block.kind <= 1 && block.count &&
@@ -477,7 +495,13 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
   kept = block.count - std::count_if(baseline.begin(), baseline.end(), removed);
   if (!kept) return {};
   FrameWriter w, info;
+  for (auto &f : baseline) {
+    Json time = f.provenance.empty() ? Json(nullptr) : Json(f.provenance.at(2));
+    f.provenance = std::move(time);
+  }
   PointWriter points;
+  if (block.kind)
+    points.shore = shore;
   w.array(kept);
   info.array(kept);
   for (size_t i = 0; i < block.count; ++i) {
@@ -508,17 +532,22 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
     w.binary(points.paths(f.realEdges));
     info.array(2);
     info.tags(f, false);
-    info.provenance(f.provenance);
+    info.emit(f.provenance);
   }
   if (kept != block.count) std::erase_if(baseline, removed);
   w.binary(simplify && !block.kind ? simplify(baseline, block.bounds)
                                    : Bytes{});
+  if (!block.kind && shore) {
+    shore->points = std::move(points.literals);
+    shore->first = std::move(points.first);
+  }
   PublicFrame frame{w.finish(4), info.finish(3)};
   require(frame.core.size() + frame.inspection.size() <= limit,
           "oversize public frame");
   std::vector<Feature> check(kept);
   auto budget =
-      decodePublic(frame.core, check, block.kind, block.scale, {}, limits);
+      decodePublic(frame.core, check, block.kind, block.scale, {}, limits,
+                   false, points.shore ? &shore->points : nullptr);
   decodeInspection(frame.inspection, check, {}, budget);
   require(check == baseline, "public frame changed ordered features");
   return frame;

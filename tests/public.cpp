@@ -64,7 +64,7 @@ int main(int argc, char **argv) try {
        Json::array({105, nullptr, literal, Json::array({false, 5.25})}),
        {58, -2},
        {1026, "n1/Light"},
-       Json::array({123, 42, 1700000000, {49, 1}}),
+       1700000000,
        {2, 3},
        true,
        {{0, 2, 3}},
@@ -109,7 +109,7 @@ int main(int argc, char **argv) try {
         path = r[8];
       auto main = Json::array(
           {r[0], r[1], r[2], r[3], r[4], r[6], r[7], path, Json::binary({0})});
-      auto detail = Json::array({r[10], r[5]});
+      auto detail = Json::array({r[10], i ? r[5] : Json(nullptr)});
       auto raw =
           Json::to_cbor(Json::array({mixed && i ? 4 : 5, strings,
                                      Json::array({main}), i ? Json::binary({}) : mask}));
@@ -154,9 +154,7 @@ int main(int argc, char **argv) try {
           f.source.at("name") == "Ångström / العربية");
     check(f.associations.at(0).type == "osea:coLocated" &&
           f.anchor->lonE7 == 2 && f.ownsSymbol);
-    check(f.provenance[2] == 1700000000 &&
-          f.provenance[3][0] == Json::array({"w12", "outer"}) &&
-          f.source.at("highway") == "motorway");
+    check(f.provenance == 1700000000 && f.source.at("highway") == "motorway");
   });
   check(stats.blocks == 1 && stats.features == 1);
   Query core = q;
@@ -170,7 +168,7 @@ int main(int argc, char **argv) try {
         fast.compressed < stats.compressed);
   {
     std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
-    bad.seekp(-1, std::ios::end);
+    bad.seekp(-5, std::ios::end);
     bad.put(char(0xff));
   }
   reject(verifyTile);
@@ -192,7 +190,7 @@ int main(int argc, char **argv) try {
       write(row, 5, coreDamage, detailViews);
       if (!coreDamage) {
         std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
-        bad.seekp(-1, std::ios::end);
+        bad.seekp(-5, std::ios::end);
         bad.put(char(0xff));
       }
       check(read(approach, {}, [](Feature &&) {}).blocks == 1);
@@ -253,6 +251,25 @@ int main(int argc, char **argv) try {
   stop.request_stop();
   reject([&] { verify(t, {}, stop.get_token()); });
   std::filesystem::resize_file(t.file, std::filesystem::file_size(t.file) - 1);
+  reject(verifyTile);
+  auto shared = row;
+  shared[8] = Json::binary({1, 13, 5, 1, 3});
+  auto bank = Json::binary({1, 13, 4, 2, 4, 2, 4, 2});
+  write(shared, 5, false, detailViews | 256, bank);
+  verifyTile();
+  auto selected = read(t, core, [](Feature &&f) {
+    check(f.geometry.at(0).points ==
+          std::vector<Point>{{3, 3}, {2, 2}, {1, 1}});
+  });
+  check(selected.blocks == 2 && selected.features == 1);
+  write(shared, 5, false, detailViews, bank);
+  reject(verifyTile);
+  shared[8] = Json::binary({1, 13, 3, 1, 3});
+  write(shared, 5, false, detailViews | 256, bank);
+  reject(verifyTile);
+  shared[5] = Json::array({1, 0, 123, empty});
+  shared[8] = row[8];
+  write(shared);
   reject(verifyTile);
   write(row, 4);
   reject(verifyTile);

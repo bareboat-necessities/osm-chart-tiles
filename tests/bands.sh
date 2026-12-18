@@ -134,11 +134,11 @@ for scale in 90000 22000 5000; do
     expect 'length>0' "$root/shore-$scale"
     if (( scale==5000 )); then cmp "$root/shore-22000" "$root/shore-$scale"; fi
 done
-expect '.bands[4].above==0 and .bands[4].grid==0.25 and .broadSurface.source=="OSMSHP Full"' "$index"
+expect '.bands[4].above==0 and .bands[4].grid==0.25 and .broadSurface.levels==["crude","low","medium"]' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
-  .coveragePolicy==2 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
+  .coveragePolicy==3 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
 expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
@@ -155,9 +155,9 @@ for pair in 2000001:1 2000000:2 700001:2 700000:3 200001:3 200000:4 65001:4 6500
     [[ -n $(find "$dir" -name "b${pair#*:}_*.osea") && -z $(find "$dir" -name "b[!${pair#*:}]_*.osea") ]]
 done
 "$charts" "$index" --scale 1 --features-only --dump | jq -s 'sort_by(.id,.paths)' > "$root/actual"
-jq '[.[]|select(.attributes.scaleMinimum)]|sort_by(.id,.paths)' "$root/rows" > "$root/expected"
+jq '[.[]|select(.attributes.scaleMinimum)|.origin=(.origin[2]//null)]|sort_by(.id,.paths)' "$root/rows" > "$root/expected"
 # Harbor keeps passage promotions even at close zoom. Only SCAMIN can
-# increase. Every original path, attribute, link and inspection row survives.
+# increase. Every original path, attribute, link, source tag and timestamp survives.
 jq -e --slurpfile expected "$root/expected" '
     . as $actual | $expected[0] as $source |
     length==($source|length) and all(keys[]; . as $i |
@@ -185,6 +185,10 @@ check_bands "$state/active.json" "$index"
     "$exe" bands "$root/work" "$root" "$root/limited-result"
     limited=$root/limited-result/catalog.json
     "$charts" "$limited" --verify
+    jq '.coveragePolicy=2' "$index" > "$root/prior.json"
+    check_bands "$root/prior.json" "$limited"
+    jq '.tiles[0].features[0]+=1' "$limited" > "$root/changed.json"
+    reject check_bands "$root/prior.json" "$root/changed.json"
     jq '.coveragePolicy=1' "$index" > "$root/original.json"
     check_bands "$root/original.json" "$limited"
     bash tools/coverage-report.sh "$limited" | jq -e '.coverage.expectedCells==1 and .coverage.missingExpectedCells==0'

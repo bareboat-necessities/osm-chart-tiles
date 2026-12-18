@@ -8,7 +8,7 @@ jq --arg maskHash "$(sha256sum -- "$mask" | cut -d' ' -f1)" --slurpfile grid "$g
     capture("^(?<x>-?[0-9]+)_(?<y>-?[0-9]+)[.]osea$") |
     [(.x|tonumber),(.y|tonumber)];
   def id($x;$y): "\($x)_\($y).osea";
-  if .coveragePolicy!=2 or .detailExclusionsSha256!=$maskHash then
+  if .coveragePolicy!=3 or .detailExclusionsSha256!=$maskHash then
     error("Coverage policy or detail mask does not match this catalog")
   else . end |
   . as $c |

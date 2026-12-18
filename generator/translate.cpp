@@ -370,16 +370,22 @@ long peak() {
 } // namespace
 SheetReader sheetReader(const File &cache) {
   GDALAllRegister();
-  auto spec = cfg("basemap").at("levels").at("full");
-  File shape;
-  for (auto &[key, value] : spec.at("components").items()) {
-    auto file = cache / "shp" / key;
-    check(digest(file) == value.get<string>(), "unverified basemap " + key);
-    if (file.extension() == ".shp") shape = file;
+  auto levels = cfg("basemap").at("levels");
+  vector<Sheet> sheets;
+  for (auto name : {"crude", "low", "medium"}) {
+    File shape;
+    for (auto &[key, value] : levels.at(name).at("components").items()) {
+      auto file = cache / "shp" / key;
+      check(digest(file) == value.get<string>(), "unverified basemap " + key);
+      if (file.extension() == ".shp")
+        shape = file;
+    }
+    sheets.emplace_back(shape);
   }
-  return [sheet = Sheet(shape)](Box b, unsigned level) {
+  return [sheets = std::move(sheets)](Box b, unsigned level) {
     auto frame = boundary(rect(b).get());
-    return base(sheet, pad(b, .01, .01), frame.get(), broadTolerance.at(level));
+    return base(sheets.at(level), pad(b, .01, .01), frame.get(),
+                broadTolerance.at(level));
   };
 }
 struct Basemap {

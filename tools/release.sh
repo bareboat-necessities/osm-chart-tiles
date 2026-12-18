@@ -158,7 +158,7 @@ check_bands() {
         ($next.sourceRegions | length) == $next.sourceCellCount and
         # A coverage-only repack preserves retained slices. A passage
         # refresh changes them, so require separate publications.
-        $next.coveragePolicy==2 and $next.detailExclusionsSha256==$maskHash and
+        $next.coveragePolicy==3 and $next.detailExclusionsSha256==$maskHash and
         ($prior[0].coveragePolicy//0) <= $next.coveragePolicy and
         ($prior[0].coveragePolicy!=1 or $prior[0].passagePolicy==$next.passagePolicy) and
         all($next.sourceRegions|keys[]; $cuts[.]==null) and
@@ -177,7 +177,9 @@ check_bands() {
             ($old.id | startswith("b4_") and $cuts[.[3:]]!=null) or
             ($row != null and (if $prior[0].coveragePolicy==1 and
                $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256 then
-               $row.sha256==$old.sha256 else true end) and (($same|not) or
+               $row.sha256==$old.sha256 else true end) and
+             ((($same or ($prior[0].coveragePolicy==2 and
+                $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256))|not) or
              ($row.omittedContext==$old.omittedContext and
               (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
                elif $prior[0].bands!=$next.bands and ($old.id|startswith("b4_")) then

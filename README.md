@@ -12,17 +12,17 @@ The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/rel
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
-| 1 Overview | > 2,000,000 | 15° | Full, generalized | Major lights, shipping lanes, principal fairways and waterway axes, countries, borders, capitals, water bodies, islands and high summits |
-| 2 General | > 700,000 to 2,000,000 | 5° | Full, generalized | Navigation lines, local fairways, additional river and canal axes, and regional names alongside Overview features |
-| 3 Coastal | > 200,000 to 700,000 | 1.25° | Full, generalized | Named bays and channels, fairways, routes, waterways and major aids |
+| 1 Overview | > 2,000,000 | 15° | Crude | Major lights, shipping lanes, principal fairways and waterway axes, countries, borders, capitals, water bodies, islands and high summits |
+| 2 General | > 700,000 to 2,000,000 | 5° | Low | Navigation lines, local fairways, additional river and canal axes, and regional names alongside Overview features |
+| 3 Coastal | > 200,000 to 700,000 | 1.25° | Medium | Named bays and channels, fairways, routes, waterways and major aids |
 | 4 Approach | > 65,000 to 200,000 | 0.25° | Generalized where valid | Harbor entrances and waterways |
 | 5 Harbor | ≤ 65,000 | 0.25° | Full | Port facilities, marks, piers, slips and all retained detail |
 
-Bands 1–3 simplify complete OSMSHP Full records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All five bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
+Bands 1–3 use OpenCPN OSMSHP Crude, Low and Medium respectively. They simplify complete records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All five bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
 
 The public grid spans 45°W to 75°E and 15°N to 75°N across all five bands. Overview and General retain their original 18 geographic regions, plus additional 15° regions containing verified detail cells. Coastal covers the parents of verified regional cells inside this rectangle. Every detail cell provides Approach and Harbor. Harbor stays active through the closest zoom. The Canaries and western Azores are included. The public grid excludes all cells north of 75°N. Background shoreline coverage does not imply complete thematic coverage.
 
-In Germany and in Russia east of 45°E, selected inland river and canal cells stop at Coastal (band 3). The [detail mask](config/detail-exclusions.json) omits 185 German and 555 Russian cells from bands 4 and 5 and the public detail inventory. It leaves the working grid and bands 1–3 intact.
+In Germany and in Russia east of 45°E, selected inland river and canal cells stop at Coastal (band 3). The [detail mask](config/detail-exclusions.json) omits 185 German cells, 555 eastern Russian cells and another 44 sparse inland cells on the eastern fringe from bands 4 and 5 and the public detail inventory. It leaves the working grid and bands 1–3 intact.
 
 Each pair is the southwest corner in quarter degrees, longitude first. The mask uses the v5 snapshot with catalog SHA-256 `f4fc42b7b8a0b3a4ade3de6d1bddc8800c7b4f37677def8043322d69ca256919`. To refresh it, exclude the [coastal grid](config/coast-grid.json) from consideration, select cells by center using Natural Earth 1:50m country boundaries (DEU anywhere, RUS only at or east of 45°E), and keep only cells containing a River or Canal feature. Border cells follow their centers. Review the mask before updating the coverage policy.
 
@@ -87,7 +87,7 @@ build/osea-inspect out-release/catalog.json --scale 25000 --bounds 4.485 52.447 
 build/osea-inspect out-release/catalog.json --scale 5000 --bounds 12.33 45.42 12.35 45.44 --extract out-venice
 ```
 
-Use `--verify` without a scale to verify all five bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags and revision provenance. Keep the catalog for attribution and source dates.
+Use `--verify` without a scale to verify all five bands. A scale of zero selects the finest local view and bypasses SCAMIN. Use `--render-only` or `query.inspection = false` to skip supplementary tags and the UTC timestamp. Keep the catalog for attribution and source dates.
 
 ## Tests and small validation builds
 
