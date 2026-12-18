@@ -188,3 +188,11 @@ Capacity is checked independently on each release. At 850 existing and staged fi
 
 
 See [source credits and limitations](docs/model.md) before redistributing data. The code is MIT licensed. The database and the preview have separate attribution requirements.
+
+## Australia and Japan
+
+The [Australian catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-australia-catalog-v5/catalog.json) and [Japanese catalog](https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-japan-catalog-v5/catalog.json) have separate v5 packs. Each has its own 900 MB limit. Both use the five European scales, shared Approach and Harbor data and the common translation policy for isolated lakes, roads and waterfront buildings.
+
+The [Australian](config/australia) and [Japanese](config/japan) profiles select coastal cells from the Full shoreline near sea-connected water plus named control windows. These include Sydney Harbour, Port Phillip, the Murray mouth, Tokyo Bay, Osaka Bay and Lake Biwa. Broad bands cover the surrounding rectangle. Detail is limited to the frozen footprints and available extracts. These community charts do not establish navigability or safe depth.
+
+The **Pacific OSEA charts** workflow runs separate source, generation and publication jobs for each country. It verifies the frozen cell inventory, shared edges, complete source snapshot, five views and release packs before updating each catalog pointer. Checking a plan locally replaces `plan.json` and `regions.json` in the working directory. Save any existing copies first. Set `OSEA_TRANSLATE` to the generator executable and run `GITHUB_OUTPUT=/dev/null bash tools/pacific.sh japan plan` or substitute `australia`.

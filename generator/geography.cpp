@@ -23,8 +23,7 @@ Geo geometry(OGRGeometryH g) {
         "reference geometry");
   return fromWkb(bytes);
 }
-constexpr Box envelope{-45, 15, 75, 75};
-void reference(Geography &out, const string &layer, OGRFeatureH f) {
+void reference(Geography &out, const string &layer, OGRFeatureH f, const Box &envelope) {
   auto shape = OGR_F_GetGeometryRef(f);
   if (!shape || OGR_G_IsEmpty(shape))
     return;
@@ -127,6 +126,7 @@ void reference(Geography &out, const string &layer, OGRFeatureH f) {
 
 Geography loadGeography(const File &cache, J &catalog) {
   GDALAllRegister();
+  const auto envelope = chartBounds();
   Geography out;
   auto spec = cfg("geography");
   for (auto &[layer, source] : spec.items()) {
@@ -143,9 +143,16 @@ Geography loadGeography(const File &cache, J &catalog) {
     OGR_L_SetSpatialFilterRect(data, envelope[0], envelope[1], envelope[2],
                                envelope[3]);
     auto start = out.size();
+    set<string> labels;
     while (auto f = OGR_L_GetNextFeature(data)) {
       std::unique_ptr<void, decltype(&OGR_F_Destroy)> holder(f, OGR_F_Destroy);
-      reference(out, layer, f);
+      auto before = out.size();
+      reference(out, layer, f, envelope);
+      // The Great Barrier Reef has two source polygons with the same
+      // Natural Earth ID. Emit one label and keep all non-label geometry.
+      if (out.size() > before && out.back().label &&
+          !labels.insert(out.back().object.key).second)
+        out.pop_back();
     }
     check(out.size() > start, "empty geography " + layer);
     source["records"] = out.size() - start;

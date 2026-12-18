@@ -3,13 +3,13 @@ namespace chart {
 namespace {
 const string baseURL = "https://github.com/bareboat-necessities/"
                        "osm-chart-tiles/releases/download/";
-const string buildTag = "tiles-europe-build-v5";
+string buildTag() { return "tiles-" + market() + "-build-v5"; }
 
 // Only the producer uses these inputs. Group by longitude to keep each
 // inventory small and separate from the public 15° scale-band releases.
 string area(Box b) {
   const int west = 15 * int(std::floor(b[0] / 15));
-  return buildTag + (west < 0 ? "-w" : "-e") + std::to_string(std::abs(west));
+  return buildTag() + (west < 0 ? "-w" : "-e") + std::to_string(std::abs(west));
 }
 string url(const string &tag, const string &name) {
   return baseURL + tag + "/" + name;
@@ -17,7 +17,7 @@ string url(const string &tag, const string &name) {
 constexpr size_t maxPack = 96u << 20;
 
 void put(const File &out, J &catalog, const string &key, const string &data,
-         const string &tag = buildTag) {
+         const string &tag = buildTag()) {
   auto h = hash(data);
   check(key.starts_with(h + ".") && File(key).filename() == key &&
             data.size() <= 128u << 20,
@@ -279,7 +279,8 @@ struct Product {
               plan.at("roadMetres") == controls.at("roadMetres") &&
               plan.at("shoreMetres") == controls.at("shoreMetres"),
           "unverified mapping policy");
-    cat["profile"] = "European coasts and inland waterways community preview. "
+    cat["profile"] = (market() == "europe" ? "European"s : market()) +
+                     " coasts and inland waterways community preview. "
                      "Not for navigation. Final S-101 FC verification pending.";
     cat["thematicCoverage"] =
         "Full cells with OSM input limited to listed Geofabrik extracts. "
@@ -296,7 +297,9 @@ struct Product {
     if (plan.contains("inlandAdditionsSha256"))
       cat["inlandAdditionsSha256"] = plan.at("inlandAdditionsSha256");
     check(!rolling || plan.at("pilot").is_null(), "cannot publish pilot");
-    set<string> pending{"offshore"};
+    set<string> pending;
+    if (controls.at("regions").contains("offshore"))
+      pending.insert("offshore");
     for (auto &j : keys(plan.at("jobs")))
       pending.insert("coast-" + j);
     for (auto &job : jobs) {
@@ -334,7 +337,7 @@ struct Product {
       cat["progress"] = {{"planSha256", identity},
                          {"complete", pending.empty()},
                          {"pending", pending},
-                         {"expected", plan.at("jobs").size() + 1}};
+                         {"expected", plan.at("jobs").size() + controls.at("regions").count("offshore")}};
     else
       check(keys(cat.at("sourceInventory")) == keys(plan.at("sources")),
             "incomplete inventory");
@@ -485,7 +488,7 @@ void validateCatalog(const File &path) {
   }
   for (auto &[name, a] : m.at("assets").items())
     check(name.ends_with(".pack") ? packs.contains(name)
-                                  : str(a, "url") == url(buildTag, name),
+                                  : str(a, "url") == url(buildTag(), name),
           "bad asset location " + name);
 }
 // Exclude timestamps, upstream packaging, transport offsets and measurements
@@ -527,7 +530,7 @@ bool publish(const Names &a) {
   } else if (a[0] == "assemble" && a.size() == 4) {
     auto plan = readJson(a[1]);
     Names jobs = keys(plan.at("jobs"));
-    if (plan.at("pilot").is_null())
+    if (plan.at("pilot").is_null() && cfg("europe").at("regions").contains("offshore"))
       jobs.push_back("offshore");
     Product p(a[2], a[3]);
     p.coastal(plan, jobs, "-", false);

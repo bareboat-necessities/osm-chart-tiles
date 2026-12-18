@@ -7,10 +7,6 @@
 
 namespace chart {
 namespace {
-// Include the Atlantic archipelagos and the European eastern envelope.
-// Every public step divides 15°, so the same edges work in all five bands.
-constexpr Box scope{-45, 15, 75, 75};
-constexpr Box baselineScope{-30, 30, 60, 75};
 // Keep Coastal parents with at least one published detail cell. All
 // working cells still contribute corrections and names to bands 1 and 2.
 set<Cell> detailExclusions() {
@@ -38,6 +34,8 @@ struct Partition {
   set<Box> regions;
   set<string> packs;
   Partition(const vector<osea::Tile> &input, BandPart part) {
+    const Box scope = chartBounds();
+    const Box baselineScope = market() == "europe" ? Box{-30, 30, 60, 75} : scope;
     map<Box, uint64_t> cost;
     // Keep all existing broad-water regions. Beyond the original grid only
     // admit 15° areas with actual working cells (islands and coastal extensions).
@@ -331,7 +329,8 @@ void publishBands(const File &src, const File &cache, const File &out,
     check(fs::file_size(src / key) == a.at("bytes") &&
               digest(src / key) == str(a, "sha256"), "bad source pack " + key);
   }
-  std::erase_if(input.tiles, [](const auto &t) {
+  const auto scope = chartBounds();
+  std::erase_if(input.tiles, [&](const auto &t) {
     return !owns(scope, {t.bounds[0], t.bounds[1]});
   });
   check(!input.tiles.empty(), "no working cells inside the public grid");
@@ -462,6 +461,7 @@ void joinBands(const File &input, const File &out, const vector<File> &files) {
     if (i == 0) manifest = std::move(part);
     else check(part == manifest, "inconsistent partition metadata");
   }
+  const auto scope = chartBounds();
   const auto cuts = detailExclusions();
   set<std::tuple<unsigned, Box, Box>> expected;
   for (unsigned band : {1u, 2u, 3u, 4u}) {

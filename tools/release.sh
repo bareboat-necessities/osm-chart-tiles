@@ -2,8 +2,15 @@
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles
-build_tag=tiles-europe-build-v5
-public_tag=tiles-europe-catalog-v5
+market=${OSEA_MARKET:-europe}
+case "$market" in
+    europe) label=European; envelope='[-45,15,75,75]'; baseline_grid='[-30,30,60,75]' ;;
+    australia) label=Australian; envelope='[90,-60,180,0]'; baseline_grid=$envelope ;;
+    japan) label=Japanese; envelope='[120,15,165,60]'; baseline_grid=$envelope ;;
+    *) echo "Unknown OSEA market" >&2; exit 1 ;;
+esac
+build_tag=tiles-$market-build-v5
+public_tag=tiles-$market-catalog-v5
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -38,9 +45,9 @@ open_release() {
     if ! id=$(api "releases/tags/$tag" --jq .id); then
         [[ $mode == create ]] || return 1
         case $tag in
-            "$public_tag") title='European chart catalog' ;;
+            "$public_tag") title="$label chart catalog" ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            tiles-europe-v5-*) title="European scale bands · ${tag#tiles-europe-v5-} · 15° square from southwest corner" ;;
+            "tiles-$market-v5-"*) title="$label scale bands · ${tag#tiles-$market-v5-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
@@ -112,7 +119,7 @@ check_coverage() {
 # A physical detail tile carries two logical views. Derive the
 # expected Coastal parents independently from the working cell IDs.
 check_bands() {
-    jq -e --arg maskHash "$(hash_file "$config/detail-exclusions.json")" \
+    jq -e --argjson envelope "$envelope" --argjson baseline "$baseline_grid" --arg maskHash "$(hash_file "$config/detail-exclusions.json")" \
         --slurpfile prior "$1" --slurpfile mask "$config/detail-exclusions.json" '
         ([$mask[0][][] | "\(.[0]*2500000)_\(.[1]*2500000).osea"] | INDEX(.)) as $cuts |
         def xy:
@@ -120,7 +127,8 @@ check_bands() {
             [(.x|tonumber),(.y|tonumber)];
         def inside:
             xy as [$x,$y] |
-            $x >= -450000000 and $x < 750000000 and $y >= 150000000 and $y < 750000000;
+            $x >= $envelope[0]*10000000 and $x < $envelope[2]*10000000 and
+            $y >= $envelope[1]*10000000 and $y < $envelope[3]*10000000;
         def coastal:
             xy | map((. / 12500000 | floor) * 12500000) | "b3_\(.[0])_\(.[1]).osea";
         def region:
@@ -135,7 +143,7 @@ check_bands() {
             .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
             .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
         . as $next | .tiles | INDEX(.id) as $rows |
-        ([range(-30;60;15) as $x | range(30;75;15) as $y |
+        ([range($baseline[0];$baseline[2];15) as $x | range($baseline[1];$baseline[3];15) as $y |
            [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
         ([$regions[] | "b1_\(.[0])_\(.[1]).osea"]|sort) as $overview |
         ([$regions[] | . as [$x,$y] |
@@ -149,7 +157,7 @@ check_bands() {
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
         $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
-        $next.publicBounds == [-45,15,75,75] and $next.frontagePolicy == 2 and
+        $next.publicBounds == $envelope and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
             (.features|type=="array" and all(.[];count)) and
@@ -251,13 +259,29 @@ public_assets() {
     local active=$1
     # Never use unchecked strings as release tags or file paths. Only v5
     # regional packs and the immutable catalog belong in this inventory.
-    jq -e --arg base "https://github.com/$repo/releases/download/" '
+    jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
         .format==5 and .schema==5 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
-            ($tag | test("^tiles-europe-v5-n[0-9]+-[ew][0-9]+$")) and
+            ($tag | test("^tiles-"+$market+"-v5-[ns][0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
+}
+# Country workflows assemble the entire snapshot without retaining regional
+# packs. Use the live source timestamps as a floor, including across retries.
+check_country_dates() {
+    jq -e --slurpfile previous "$1" '
+        def stamp:
+            .sourceInventory | select(type=="object" and length>0) |
+            [.[].date | fromdateiso8601] | unique | select(length==1) | .[0];
+        stamp as $new |
+        if ($previous[0]|has("sourceInventory")) then
+            $new >= ($previous[0]|stamp)
+        else
+            # Only the frozen grid of a first publication has no source dates.
+            ($previous[0]|has("format")|not) and $previous[0].tiles==[]
+        end
+    ' "$2" >/dev/null || { echo "Stale or invalid country snapshot" >&2; return 1; }
 }
 publication_baseline() {
     if jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then

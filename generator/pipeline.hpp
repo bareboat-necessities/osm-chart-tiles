@@ -3,6 +3,16 @@
 namespace chart {
 using Names = vector<string>;
 inline J cfg(const string &name) { return readJson(config / (name + ".json")); }
+// Each invocation processes a single frozen product.
+inline const J &productPolicy() {
+  static const auto p = cfg("coast");
+  return p;
+}
+inline string market() { return productPolicy().value("product", "europe"); }
+inline Box chartBounds() {
+  return market() == "europe" ? Box{-45, 15, 75, 75}
+                              : productPolicy().at("bounds").get<Box>();
+}
 inline Names keys(const J &obj) {
   Names result;
   for (auto &[name, v] : obj.items())

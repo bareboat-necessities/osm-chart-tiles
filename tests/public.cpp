@@ -43,6 +43,12 @@ template <class F> void reject(F f) {
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
+  check(packUrl({151, -34, 151.25, -33.75}, "x").ends_with(
+      "/tiles-australia-v5-s45-e150/x"));
+  check(packUrl({139.75, 35.5, 140, 35.75}, "x").ends_with(
+      "/tiles-japan-v5-n30-e135/x"));
+  check(packUrl({2.25, 48.75, 2.5, 49}, "x").ends_with(
+      "/tiles-europe-v5-n45-e0/x"));
   static_assert(blockViews(detailViews, 15000) == bandBit(5) &&
                 blockViews(detailViews, 65000) == bandBit(5) &&
                 blockViews(detailViews, 65001) == detailViews);
