@@ -68,6 +68,13 @@ jobs:
           if-no-files-found: error
   build:
     needs: [plan, route]
+    permissions:
+      actions: read
+      contents: read
+    env:
+      CELL_ARTIFACT: cells-${{ inputs.country }}-${{ matrix.job }}
+      PRODUCER: .github/workflows/pacific.yml
+      REVISION: ${{ github.sha }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -93,9 +100,30 @@ jobs:
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
       - run: bash tools/native-runtime.sh
+      - id: prior
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/cell-cache.sh
+      - uses: actions/download-artifact@v4
+        if: steps.prior.outputs.run != ''
+        continue-on-error: true
+        with:
+          name: ${{ env.CELL_ARTIFACT }}
+          path: previous-cells
+          run-id: ${{ steps.prior.outputs.run }}
+          github-token: ${{ github.token }}
       - run: bash tools/pacific.sh "$COUNTRY" build "$JOB"
         env:
           JOB: ${{ matrix.job }}
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ${{ env.CELL_ARTIFACT }}
+          path: next-cells/
+          retention-days: 15
+          overwrite: true
+          compression-level: 1
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.country }}-cells-${{ matrix.job }}

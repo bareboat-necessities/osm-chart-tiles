@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Only consume earlier production workers on main. Cache misses are normal.
+set -euo pipefail
+repo="repos/$GITHUB_REPOSITORY"
+version=$( {
+    git rev-parse "$REVISION:generator" "$REVISION:src" "$REVISION:include" \
+        "$REVISION:config" "$REVISION:CMakeLists.txt"
+    dpkg-query -W 'libgeos*' 'libgdal*' 'libzstd*'
+} | sha256sum | cut -d' ' -f1)
+echo "OSEA_CELL_VERSION=$version" >> "$GITHUB_ENV"
+gh api -X GET "$repo/actions/artifacts" -f name="$CELL_ARTIFACT" -F per_page=20 \
+    --jq '.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main") | .workflow_run.id' > candidates
+while read -r run; do
+    [[ "$run" != "$GITHUB_RUN_ID" ]] || continue
+    if gh api "$repo/actions/runs/$run" | jq -e --arg repo "$GITHUB_REPOSITORY" --arg path "$PRODUCER" '
+        .head_repository.full_name == $repo and .head_branch == "main" and
+        .path == $path and (.event == "schedule" or .event == "push" or .event == "workflow_dispatch")
+    ' >/dev/null; then
+        echo "run=$run" >> "$GITHUB_OUTPUT"
+        break
+    fi
+done < candidates
