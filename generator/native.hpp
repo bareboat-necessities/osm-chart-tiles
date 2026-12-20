@@ -176,6 +176,7 @@ Geo fromWkb(const Bytes &);
 struct Role {
   string kind;
   double near = 0; // metres, negative requires water intersection
+  bool inferred = false; // structure implied by its equipment alone
 };
 using Roles = vector<Role>;
 struct Object {
@@ -195,6 +196,7 @@ struct Component {
   J attrs = J::object(), links = J::array();
   int scale = 0;
   bool waterfront = false;
+  vector<string> inferred; // attributes derived rather than tagged
 };
 struct Feature {
   const Object *source;
@@ -204,6 +206,9 @@ struct Feature {
 };
 using Objects = map<string, Object>;
 bool water(const J &);
+bool regionB(const J &, XY);
+bool loneLateralLight(const Object &);
+bool structure(const string &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
 void trimIsolatedLakes(Geo &, Geo &, const vector<Object *> &,
                        vector<Object *> &, Box, Box, double, J &);

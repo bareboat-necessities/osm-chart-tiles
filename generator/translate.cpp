@@ -542,13 +542,23 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   for (auto *o : waters)
     if (o->riverScale == -2)
       minor.push_back(cut(o->geometry.get(), window, frame.get()));
-  if (!minor.empty())
+  bool trimmed = !minor.empty();
+  if (trimmed)
     contextBoundary = minus(contextBoundary.get(), dissolve(std::move(minor)).get());
   auto shore = metres(contextBoundary.get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
   vector<Object *> contextObjects, inside;
   set<const Object *> designated;
   Objects roads;
+  // Snapshot physical structures before distance rules drop their roles.
+  vector<const Object *> structures;
+  bool lone = false;
+  for (auto *op : candidates) {
+    lone |= loneLateralLight(*op);
+    if (std::ranges::any_of(op->roles,
+                            [](auto &r) { return structure(r.kind); }))
+      structures.push_back(op);
+  }
   for (auto *op : candidates) {
     auto &o = *op;
     auto &t = o.tags;
@@ -674,6 +684,40 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       inside.push_back(op);
     else
       reject("context-only");
+  }
+  // A single red or green light alone in open water stands on a lateral
+  // buoy. Breakwater heads, piers, piles, rocks and separately mapped marks
+  // keep the light on its own. The buoy records that it was inferred.
+  if (lone) {
+    auto &rule = policy.at("aids").at("loneLight");
+    double clearance = rule.at("landMetres"), reach = rule.at("structureMetres");
+    // Clearance counts every bank, including those of rejected minor rivers.
+    Geo banks;
+    std::optional<Prepared> full;
+    if (trimmed) {
+      banks = metres(boundary(land).get(), center);
+      full.emplace(banks.get());
+    }
+    Raw edge = full ? banks.get() : shore.get();
+    const Prepared &coast = full ? *full : shoreline;
+    for (auto *op : contextObjects) {
+      auto &o = *op;
+      Raw g = o.geometry.get();
+      if (dim(g) != 0 || !loneLateralLight(o) || !wet.hits(g))
+        continue;
+      auto here = metres(g, center);
+      if (!empty(edge) && coast.within(here.get(), clearance))
+        continue;
+      Prepared spot(here.get());
+      double dy = reach / 110000,
+             dx = dy / std::max(.05, cos(o.xy[1] * 0.0174532925199));
+      auto around = pad(o.box, dx, dy);
+      if (std::ranges::none_of(structures, [&](const Object *s) {
+            return s != op && touches(extent(s->geometry.get()), around) &&
+                   spot.within(metres(s->geometry.get(), center).get(), reach);
+          }))
+        o.roles.insert(o.roles.begin(), Role{"LateralBuoy", 0, true});
+    }
   }
   visibility(contextObjects, b);
   vector<Feature> features;

@@ -115,7 +115,118 @@ const string &bottom(const J &t) {
 bool mark(const string &k) {
   return k.ends_with("Buoy") || k.ends_with("Beacon");
 }
+bool lit(const J &t) {
+  return prefix(t, "seamark:light:") || enabled(t, "seamark:light");
+}
+bool lighthouse(const J &t) {
+  return str(t, "man_made") == "lighthouse" ||
+         str(t, "building") == "lighthouse" ||
+         str(t, "historic") == "lighthouse" ||
+         str(t, "seamark:type") == "lighthouse";
+}
+// Distinct colours of every light on the object, in tag order.
+vector<string> lightColours(const J &t) {
+  vector<string> out;
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:light:") && k.ends_with(":colour"))
+      for (auto &c : split(v.get_ref<const string &>()))
+        if (std::ranges::find(out, c) == out.end())
+          out.push_back(c);
+  return out;
+}
+// Light fields by OpenSeaMap group. Group "0" holds the unnumbered fields,
+// which every numbered light inherits.
+map<string, J> lightGroups(const J &t) {
+  map<string, J> groups;
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:light:")) {
+      auto field = k.substr(14);
+      auto colon = field.find(':');
+      string id = "0";
+      if (colon != string::npos) {
+        if (!colon || field.find_first_not_of("0123456789") != colon)
+          continue;
+        id = field.substr(0, colon);
+        field.erase(0, colon + 1);
+      }
+      groups[id][field] = v;
+    }
+  return groups;
+}
+// A field of the first light in numeric order, falling back to the
+// unnumbered fields.
+string lightValue(const J &t, const string &field) {
+  auto groups = lightGroups(t);
+  const J *light = nullptr;
+  string id;
+  for (auto &[k, g] : groups)
+    if (k != "0" && (!light || k.size() < id.size() ||
+                     (k.size() == id.size() && k < id))) {
+      light = &g;
+      id = k;
+    }
+  if (light && light->contains(field))
+    return str(*light, field);
+  return groups.contains("0") ? str(groups.at("0"), field) : "";
+}
 } // namespace
+// An explicit system tag wins. Otherwise the position decides between IALA
+// regions A and B. Region B swaps the lateral colours red and green.
+bool regionB(const J &t, XY p) {
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:") && k.ends_with(":system")) {
+      if (v == "iala-b")
+        return true;
+      if (v == "iala-a")
+        return false;
+    }
+  for (auto &b : policy.at("aids").at("regionB"))
+    if (p[0] >= b[0].get<double>() && p[0] < b[2].get<double>() &&
+        p[1] >= b[1].get<double>() && p[1] < b[3].get<double>())
+      return true;
+  return false;
+}
+// Physical objects that can carry a light. A light beside one of them is
+// fixed to it even when OSM keeps the two apart.
+bool structure(const string &k) {
+  return mark(k) ||
+         one(k, {"Landmark", "LightFloat", "LightVessel", "OffshorePlatform",
+                 "Pile", "Dolphin", "Bollard", "Bridge", "PylonBridgeSupport",
+                 "ShorelineConstruction", "Pontoon", "Building", "FloatingDock",
+                 "DryDock", "Hulk", "Crane", "WindTurbine", "SiloTank",
+                 "FortifiedStructure", "Dam", "Gate", "Berth", "Daymark",
+                 "Wreck", "Obstruction", "UnderwaterAwashRock", "LandArea",
+                 "osea:Mooring", "osea:CoastalRock"});
+}
+// A light standing alone on a node can only be lateral when every light on
+// it shows the same single lateral colour. Fixed-structure equipment such as
+// sectors, leading or directional lights and daymarks keeps the light alone.
+bool loneLateralLight(const Object &o) {
+  auto &t = o.tags;
+  if (!o.key.starts_with("n") ||
+      !one(str(t, "seamark:type"), {"", "light", "light_minor"}) ||
+      t.contains("man_made") || t.contains("building") || t.contains("bridge"))
+    return false;
+  bool light = false;
+  for (auto &r : o.roles) {
+    if (!one(r.kind, {"light", "RadarReflector", "RadarTransponderBeacon",
+                      "FogSignal", "PhysicalAISAidToNavigation"}))
+      return false;
+    light |= r.kind == "light";
+  }
+  if (!light)
+    return false;
+  auto groups = lightGroups(t);
+  if (std::ranges::count_if(groups, [](auto &g) { return g.first != "0"; }) > 1)
+    return false;
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:light:") &&
+        (k.ends_with(":category") || k.ends_with(":orientation") ||
+         k.ends_with(":sector_start") || k.ends_with(":sector_end")))
+      return false;
+  auto colours = lightColours(t);
+  return colours.size() == 1 && one(colours[0], {"red", "green"});
+}
 bool hasFeatureName(const J &tags) { return named(tags); }
 int roadClass(std::string_view h) {
   if (h == "motorway" || h == "motorway_link")
@@ -210,8 +321,10 @@ Roles classify(const J &t) {
                             : i->second);
   } else if (marks.contains(m))
     role(marks[m].get<string>());
-  // Some OpenSeaMap objects have the typed attribute group but no type tag.
-  if (m.empty() && marine) {
+  // Some OpenSeaMap objects have the typed attribute group but no type tag,
+  // or type only the light carried by a tagged buoy or beacon.
+  if ((m.empty() || one(m, {"light", "light_minor", "light_major"})) &&
+      marine) {
     for (auto &[k, v] : t.items())
       if (k.starts_with("seamark:")) {
         auto n = k.substr(8, k.find(':', 8) - 8);
@@ -227,9 +340,11 @@ Roles classify(const J &t) {
   if (power == "generator" && str(t, "generator:source") == "wind")
     role("WindTurbine", exposed ? 0 : 350);
   if (one(man, {"tower", "chimney", "mast", "flagpole", "communication_tower",
-                "communications_tower",
-                "windmill"}))
+                "communications_tower", "windmill", "obelisk", "flare"}) ||
+      str(t, "attraction") == "big_wheel")
     role("Landmark", 1000);
+  if (man == "torii" && named(t))
+    role("Landmark", 350);
   if (man == "water_tower")
     role("SiloTank", 1000);
   auto &historic = str(t, "historic");
@@ -650,20 +765,7 @@ J codes(const string &s, const J &dict) {
   return out;
 }
 void lights(const J &t, vector<Component> &out) {
-  map<string, J> groups;
-  for (auto &[k, v] : t.items())
-    if (k.starts_with("seamark:light:")) {
-      auto field = k.substr(14);
-      auto colon = field.find(':');
-      string id = "0";
-      if (colon != string::npos) {
-        if (!colon || field.find_first_not_of("0123456789") != colon)
-          continue;
-        id = field.substr(0, colon);
-        field.erase(0, colon + 1);
-      }
-      groups[id][field] = v;
-    }
+  auto groups = lightGroups(t);
   if (groups.empty())
     groups["0"] = J::object();
   J sectors = J::array();
@@ -704,12 +806,99 @@ void lights(const J &t, vector<Component> &out) {
     out.push_back(
         {"LightSectored", "sectors", {{"sectorCharacteristics", sectors}}});
 }
-void components(const string &k, const J &t, vector<Component> &out) {
+// Region A shows red to port and green to starboard. Region B swaps them.
+// Preferred channel marks carry the colour of the side they modify with a
+// broad band of the other.
+J lateralColours(int category, bool b) {
+  bool red = (category == 1 || category == 3) != b;
+  int side = red ? 3 : 4, band = red ? 4 : 3;
+  return category <= 2 ? J::array({side}) : J::array({side, band, side});
+}
+int lateralCategory(const J &colours, bool b) {
+  for (int category = 1; category <= 4; ++category)
+    if (colours == lateralColours(category, b))
+      return category;
+  return 0;
+}
+// The colour sequence a lone lateral light implies. Composite group
+// flashing (2+1) marks a preferred channel.
+J lateralLight(const J &t) {
+  auto c = lightColours(t);
+  if (c.size() != 1 || !one(c[0], {"red", "green"}))
+    return J::array();
+  int side = c[0] == "red" ? 3 : 4, band = 7 - side;
+  if (lightValue(t, "group").find("2+1") != string::npos)
+    return J::array({side, band, side});
+  return J::array({side});
+}
+void landmark(const J &t, J &a) {
+  auto &table = policy.at("landmark");
+  vector<int> category, function;
+  auto add = [](vector<int> &v, const J &dict, const string &key) {
+    for (auto &word : split(key))
+      if (dict.contains(word) &&
+          std::ranges::find(v, dict[word].get<int>()) == v.end())
+        v.push_back(dict[word].get<int>());
+  };
+  // Explicit OpenSeaMap categories win. A structure tag comes before the
+  // historic designation it may also carry.
+  add(category, table["seamark"], str(t, "seamark:landmark:category"));
+  if (category.empty())
+    add(category, table["tower"], str(t, "tower:type"));
+  if (category.empty())
+    add(category, table["man_made"], str(t, "man_made"));
+  if (category.empty())
+    add(category, table["attraction"], str(t, "attraction"));
+  if (category.empty() && str(t, "historic") == "memorial")
+    add(category, table["memorial"], str(t, "memorial"));
+  if (category.empty())
+    add(category, table["historic"], str(t, "historic"));
+  if (category.empty() && lighthouse(t))
+    category.push_back(17);
+  if (!category.empty())
+    a["categoryOfLandmark"] = category;
+  add(function, table["function"], str(t, "seamark:landmark:function"));
+  if (lighthouse(t) && std::ranges::find(function, 33) == function.end())
+    function.push_back(33);
+  if (one(str(t, "man_made"), {"tower", "mast", "communication_tower",
+                               "communications_tower"}))
+    add(function, table["towerFunction"], str(t, "tower:type"));
+  if (one(str(t, "man_made"),
+          {"communication_tower", "communications_tower"}) &&
+      std::ranges::find(function, 29) == function.end())
+    function.push_back(29);
+  if (church(t)) {
+    bool chapel =
+        str(t, "building") == "chapel" || str(t, "historic") == "chapel";
+    if (chapel ||
+        one(str(t, "building"), {"church", "cathedral", "basilica"}) ||
+        one(str(t, "historic"), {"church", "cathedral"}))
+      function.push_back(chapel ? 21 : 20);
+  }
+  if (!function.empty())
+    a["function"] = function;
+  auto &prominence = table["conspicuity"];
+  auto &c = str(t, "seamark:landmark:conspicuity");
+  if (prominence.contains(c))
+    a["visualProminence"] = prominence[c];
+}
+void components(const string &k, const J &t, bool b, vector<Component> &out) {
   if (k == "light")
     return lights(t, out);
   out.push_back({k, {}});
   auto &a = out.back().attrs;
-  string m = "seamark:" + str(t, "seamark:type") + ":";
+  auto &inferred = out.back().inferred;
+  auto &type = str(t, "seamark:type");
+  string m = "seamark:" + type + ":";
+  // A light type can sit on a node that also carries a buoy or beacon
+  // attribute group. The mark reads its own group, not the light's.
+  if (!prefix(t, m) ||
+      (mark(k) && one(type, {"light", "light_minor", "light_major"})))
+    for (auto &[n, kind] : policy.at("marks").items())
+      if (kind == k && prefix(t, "seamark:" + n + ":")) {
+        m = "seamark:" + n + ":";
+        break;
+      }
   auto put = [&](const string &field, const string &val,
                  const map<string, int> &d) {
     auto it = d.find(val);
@@ -728,14 +917,8 @@ void components(const string &k, const J &t, vector<Component> &out) {
          {"redoubt", 6},
          {"rampart", 9}});
   }
-  if (k == "Landmark" && church(t)) {
-    bool chapel =
-        str(t, "building") == "chapel" || str(t, "historic") == "chapel";
-    if (chapel ||
-        one(str(t, "building"), {"church", "cathedral", "basilica"}) ||
-        one(str(t, "historic"), {"church", "cathedral"}))
-      a["function"] = chapel ? 21 : 20;
-  }
+  if (k == "Landmark")
+    landmark(t, a);
   if (k == "AirportAirfield") {
     auto &category = str(t, "seamark:airport:category");
     put("categoryOfAirportAirfield", category,
@@ -753,12 +936,6 @@ void components(const string &k, const J &t, vector<Component> &out) {
   if (k == "LandElevation")
     if (auto n = elevation(t))
       a["elevation"] = *n;
-  if (k == "Landmark")
-    put("categoryOfLandmark", str(t, "historic"),
-        {{"monument", 9},
-         {"tower", 17},
-         {"martello_tower", 17},
-         {"windmill", 18}});
   if (k == "LandRegion" && cave(t))
     a["categoryOfLandRegion"] = 18;
   if (k == "LandRegion" && beach(t)) {
@@ -917,16 +1094,73 @@ void components(const string &k, const J &t, vector<Component> &out) {
     if (!c.empty())
       a["colour"] = c;
     auto &category = str(t, m + "category");
-    if (k.starts_with("Lateral"))
+    auto &aids = policy.at("aids");
+    auto &top = str(t, "seamark:topmark:shape");
+    bool light = lit(t);
+    // Fill a mandatory value the source leaves out from the mark's own
+    // system. Record it so clients can tell it from a tagged value.
+    auto derive = [&](const string &field, J value) {
+      if (a.contains(field) || value.is_null() || value == 0 ||
+          (value.is_array() && value.empty()) ||
+          !bindings.at(k).contains(field))
+        return;
+      a[field] = std::move(value);
+      inferred.push_back(field);
+    };
+    if (k.starts_with("Lateral")) {
       put("categoryOfLateralMark", category,
           {{"port", 1},
            {"starboard", 2},
            {"preferred_channel_starboard", 3},
            {"preferred_channel_port", 4}});
-    if (k.starts_with("Cardinal"))
+      auto signal = lateralLight(t);
+      int cat = a.value("categoryOfLateralMark", 0);
+      if (!cat)
+        cat = lateralCategory(a.value("colour", J::array()), b);
+      if (!cat)
+        cat = top == "cylinder" ? 1 : top == "cone, point up" ? 2 : 0;
+      if (!cat)
+        cat = lateralCategory(signal, b);
+      derive("categoryOfLateralMark", cat);
+      derive("colour", cat ? lateralColours(cat, b) : signal);
+    }
+    if (k.starts_with("Cardinal")) {
       put("categoryOfCardinalMark", category,
           {{"north", 1}, {"east", 2}, {"south", 3}, {"west", 4}});
-    if (k.ends_with("Buoy"))
+      static const J bands = {{2, 6}, {2, 6, 2}, {6, 2}, {6, 2, 6}};
+      static const map<string, int> tops = {{"2 cones up", 1},
+                                            {"2 cones base together", 2},
+                                            {"2 cones down", 3},
+                                            {"2 cones point together", 4}};
+      int cat = a.value("categoryOfCardinalMark", 0);
+      for (int i = 0; !cat && i < 4; ++i)
+        if (a.value("colour", J::array()) == bands[i])
+          cat = i + 1;
+      if (!cat && tops.contains(top))
+        cat = tops.at(top);
+      auto ch = lightValue(t, "character");
+      if (!cat && (ch.starts_with("Q") || ch.starts_with("VQ") ||
+                   ch.starts_with("UQ"))) {
+        auto group = lightValue(t, "group");
+        cat = group.empty()             ? 1
+              : group.starts_with("3") ? 2
+              : group.starts_with("6") ? 3
+              : group.starts_with("9") ? 4
+                                       : 0;
+      }
+      derive("categoryOfCardinalMark", cat);
+      if (cat)
+        derive("colour", bands[cat - 1]);
+    }
+    if (k.starts_with("IsolatedDanger"))
+      derive("colour", J::array({2, 3, 2}));
+    if (k.starts_with("SafeWater"))
+      derive("colour", J::array({3, 1}));
+    if (k.starts_with("SpecialPurpose"))
+      derive("colour", J::array({6}));
+    if (k.starts_with("EmergencyWreckMarking"))
+      derive("colour", J::array({5, 6}));
+    if (k.ends_with("Buoy")) {
       put("buoyShape", str(t, m + "shape"),
           {{"conical", 1},
            {"can", 2},
@@ -935,16 +1169,41 @@ void components(const string &k, const J &t, vector<Component> &out) {
            {"spar", 5},
            {"barrel", 6},
            {"super-buoy", 7},
-           {"ice_buoy", 8}});
-    else
+           {"ice_buoy", 8},
+           {"ice-buoy", 8}});
+      auto family = k.substr(0, k.size() - 4);
+      auto &shapes = aids.at("buoyShape");
+      if (shapes.contains(family)) {
+        int shape = shapes.at(family);
+        int cat = a.value("categoryOfLateralMark", 0);
+        if (light && !one(family, {"Mooring", "Installation"}))
+          shape = aids.at("litBuoyShape");
+        else if (family == "Lateral" && cat)
+          shape = cat % 2 ? 2 : 1;
+        else if (family == "SafeWater" && top == "sphere")
+          shape = 4;
+        derive("buoyShape", shape);
+      }
+    } else {
       put("beaconShape", str(t, m + "shape"),
           {{"stake", 1},
+           {"pole", 1},
+           {"perch", 1},
+           {"post", 1},
            {"withy", 2},
            {"tower", 3},
            {"lattice", 4},
            {"pile", 5},
            {"cairn", 6},
            {"buoyant", 7}});
+      if (k.ends_with("Beacon"))
+        derive("beaconShape",
+               aids.at(light ? "litBeaconShape" : "beaconShape"));
+    }
+    if (k == "RadarTransponderBeacon")
+      put("categoryOfRadarTransponderBeacon",
+          str(t, "seamark:radar_transponder:category"),
+          {{"ramark", 1}, {"racon", 2}, {"leading", 3}});
     auto &shape = str(t, "seamark:topmark:shape");
     if (policy["top"].contains(shape)) {
       a["topmark"]["topmarkDaymarkShape"] = policy["top"][shape];
@@ -1171,15 +1430,19 @@ vector<Feature> translate(const Object &o, J &rep) {
   auto &t = o.tags;
   vector<Component> parts;
   const auto &pointRoles = policy.at("pointRoles");
+  bool b = regionB(t, o.xy);
   for (auto &r : o.roles) {
     // Some OSM cable ways repeat their seamark tags on individual nodes.
     // The S-101 CableSubmarine portrayal accepts curves only. Preserve
     // node geometry and tags without implying a route through the point.
     auto point = pointRoles.find(r.kind);
+    auto first = parts.size();
     if (point != pointRoles.end() && dim(o.geometry.get()) == 0)
-      components(point->get_ref<const string &>(), t, parts);
+      components(point->get_ref<const string &>(), t, b, parts);
     else
-      components(r.kind, t, parts);
+      components(r.kind, t, b, parts);
+    if (r.inferred && parts.size() > first)
+      parts[first].inferred.insert(parts[first].inferred.begin(), "structure");
   }
   vector<Feature> features;
   bool plain = parts.size() == 1 && parts[0].kind == "Building" &&
@@ -1194,6 +1457,12 @@ vector<Feature> translate(const Object &o, J &rep) {
         (k.starts_with("osea:") || bindings.at(k).contains("featureName")))
       c.attrs["featureName"] = labels;
     validate(k, c.attrs, rep);
+    J inferred = J::array();
+    for (auto &field : c.inferred)
+      if (field == "structure" || c.attrs.contains(field))
+        inferred.push_back(field);
+    if (!inferred.empty())
+      c.attrs["osea:inferred"] = inferred;
     contacts(c, t, o.key);
     if (c.attrs.contains("osea:information"))
       add(rep["mapped"], "ContactDetails");
