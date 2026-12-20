@@ -1,0 +1,89 @@
+name: Route one attempt of country extracts
+on:
+  workflow_call:
+    inputs:
+      country:
+        type: string
+        required: true
+      sources:
+        type: string
+        required: true
+      attempt:
+        type: number
+        required: true
+    outputs:
+      retry:
+        description: Extracts that could not be downloaded on this attempt
+        value: ${{ jobs.collect.outputs.retry || '[]' }}
+permissions:
+  contents: read
+  actions: read
+env:
+  COUNTRY: ${{ inputs.country }}
+  OPENBLAS_NUM_THREADS: '1'
+  OMP_NUM_THREADS: '1'
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON(inputs.sources) }}
+    env:
+      SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+      - run: bash tools/native-runtime.sh
+      # A mirror can refuse one runner for hours while it serves others, so
+      # the first two attempts hand a failed download to a fresh runner.
+      - name: Download the assigned extract
+        id: download
+        continue-on-error: ${{ inputs.attempt < 3 }}
+        run: bash tools/pacific.sh "$COUNTRY" download "$SOURCE"
+      - name: Schedule a failed download on a fresh runner
+        if: steps.download.outcome == 'failure'
+        run: |
+          mkdir -p failed
+          echo "$SOURCE" > "failed/$SOURCE.retry"
+      - if: steps.download.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-retry-${{ inputs.attempt }}-${{ matrix.source }}
+          path: failed/
+          overwrite: true
+          retention-days: 7
+      - name: Route complete objects to cells
+        if: steps.download.outcome == 'success'
+        run: bash tools/pacific.sh "$COUNTRY" route "$SOURCE"
+      - if: steps.download.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-pbf-${{ matrix.source }}
+          path: routed/
+          compression-level: 1
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+  collect:
+    needs: source
+    if: inputs.attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      retry: ${{ steps.collect.outputs.retry }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCES: ${{ inputs.sources }}
+          ATTEMPT: ${{ inputs.attempt }}
+        run: bash tools/pacific.sh "$COUNTRY" retries "$ATTEMPT"

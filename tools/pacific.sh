@@ -19,9 +19,35 @@ case "$2" in
         jq -r '"sources=\(.sources|keys|tojson)",
           "workers=\(.jobs|to_entries|map({job:.key,inputs:(.value.inputs|join("|"))})|tojson)"' plan.json >> "$GITHUB_OUTPUT"
         ;;
-    route)
+    download)
         bash tools/sources.sh extract plan.json "$3" input.osm.pbf
+        ;;
+    route)
         "$exe" route plan.json "$3" input.osm.pbf routed
+        ;;
+    retries)
+        # List the extracts in SOURCES whose download failed on attempt $3, so
+        # they can move to fresh runners. When a routed output and a failure
+        # marker both exist, the newer upload wins: a rerun's output replaces
+        # its earlier failure, and a failure after the plan was regenerated is
+        # not hidden by an older output. A source with neither is never a
+        # success. Read this run's own repository, which may be a fork.
+        [[ $GITHUB_RUN_ID =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ ]]
+        [[ $GITHUB_REPOSITORY =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+        listed() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate --slurp |
+                jq -ce --arg country "$1" --arg n "$2" --argjson inputs "$SOURCES" '
+                    [.[].artifacts[] | select(.expired == false)] | group_by(.name) |
+                    map({key: .[0].name, value: (map(.created_at) | max)}) | from_entries as $at |
+                    [$inputs[] as $k | $at[$country+"-pbf-"+$k] as $routed |
+                    $at[$country+"-retry-"+$n+"-"+$k] as $failed |
+                    if $failed != null and ($routed == null or $failed > $routed) then $k
+                    elif $routed != null then empty
+                    else error("Missing route result for "+$k+" on attempt "+$n) end] | unique'
+        }
+        # Allow for a lag between artifact upload and API visibility.
+        list=$(retry listed "$1" "$3")
+        echo "retry=$list" >> "$GITHUB_OUTPUT"
         ;;
     build)
         bash tools/sources.sh surface cache

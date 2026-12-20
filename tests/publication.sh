@@ -349,3 +349,36 @@ check_country_dates "$root/jan" "$root/feb"
 check_country_dates "$root/feb" "$root/feb"
 reject check_country_dates "$root/feb" "$root/jan"
 reject check_country_dates "$root/jan" "$root/floor"
+
+# Pacific attempts send only failed downloads to fresh runners.
+(
+    pages=$root/pacific-pages
+    gh() {
+        [[ $1 == api && $2 == repos/example/fork/actions/runs/7/artifacts?per_page=100 && $3 == --paginate && $4 == --slurp ]] &&
+            cat "$pages"
+    }
+    sleep() { :; }
+    export -f gh sleep
+    export pages GITHUB_REPOSITORY=example/fork GITHUB_RUN_ID=7 GITHUB_OUTPUT=$root/pacific-output
+    # Artifacts are uploaded in argument order.
+    listing() {
+        jq -n --args '[{artifacts:[$ARGS.positional | to_entries[] |
+            {name:.value,expired:false,created_at:("2026-12-20T10:00:0\(.key)Z")}]}]' "$@" > "$pages"
+    }
+    retries() { : > "$GITHUB_OUTPUT"; SOURCES=$1 bash tools/pacific.sh japan retries "$2" && cat "$GITHUB_OUTPUT"; }
+    listing japan-pbf-kanto japan-retry-1-tohoku australia-retry-1-kyushu japan-pbf-kyushu
+    [[ $(retries '["kanto","kyushu","tohoku"]' 1) == 'retry=["tohoku"]' ]]
+    # A rerun's routed output wins over its earlier failure marker, and a
+    # failure after a rerun regenerated the plan wins over an older output.
+    listing japan-pbf-kanto japan-retry-1-tohoku japan-pbf-tohoku
+    [[ $(retries '["kanto","tohoku"]' 1) == 'retry=[]' ]]
+    listing japan-pbf-tohoku japan-retry-1-tohoku
+    [[ $(retries '["tohoku"]' 1) == 'retry=["tohoku"]' ]]
+    # A missing result, or a marker from another country or attempt, is never a success.
+    listing japan-pbf-kanto
+    reject retries '["kanto","tohoku"]' 1
+    listing australia-retry-1-tohoku
+    reject retries '["tohoku"]' 1
+    listing japan-retry-1-tohoku
+    reject retries '["tohoku"]' 2
+)
