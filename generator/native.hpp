@@ -214,6 +214,7 @@ bool structure(const string &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
 void trimIsolatedLakes(Geo &, Geo &, const vector<Object *> &,
                        vector<Object *> &, Box, Box, double, J &);
+void trimIsolatedChannels(vector<Object *> &, Raw, Box, Box, double, J &);
 inline bool marineRoadKey(const string &k) {
   return k.starts_with("seamark:") || k.starts_with("ref:") ||
          k.starts_with("bridge:") || k.starts_with("harbour:") ||

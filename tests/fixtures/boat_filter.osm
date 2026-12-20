@@ -1,5 +1,5 @@
 <osm version="0.6">
-  <node id="1" version="1" lon="0.01" lat="0.10"/>
+  <node id="1" version="1" lon="-0.3" lat="0.10"/>
   <node id="2" version="1" lon="0.03" lat="0.10"/>
   <node id="3" version="1" lon="0.034" lat="0.10"/>
   <node id="4" version="1" lon="0.04" lat="0.10"/>
@@ -17,7 +17,7 @@
   <node id="16" version="1" lon="0.025" lat="0.14"/>
   <node id="17" version="1" lon="0.035" lat="0.14"/>
   <node id="18" version="1" lon="0.18" lat="0.18"/>
-  <node id="19" version="1" lon="0.19" lat="0.18"/>
+  <node id="19" version="1" lon="0.8" lat="0.18"/>
   <way id="1" version="1"><nd ref="1"/><nd ref="2"/><tag k="waterway" v="river"/><tag k="CEMT" v="III"/></way>
   <way id="2" version="1"><nd ref="2"/><nd ref="3"/><tag k="waterway" v="river"/><tag k="width" v="10"/></way>
   <way id="3" version="1"><nd ref="3"/><nd ref="4"/><tag k="waterway" v="river"/></way>
@@ -28,9 +28,9 @@
   <way id="8" version="1"><nd ref="10"/><nd ref="11"/><tag k="waterway" v="river"/><tag k="name" v="Measured"/></way>
   <way id="9" version="1"><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="12"/><tag k="natural" v="water"/><tag k="water" v="river"/></way>
   <way id="10" version="1"><nd ref="16"/><nd ref="17"/><tag k="bridge" v="yes"/></way>
-  <way id="11" version="1"><nd ref="7"/><nd ref="8"/><tag k="waterway" v="canal"/><tag k="width" v="6"/><tag k="CEMT" v="0"/></way>
+  <way id="11" version="1"><nd ref="5"/><nd ref="8"/><tag k="waterway" v="canal"/><tag k="width" v="6"/><tag k="CEMT" v="0"/></way>
   <way id="12" version="1"><nd ref="8"/><nd ref="9"/><tag k="waterway" v="river"/><tag k="CEMT" v="0"/><tag k="boat" v="no"/></way>
-  <way id="13" version="1"><nd ref="9"/><nd ref="10"/><tag k="waterway" v="stream"/><tag k="name" v="Route stream"/></way>
+  <way id="13" version="1"><nd ref="8"/><nd ref="10"/><tag k="waterway" v="stream"/><tag k="name" v="Route stream"/></way>
   <way id="15" version="1"><nd ref="18"/><nd ref="19"/><tag k="waterway" v="canal"/><tag k="width" v="4"/><tag k="name" v="Oxford Canal"/></way>
   <way id="16" version="1"><nd ref="18"/><nd ref="19"/><tag k="waterway" v="canal"/><tag k="width" v="4"/><tag k="name" v="Canal du Midi"/><tag k="boat" v="no"/></way>
   <relation id="14" version="1"><member type="way" ref="13" role=""/><tag k="type" v="route"/><tag k="route" v="motorboat"/></relation>

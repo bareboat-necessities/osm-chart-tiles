@@ -510,4 +510,127 @@ void trimIsolatedLakes(Geo &land, Geo &wet, const vector<Object *> &objects,
   land = surface(take(GEOSUnionPrec_r(ctx(), land.get(), patches.get(), 1e-7)));
   wet = surface(minus(wet.get(), patches.get()));
 }
+// A channel network that reaches neither open water nor the edge of the
+// window ends inland, so it cannot take a boat to the sea. Open water is a
+// part of the wet surface at least the size of the largest isolated lake,
+// or one that runs out of the window. Channels join where they come within
+// a few metres, and through any water they touch. Drop a network only when
+// every cell it crosses sees all of it, so neighbouring cells agree.
+void trimIsolatedChannels(vector<Object *> &objects, Raw wet, Box cell,
+                          Box window, double context, J &stats) {
+  const double maximum =
+      policy.at("isolatedLakes").at("maxAreaMetres2").get<double>();
+  const double touch =
+      policy.at("isolatedChannels").at("joinMetres").get<double>() / 111320;
+  constexpr double edge = 1e-7;
+  auto beyond = [&](const Box &b, const Box &w) {
+    return b[0] <= w[0] + edge || b[1] <= w[1] + edge || b[2] >= w[2] - edge ||
+           b[3] >= w[3] - edge;
+  };
+  struct Node {
+    Raw g;
+    Box box;
+    bool open;
+    Object *o;
+  };
+  vector<Node> nodes;
+  for (auto *o : objects) {
+    auto &t = o->tags;
+    // Fairways and tidal channels lead to the sea.
+    bool lead = one(str(t, "waterway"), {"fairway", "tidal_channel"}) ||
+                str(t, "seamark:type") == "fairway";
+    if (!lead && !channel(*o))
+      continue;
+    auto b = extent(o->geometry.get());
+    nodes.push_back({o->geometry.get(), b, lead || beyond(b, window),
+                     channel(*o) ? o : nullptr});
+  }
+  if (std::ranges::none_of(nodes, [](auto &n) { return n.o; }))
+    return;
+  const size_t lines = nodes.size();
+  each(wet, [&](Raw part) {
+    if (dim(part) != 2)
+      return;
+    auto b = extent(part);
+    double size = area(part) * 111320. * 111320. *
+                  std::cos((b[1] + b[3]) * .008726646259971648);
+    nodes.push_back({part, b, size >= maximum || beyond(b, window), nullptr});
+  });
+  vector<size_t> parent(nodes.size());
+  vector<char> open(nodes.size());
+  for (size_t i = 0; i < nodes.size(); ++i)
+    parent[i] = i, open[i] = nodes[i].open;
+  auto root = [&](size_t i) {
+    while (parent[i] != i)
+      i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  GEOSSTRtree *tree = GEOSSTRtree_create_r(ctx(), 10);
+  for (size_t i = 0; i < nodes.size(); ++i)
+    GEOSSTRtree_insert_r(ctx(), tree, nodes[i].g,
+                         reinterpret_cast<void *>(i + 1));
+  vector<std::unique_ptr<Prepared>> prepared(nodes.size());
+  for (size_t i = 0; i < lines; ++i) {
+    vector<size_t> near;
+    auto probe = rect(pad(nodes[i].box, touch, touch));
+    GEOSSTRtree_query_r(
+        ctx(), tree, probe.get(),
+        [](void *item, void *out) {
+          static_cast<vector<size_t> *>(out)->push_back(
+              reinterpret_cast<size_t>(item) - 1);
+        },
+        &near);
+    for (auto j : near) {
+      auto a = root(i), b = root(j);
+      if (a == b || (open[a] && open[b]))
+        continue;
+      if (!prepared[j])
+        prepared[j] = std::make_unique<Prepared>(nodes[j].g);
+      if (!prepared[j]->within(nodes[i].g, touch))
+        continue;
+      parent[b] = a;
+      open[a] |= open[b];
+    }
+  }
+  GEOSSTRtree_destroy_r(ctx(), tree);
+  map<size_t, Box> extents;
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    auto r = root(i);
+    if (open[r])
+      continue;
+    auto [it, fresh] = extents.try_emplace(r, nodes[i].box);
+    auto &e = it->second;
+    e = {std::min(e[0], nodes[i].box[0]), std::min(e[1], nodes[i].box[1]),
+         std::max(e[2], nodes[i].box[2]), std::max(e[3], nodes[i].box[3])};
+  }
+  // Every cell whose padded window holds part of the network must hold all
+  // of it, with the reach of a join around it.
+  double sx = cell[2] - cell[0], sy = cell[3] - cell[1];
+  auto seen = [&](Box b) {
+    b = pad(b, touch, touch);
+    for (int i = std::floor((b[0] - cell[0]) / sx);
+         i <= std::floor((b[2] - cell[0]) / sx); ++i)
+      for (int j = std::floor((b[1] - cell[1]) / sy);
+           j <= std::floor((b[3] - cell[1]) / sy); ++j) {
+        Box c = {cell[0] + i * sx, cell[1] + j * sy, cell[0] + (i + 1) * sx,
+                 cell[1] + (j + 1) * sy};
+        if (beyond(b, pad(c, context, context)))
+          return false;
+      }
+    return true;
+  };
+  for (size_t i = 0; i < lines; ++i) {
+    auto *o = nodes[i].o;
+    if (!o || open[root(i)] || !seen(extents.at(root(i))))
+      continue;
+    std::erase_if(o->roles,
+                  [](auto &r) { return one(r.kind, {"River", "Canal"}); });
+    o->riverScale = -2;
+    add(stats, "isolatedWaterways");
+    if (o->roles.empty()) {
+      add(stats, "candidates");
+      add(stats["rejections"], "isolated-waterway");
+    }
+  }
+}
 } // namespace chart

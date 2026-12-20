@@ -9,7 +9,7 @@
     <tag k="waterway" v="river" />
     <tag k="boat" v="yes" />
   </way>
-  <node id="4" lon="-0.01" lat="0.1" version="1" />
+  <node id="4" lon="-0.01" lat="0.13" version="1" />
   <node id="5" lon="0.01" lat="0.1" version="1" />
   <way id="2" version="1">
     <nd ref="4" />

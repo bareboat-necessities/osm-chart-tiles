@@ -499,17 +499,6 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   selectWaterways(candidates, center, stats);
   selectLakes(candidates, waters, window, stats);
   std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
-  for (auto *op : candidates) {
-    auto &t = op->tags;
-    auto g = op->geometry.get();
-    if (dim(g) == 1 &&
-        (op->riverScale > 0 || op->riverScale == -1 ||
-         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
-      each(g, [&](Raw part) {
-        if (dim(part) == 1)
-          channels.push_back(clone(part));
-      });
-  }
   auto levels = compose(map, window, frame.get(), waters, islands);
   if (lock.is_object() && lock.value("veniceControl", false)) {
     auto point = [](double x, double y) {
@@ -522,6 +511,18 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
             "Venice surface regression");
   }
   auto sea = minus(mask.get(), levels.back().get());
+  trimIsolatedChannels(candidates, sea.get(), b, window, context, stats);
+  for (auto *op : candidates) {
+    auto &t = op->tags;
+    auto g = op->geometry.get();
+    if (dim(g) == 1 &&
+        (op->riverScale > 0 || op->riverScale == -1 ||
+         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
+      each(g, [&](Raw part) {
+        if (dim(part) == 1)
+          channels.push_back(clone(part));
+      });
+  }
   trimIsolatedLakes(levels.back(), sea, candidates, waters, b, window,
                     std::max(map.band, map.roadBand), stats);
   for (auto *o : waters)

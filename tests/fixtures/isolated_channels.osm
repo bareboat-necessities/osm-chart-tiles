@@ -1,0 +1,46 @@
+<osm version="0.6">
+  <!-- Sea lies north of latitude 0.125. -->
+  <!-- A named canal that ends inland at both ends is dropped. -->
+  <node id="1" version="1" lon="0.05" lat="0.05" />
+  <node id="2" version="1" lon="0.08" lat="0.05" />
+  <way id="1" version="1"><nd ref="1" /><nd ref="2" />
+    <tag k="waterway" v="canal" /><tag k="name" v="Polder Canal" /></way>
+  <!-- A named canal that reaches the sea stays. -->
+  <node id="3" version="1" lon="0.05" lat="0.08" />
+  <node id="4" version="1" lon="0.05" lat="0.126" />
+  <way id="2" version="1"><nd ref="3" /><nd ref="4" />
+    <tag k="waterway" v="canal" /><tag k="name" v="Sea Canal" /></way>
+  <!-- A canal joining one that reaches the sea stays. -->
+  <node id="5" version="1" lon="0.10" lat="0.05" />
+  <node id="6" version="1" lon="0.12" lat="0.05" />
+  <node id="7" version="1" lon="0.12" lat="0.13" />
+  <way id="3" version="1"><nd ref="5" /><nd ref="6" />
+    <tag k="waterway" v="canal" /><tag k="motorboat" v="yes" /></way>
+  <way id="4" version="1"><nd ref="6" /><nd ref="7" />
+    <tag k="waterway" v="canal" /><tag k="motorboat" v="yes" /></way>
+  <!-- A small lake joins the canals that touch it. -->
+  <node id="8" version="1" lon="0.15" lat="0.05" />
+  <node id="9" version="1" lon="0.154" lat="0.05" />
+  <node id="10" version="1" lon="0.154" lat="0.054" />
+  <node id="11" version="1" lon="0.15" lat="0.054" />
+  <way id="6" version="1"><nd ref="8" /><nd ref="9" /><nd ref="10" /><nd ref="11" /><nd ref="8" />
+    <tag k="natural" v="water" /><tag k="water" v="lake" /><tag k="name" v="Mere" /></way>
+  <node id="12" version="1" lon="0.14" lat="0.052" />
+  <node id="13" version="1" lon="0.15" lat="0.052" />
+  <way id="5" version="1"><nd ref="12" /><nd ref="13" />
+    <tag k="waterway" v="canal" /><tag k="boat" v="yes" /></way>
+  <node id="14" version="1" lon="0.154" lat="0.052" />
+  <node id="15" version="1" lon="0.154" lat="0.13" />
+  <way id="7" version="1"><nd ref="14" /><nd ref="15" />
+    <tag k="waterway" v="canal" /><tag k="boat" v="yes" /></way>
+  <!-- Boating evidence does not keep a canal that leads nowhere. -->
+  <node id="16" version="1" lon="0.05" lat="0.02" />
+  <node id="17" version="1" lon="0.08" lat="0.02" />
+  <way id="9" version="1"><nd ref="16" /><nd ref="17" />
+    <tag k="waterway" v="canal" /><tag k="boat" v="yes" /></way>
+  <!-- A canal that a neighbouring cell cannot see whole stays. -->
+  <node id="18" version="1" lon="0.02" lat="0.03" />
+  <node id="19" version="1" lon="0.505" lat="0.03" />
+  <way id="10" version="1"><nd ref="18" /><nd ref="19" />
+    <tag k="waterway" v="canal" /><tag k="name" v="Long Canal" /></way>
+</osm>
