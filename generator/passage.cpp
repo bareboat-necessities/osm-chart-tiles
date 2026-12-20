@@ -8,8 +8,7 @@ unsigned lightScale(const J &tags) {
     return 10000000;
   // A long-range sector on a buoy does not make it a lighthouse. A light
   // named as one does.
-  if (!lighthouse(tags) &&
-      str(tags, "seamark:landmark:category") != "lighthouse")
+  if (!lighthouse(tags))
     return 0;
   unsigned scale = 0;
   for (auto &[key, value] : tags.items()) {

@@ -194,6 +194,24 @@
     <tag k="seamark:type" v="buoy_special_purpose" />
     <tag k="seamark:buoy_special_purpose:category" v="leading" />
   </node>
+  <!-- A buoy typed as a light keeps its buoy type whatever its name says. -->
+  <node id="44" version="1" lon="0.22" lat="0.22">
+    <tag k="seamark:type" v="light" />
+    <tag k="seamark:name" v="Lighthouse Point" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:light:colour" v="red" />
+    <tag k="seamark:light:range" v="20" />
+  </node>
+  <!-- A lighthouse mapped as a seamark landmark counts as mapped. -->
+  <node id="45" version="1" lon="0.04" lat="0.124">
+    <tag k="seamark:type" v="landmark" />
+    <tag k="seamark:landmark:category" v="lighthouse" />
+  </node>
+  <node id="46" version="1" lon="0.04002" lat="0.124">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="name" v="North Head Lighthouse" />
+    <tag k="seamark:light:colour" v="white" />
+  </node>
   <!-- A light in a narrow river inland is within the clearance of its banks. -->
   <node id="28" version="1" lon="0.205" lat="0.0501">
     <tag k="seamark:type" v="light_minor" />

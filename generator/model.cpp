@@ -170,12 +170,19 @@ bool lighthouse(const J &t) {
   auto &type = str(t, "seamark:type");
   if (str(t, "man_made") == "lighthouse" ||
       str(t, "building") == "lighthouse" ||
-      str(t, "historic") == "lighthouse" || type == "lighthouse")
+      str(t, "historic") == "lighthouse" || type == "lighthouse" ||
+      str(t, "seamark:landmark:category") == "lighthouse")
     return true;
   if (!lit(t) && !one(type, {"light", "light_minor", "light_major"}))
     return false;
   if (!one(type, {"", "light", "light_minor", "light_major"}))
     return false;
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:buoy_") || k.starts_with("seamark:beacon_") ||
+        k.starts_with("seamark:light_float:") ||
+        k.starts_with("seamark:light_vessel:") ||
+        k.starts_with("seamark:mooring:"))
+      return false;
   for (auto key : {"name", "seamark:name", "name:en"}) {
     string name = str(t, key);
     std::ranges::transform(name, name.begin(), [](unsigned char c) {
