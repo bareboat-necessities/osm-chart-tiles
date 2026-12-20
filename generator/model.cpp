@@ -163,9 +163,57 @@ string lightValue(const J &t, const string &field) {
     return str(*light, field);
   return groups.contains("0") ? str(groups.at("0"), field) : "";
 }
+// The system of a buoy or beacon class: Cardinal for CardinalBuoy and
+// CardinalBeacon.
+string markFamily(const string &kind) {
+  for (string form : {"Buoy", "Beacon"})
+    if (kind.ends_with(form))
+      return kind.substr(0, kind.size() - form.size());
+  return "";
+}
+// The mark class of an OpenSeaMap attribute group. A group typed with the
+// wrong system takes the class its own category or colours state: a
+// special purpose beacon in the east category is a cardinal beacon, and a
+// black-red-black cardinal buoy without a cardinal category marks an
+// isolated danger.
+string markClass(const J &t, const string &group) {
+  auto &marks = policy.at("marks");
+  if (!marks.contains(group))
+    return "";
+  string kind = marks.at(group), family = markFamily(kind);
+  if (family.empty())
+    return kind;
+  string form = kind.substr(family.size());
+  if (!one(family, {"Lateral", "Cardinal", "SpecialPurposeGeneral",
+                    "IsolatedDanger", "SafeWater"}))
+    return kind;
+  string key = "seamark:" + group + ":";
+  auto &category = str(t, key + "category");
+  if (one(category, {"north", "east", "south", "west"}))
+    return "Cardinal" + form;
+  if (one(category, {"port", "starboard", "preferred_channel_port",
+                     "preferred_channel_starboard"}))
+    return "Lateral" + form;
+  if (family == "Cardinal" &&
+      (split(str(t, key + "colour")) ==
+           vector<string>{"black", "red", "black"} ||
+       str(t, "seamark:topmark:shape") == "2 spheres"))
+    return "IsolatedDanger" + form;
+  return kind;
+}
 } // namespace
-// A light whose name calls it a lighthouse stands on one. Buoys and beacons
-// keep their own type whatever their name says.
+// Imported lights describe the tower they stand on as a special purpose
+// beacon group holding only its colour, shape, construction or height.
+// Such a group states no purpose and carries no topmark.
+bool towerGroup(const J &t) {
+  return one(str(t, "seamark:type"), {"", "light", "light_minor", "light_major"}) &&
+         prefix(t, "seamark:beacon_special_purpose:") &&
+         !t.contains("seamark:beacon_special_purpose:category") &&
+         !prefix(t, "seamark:topmark:");
+}
+// A light whose name, or the article it links to, calls it a lighthouse
+// stands on one. Buoys and beacons keep their own type whatever their name
+// says.
 bool lighthouse(const J &t) {
   auto &type = str(t, "seamark:type");
   if (str(t, "man_made") == "lighthouse" ||
@@ -177,13 +225,17 @@ bool lighthouse(const J &t) {
     return false;
   if (!one(type, {"", "light", "light_minor", "light_major"}))
     return false;
+  bool tower = towerGroup(t);
   for (auto &[k, v] : t.items())
-    if (k.starts_with("seamark:buoy_") || k.starts_with("seamark:beacon_") ||
+    if (k.starts_with("seamark:buoy_") ||
+        (k.starts_with("seamark:beacon_") &&
+         !(tower && k.starts_with("seamark:beacon_special_purpose:"))) ||
         k.starts_with("seamark:light_float:") ||
         k.starts_with("seamark:light_vessel:") ||
         k.starts_with("seamark:mooring:"))
       return false;
-  for (auto key : {"name", "seamark:name", "name:en"}) {
+  for (auto key : {"name", "seamark:name", "name:en", "official_name",
+                   "alt_name", "wikipedia"}) {
     string name = str(t, key);
     std::ranges::transform(name, name.begin(), [](unsigned char c) {
       return static_cast<char>(std::tolower(c));
@@ -313,7 +365,7 @@ Roles classify(const J &t) {
   // shortcut a structure whose building value itself identifies a landmark.
   if (building &&
       !one(b, {"church", "chapel", "cathedral", "basilica", "castle", "fort",
-               "fortress", "monastery"}) &&
+               "fortress", "monastery", "lighthouse"}) &&
       std::ranges::all_of(t.items(), [](const auto &item) {
         auto &k = item.key();
         return k == "building" || k.starts_with("addr:") ||
@@ -347,7 +399,7 @@ Roles classify(const J &t) {
          : i == kinds.end() ? "osea:Mooring"
                             : i->second);
   } else if (marks.contains(m))
-    role(marks[m].get<string>());
+    role(markClass(t, m));
   // Some OpenSeaMap objects have the typed attribute group but no type tag,
   // or type only the light carried by a tagged buoy or beacon.
   if ((m.empty() || one(m, {"light", "light_minor", "light_major"})) &&
@@ -355,9 +407,12 @@ Roles classify(const J &t) {
     for (auto &[k, v] : t.items())
       if (k.starts_with("seamark:")) {
         auto n = k.substr(8, k.find(':', 8) - 8);
+        // The tower group of a lighthouse describes the lighthouse.
+        if (n == "beacon_special_purpose" && towerGroup(t) && lighthouse(t))
+          continue;
         if (n != "topmark" && marks.contains(n) &&
             (k.find(':', 8) != string::npos || v == "yes"))
-          role(marks[n].get<string>());
+          role(markClass(t, n));
       }
   }
   if (one(man, {"lighthouse", "beacon"}) || b == "lighthouse")
@@ -391,14 +446,15 @@ Roles classify(const J &t) {
           {"tower", "city_gate", "monastery", "lighthouse", "windmill"}) ||
       b == "monastery")
     role("Landmark", 1500);
-  // A plaque is too small to see from the water.
+  // A plaque is too small to see from the water, whatever historic value
+  // it carries.
+  bool plaque = one(str(t, "memorial"), {"plaque", "blue_plaque"}) ||
+                one(str(t, "memorial:type"), {"plaque", "blue_plaque"});
   if (one(historic, {"ruins", "archaeological_site", "citywalls", "aqueduct",
                      "memorial", "wayside_cross"}) &&
-      named(t) &&
-      !(historic == "memorial" &&
-        one(str(t, "memorial"), {"plaque", "blue_plaque"})))
+      named(t) && !(plaque && one(historic, {"memorial", "wayside_cross"})))
     role("Landmark", 350);
-  if (historic == "monument")
+  if (historic == "monument" && !plaque)
     role("Landmark", 650);
   if (str(t, "historic") == "wreck" || man == "wreck" || enabled(t, "wreck"))
     role("Wreck", exposed ? 0 : 300);
@@ -907,6 +963,13 @@ void landmark(const J &t, J &a) {
   }
   if (!function.empty())
     a["function"] = function;
+  // A lighthouse takes the colours of its tower group.
+  auto colour = codes(str(t, "seamark:landmark:colour"), policy["colors"]);
+  if (colour.empty() && towerGroup(t) && lighthouse(t))
+    colour = codes(str(t, "seamark:beacon_special_purpose:colour"),
+                   policy["colors"]);
+  if (!colour.empty())
+    a["colour"] = colour;
   auto &prominence = table["conspicuity"];
   auto &c = str(t, "seamark:landmark:conspicuity");
   if (prominence.contains(c))
@@ -925,10 +988,27 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
   if (!prefix(t, m) ||
       (mark(k) && one(type, {"light", "light_minor", "light_major"})))
     for (auto &[n, kind] : policy.at("marks").items())
-      if (kind == k && prefix(t, "seamark:" + n + ":")) {
+      if (markClass(t, n) == k && prefix(t, "seamark:" + n + ":")) {
         m = "seamark:" + n + ":";
         break;
       }
+  // A beacon tagged with the attribute group of a buoy of its system, or a
+  // buoy with that of a beacon, reads that group.
+  if (mark(k) && !prefix(t, m))
+    for (auto &[n, kind] : policy.at("marks").items())
+      if (markFamily(kind.get<string>()) == markFamily(k) &&
+          prefix(t, "seamark:" + n + ":")) {
+        m = "seamark:" + n + ":";
+        break;
+      }
+  // A mark typed with another system records that its class was derived.
+  if (mark(k)) {
+    auto group = m.substr(8, m.size() - 9);
+    auto &marks = policy.at("marks");
+    if (marks.contains(group) && marks.at(group) != k &&
+        markClass(t, group) == k)
+      inferred.push_back("class");
+  }
   auto put = [&](const string &field, const string &val,
                  const map<string, int> &d) {
     auto it = d.find(val);
@@ -1151,6 +1231,15 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
         cat = top == "cylinder" ? 1 : top == "cone, point up" ? 2 : 0;
       if (!cat)
         cat = lateralCategory(signal, b);
+      // CEVNI marks the right side of an inland fairway, its dangers and
+      // harbour entrances red, as region A marks the port side, and the
+      // left side green. Mappers read the side of a channel either way, so
+      // the mark's own colours, topmark and light come first.
+      static const map<string, int> cevni = {
+          {"waterway_right", 1}, {"waterway_left", 2}, {"danger_right", 1},
+          {"danger_left", 2},    {"harbour_right", 1}, {"harbour_left", 2}};
+      if (!cat && cevni.contains(category))
+        cat = cevni.at(category);
       derive("categoryOfLateralMark", cat);
       derive("colour", cat ? lateralColours(cat, b) : signal);
     }
@@ -1162,22 +1251,32 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
                                             {"2 cones base together", 2},
                                             {"2 cones down", 3},
                                             {"2 cones point together", 4}};
-      int cat = a.value("categoryOfCardinalMark", 0);
-      for (int i = 0; !cat && i < 4; ++i)
+      // The colour bands, the topmark and the quick light each state the
+      // quadrant on their own.
+      int byColour = 0, byTop = tops.contains(top) ? tops.at(top) : 0,
+          byLight = 0;
+      for (int i = 0; !byColour && i < 4; ++i)
         if (a.value("colour", J::array()) == bands[i])
-          cat = i + 1;
-      if (!cat && tops.contains(top))
-        cat = tops.at(top);
+          byColour = i + 1;
       auto ch = lightValue(t, "character");
-      if (!cat && (ch.starts_with("Q") || ch.starts_with("VQ") ||
-                   ch.starts_with("UQ"))) {
+      if (ch.starts_with("Q") || ch.starts_with("VQ") || ch.starts_with("UQ")) {
         auto group = lightValue(t, "group");
-        cat = group.empty()             ? 1
-              : group.starts_with("3") ? 2
-              : group.starts_with("6") ? 3
-              : group.starts_with("9") ? 4
-                                       : 0;
+        byLight = group.empty()             ? 1
+                  : group.starts_with("3") ? 2
+                  : group.starts_with("6") ? 3
+                  : group.starts_with("9") ? 4
+                                           : 0;
       }
+      int cat = a.value("categoryOfCardinalMark", 0);
+      // Two signs that agree outweigh a tagged quadrant they contradict.
+      for (int sign : {byColour, byTop, byLight})
+        if (cat && sign && sign != cat &&
+            (sign == byColour) + (sign == byTop) + (sign == byLight) >= 2) {
+          a.erase("categoryOfCardinalMark");
+          cat = sign;
+        }
+      if (!cat)
+        cat = byColour ? byColour : byTop ? byTop : byLight;
       derive("categoryOfCardinalMark", cat);
       if (cat)
         derive("colour", bands[cat - 1]);
@@ -1233,15 +1332,18 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
            {"pole", 1},
            {"perch", 1},
            {"post", 1},
+           {"mast", 1},
            {"withy", 2},
            {"tower", 3},
            {"lattice", 4},
            {"pile", 5},
            {"cairn", 6},
            {"buoyant", 7}});
+      // A beacon of unknown shape is a pile beacon, the commonest form for
+      // lit and unlit marks alike. Its symbol shows the mark's colours,
+      // which a stake does not.
       if (k.ends_with("Beacon"))
-        derive("beaconShape",
-               aids.at(light ? "litBeaconShape" : "beaconShape"));
+        derive("beaconShape", aids.at("beaconShape"));
     }
     if (k == "RadarTransponderBeacon")
       put("categoryOfRadarTransponderBeacon",
@@ -1253,6 +1355,21 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       auto colors = codes(str(t, "seamark:topmark:colour"), policy["colors"]);
       if (!colors.empty())
         a["topmark"]["colour"] = colors;
+    }
+    // Cardinal, isolated danger and safe water marks carry the topmark
+    // their system prescribes: two black cones set by quadrant, two black
+    // spheres, or a red sphere.
+    if (!prefix(t, "seamark:topmark:") && !prefix(t, "seamark:daymark:")) {
+      int quadrant = a.value("categoryOfCardinalMark", 0), form = 0, paint = 2;
+      if (k.starts_with("Cardinal") && quadrant)
+        form = std::array{13, 11, 14, 10}[quadrant - 1];
+      if (k.starts_with("IsolatedDanger"))
+        form = 4;
+      if (k.starts_with("SafeWater"))
+        form = 3, paint = 3;
+      if (form)
+        derive("topmark", {{"colour", J::array({paint})},
+                           {"topmarkDaymarkShape", form}});
     }
     if (k == "Daymark" && policy["top"].contains(str(t, m + "shape")))
       a["topmarkDaymarkShape"] = policy["top"][str(t, m + "shape")];
@@ -1469,6 +1586,32 @@ void visibility(vector<Object *> &objects, Box cell) {
         o.approach = std::array{12, 10, 9}[higher];
     }
 }
+namespace {
+// The light colour the IALA system gives a mark: white on cardinal,
+// isolated danger and safe water marks, yellow on special marks, blue and
+// yellow on emergency wreck marks, and the red or green of its body or
+// side on lateral marks.
+J markLight(const Component &c, const J &t, bool b) {
+  auto family = markFamily(c.kind);
+  if (one(family, {"Cardinal", "IsolatedDanger", "SafeWater"}))
+    return J::array({1});
+  // A light type on a special purpose group often stands on a tower the
+  // import described as one. Its light keeps no assumed colour.
+  if (family == "SpecialPurposeGeneral" &&
+      !one(str(t, "seamark:type"), {"light", "light_minor", "light_major"}))
+    return J::array({6});
+  if (family == "EmergencyWreckMarking")
+    return J::array({5, 6});
+  if (family != "Lateral")
+    return J::array();
+  for (auto &colour : c.attrs.value("colour", J::array()))
+    if (colour == 3 || colour == 4)
+      return J::array({colour});
+  if (int category = c.attrs.value("categoryOfLateralMark", 0))
+    return J::array({lateralColours(category, b)[0]});
+  return J::array();
+}
+} // namespace
 vector<Feature> translate(const Object &o, J &rep) {
   auto &t = o.tags;
   vector<Component> parts;
@@ -1487,6 +1630,19 @@ vector<Feature> translate(const Object &o, J &rep) {
     if (r.inferred && parts.size() > first)
       parts[first].inferred.insert(parts[first].inferred.begin(), "structure");
   }
+  // A light on a mark that leaves its colour out shows the colour of the
+  // mark's system.
+  for (auto &c : parts)
+    if (mark(c.kind)) {
+      auto colour = markLight(c, t, b);
+      if (!colour.empty())
+        for (auto &l : parts)
+          if (l.kind == "LightAllAround" && !l.attrs.contains("colour")) {
+            l.attrs["colour"] = colour;
+            l.inferred.push_back("colour");
+          }
+      break;
+    }
   vector<Feature> features;
   bool plain = parts.size() == 1 && parts[0].kind == "Building" &&
                !prefix(t, "seamark:");
@@ -1502,7 +1658,7 @@ vector<Feature> translate(const Object &o, J &rep) {
     validate(k, c.attrs, rep);
     J inferred = J::array();
     for (auto &field : c.inferred)
-      if (field == "structure" || c.attrs.contains(field))
+      if (one(field, {"structure", "class"}) || c.attrs.contains(field))
         inferred.push_back(field);
     if (!inferred.empty())
       c.attrs["osea:inferred"] = inferred;

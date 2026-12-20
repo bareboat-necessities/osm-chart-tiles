@@ -499,17 +499,6 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   selectWaterways(candidates, center, stats);
   selectLakes(candidates, waters, window, stats);
   std::erase_if(candidates, [](auto *o) { return o->roles.empty(); });
-  for (auto *op : candidates) {
-    auto &t = op->tags;
-    auto g = op->geometry.get();
-    if (dim(g) == 1 &&
-        (op->riverScale > 0 || op->riverScale == -1 ||
-         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
-      each(g, [&](Raw part) {
-        if (dim(part) == 1)
-          channels.push_back(clone(part));
-      });
-  }
   auto levels = compose(map, window, frame.get(), waters, islands);
   if (lock.is_object() && lock.value("veniceControl", false)) {
     auto point = [](double x, double y) {
@@ -522,6 +511,18 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
             "Venice surface regression");
   }
   auto sea = minus(mask.get(), levels.back().get());
+  trimIsolatedChannels(candidates, sea.get(), b, window, context, stats);
+  for (auto *op : candidates) {
+    auto &t = op->tags;
+    auto g = op->geometry.get();
+    if (dim(g) == 1 &&
+        (op->riverScale > 0 || op->riverScale == -1 ||
+         one(str(t, "waterway"), {"tidal_channel", "fairway"})))
+      each(g, [&](Raw part) {
+        if (dim(part) == 1)
+          channels.push_back(clone(part));
+      });
+  }
   trimIsolatedLakes(levels.back(), sea, candidates, waters, b, window,
                     std::max(map.band, map.roadBand), stats);
   for (auto *o : waters)
@@ -551,7 +552,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   set<const Object *> designated;
   Objects roads;
   // Snapshot physical structures before distance rules drop their roles.
-  vector<const Object *> structures;
+  vector<Object *> structures;
   bool lone = false;
   for (auto *op : candidates) {
     lone |= loneLateralLight(*op);
@@ -676,6 +677,22 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       o.box = extent(g);
       o.xy = anchor(g);
     }
+    // A lighthouse is charted at a point. A footprint a few metres across
+    // would only show as a fill without the tower symbol.
+    if (dim(g) == 2 && lighthouse(t) &&
+        std::ranges::any_of(o.roles,
+                            [](auto &r) { return r.kind == "Landmark"; })) {
+      double across = 111320 * std::max(o.box[3] - o.box[1],
+                                        (o.box[2] - o.box[0]) *
+                                            cos(o.xy[1] * 0.0174532925199));
+      if (across <= policy.at("landmark").at("lighthouseFootprintMetres")
+                        .get<double>()) {
+        o.geometry = take(GEOSGeom_createPointFromXY_r(ctx(), o.xy[0], o.xy[1]));
+        g = o.geometry.get();
+        o.box = {o.xy[0], o.xy[1], o.xy[0], o.xy[1]};
+        add(stats, "lighthousePoints");
+      }
+    }
     o.density = 0;
     o.rank = 0;
     o.approach = 0;
@@ -686,10 +703,11 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       reject("context-only");
   }
   // A light named as a lighthouse stands on one, unless a mapped lighthouse
-  // or another light already promoted this way stands within reach.
+  // or another light already promoted this way stands within reach. A
+  // mapped lighthouse shows at the scales of a light mapped beside it.
   {
     double reach = policy.at("landmark").at("lighthouseMetres");
-    vector<const Object *> houses;
+    vector<Object *> houses;
     for (auto *s : structures)
       if (lighthouse(s->tags) &&
           std::ranges::any_of(s->roles,
@@ -698,17 +716,29 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     for (auto *op : contextObjects) {
       auto &o = *op;
       Raw g = o.geometry.get();
-      if (dim(g) != 0 || !bareLight(o) || !lighthouse(o.tags))
+      if (dim(g) != 0 || !bareLight(o))
+        continue;
+      bool named = lighthouse(o.tags);
+      double range = str(o.tags, "seamark:type") == "light_major" ? 10 : 0;
+      for (auto &[k, v] : o.tags.items())
+        if (k.starts_with("seamark:light:") && k.ends_with(":range"))
+          range = std::max(range, std::strtod(v.get_ref<const string &>().c_str(),
+                                              nullptr));
+      if (!named && range <= 0)
         continue;
       auto here = metres(g, center);
       Prepared spot(here.get());
       double dy = reach / 110000,
              dx = dy / std::max(.05, cos(o.xy[1] * 0.0174532925199));
       auto around = pad(o.box, dx, dy);
-      if (std::ranges::any_of(houses, [&](const Object *s) {
-            return touches(extent(s->geometry.get()), around) &&
-                   spot.within(metres(s->geometry.get(), center).get(), reach);
-          }))
+      bool near = false;
+      for (auto *s : houses)
+        if (s != op && touches(extent(s->geometry.get()), around) &&
+            spot.within(metres(s->geometry.get(), center).get(), reach)) {
+          near = true;
+          s->reach = std::max(s->reach, range);
+        }
+      if (near || !named)
         continue;
       o.roles.insert(o.roles.begin(), Role{"Landmark", 0, true});
       houses.push_back(op);

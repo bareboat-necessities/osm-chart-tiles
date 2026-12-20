@@ -5,6 +5,7 @@
     "Grand Union Canal", "Kennet and Avon Canal", "Kennet & Avon Canal"
   ],
   "isolatedLakes": {"minAreaMetres2": 100000, "dropPercent": 65, "maxAreaMetres2": 500000, "shoreDistanceMetres": 1000},
+  "isolatedChannels": {"joinMetres": 30},
   "lakeAreasMetres2": [10000, 50000, 500000, 5000000],
   "minorRoadMetres": [100, 50, 30],
   "riverWidthsMetres": [500, 150, 50, 25, 15, 10],
@@ -428,7 +429,8 @@
     "attraction": {"big_wheel": 24},
     "conspicuity": {"conspicuous": 1, "not_conspicuous": 2},
     "lighthouseNames": ["lighthouse"],
-    "lighthouseMetres": 50
+    "lighthouseMetres": 50,
+    "lighthouseFootprintMetres": 50
   },
   "aids": {
     "buoyShape": {
@@ -437,8 +439,7 @@
       "Installation": 7, "Mooring": 6
     },
     "litBuoyShape": 4,
-    "beaconShape": 1,
-    "litBeaconShape": 3,
+    "beaconShape": 5,
     "regionB": [
       [-120, -60, -25, 14], [-180, 14, -52, 59.5],
       [-180, 59.5, -168.97, 64], [-168.97, 59.5, -58, 75],

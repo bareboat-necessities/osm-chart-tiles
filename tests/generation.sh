@@ -247,6 +247,16 @@ rows '([.[]|select(.type=="River" or .type=="Canal")|.id]|sort)==
       any(.[];.id=="w8/River" and .attributes.scaleMinimum==700000) and
       all(.[];(.id|startswith("w10/")|not)) and any(.[];.type=="UnsurveyedArea")'
 
+# Channel networks that reach neither the sea nor a large water, and end
+# inside every window that holds them, are dropped. A small lake joins the
+# canals that touch it.
+setup '[0,0,0.5,0.25]' -1 -1 1 0.125
+window isolated isolated_channels
+rows '([.[]|select(.type=="Canal")|.id]|unique)==
+      ["w10/Canal","w2/Canal","w3/Canal","w4/Canal","w5/Canal","w7/Canal"] and
+      any(.[];.id=="w6/Lake")'
+expect '.rejections["isolated-waterway"]==4 and .isolatedWaterways==4' "$out/test.report.json"
+
 # Remove two isolated inland waters and their road context before composition.
 setup '[0,0,0.25,0.25]' -1 -1 1 1
 window far_lakes inland_lakes
