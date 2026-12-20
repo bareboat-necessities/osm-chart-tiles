@@ -521,14 +521,16 @@ void trimIsolatedChannels(vector<Object *> &objects, Raw wet, Box cell,
   const double maximum =
       policy.at("isolatedLakes").at("maxAreaMetres2").get<double>();
   // Reach at least the join distance in every direction. A degree of
-  // longitude shrinks towards the poles.
+  // longitude shrinks towards the poles, so the reach east and west follows
+  // the poleward edge of the feature itself. Every cell then joins the same
+  // features.
   const double ty =
       policy.at("isolatedChannels").at("joinMetres").get<double>() / 111320;
-  const double tx =
-      ty / std::max(.05, std::cos(std::max(std::abs(window[1]),
-                                           std::abs(window[3])) *
-                                  .017453292519943));
-  const double touch = std::max(tx, ty);
+  auto across = [&](const Box &b) {
+    return ty / std::max(.05, std::cos(std::max(std::abs(b[1]),
+                                                std::abs(b[3])) *
+                                       .017453292519943));
+  };
   constexpr double edge = 1e-7;
   auto beyond = [&](const Box &b, const Box &w) {
     return b[0] <= w[0] + edge || b[1] <= w[1] + edge || b[2] >= w[2] - edge ||
@@ -579,6 +581,7 @@ void trimIsolatedChannels(vector<Object *> &objects, Raw wet, Box cell,
   vector<std::unique_ptr<Prepared>> prepared(nodes.size());
   for (size_t i = 0; i < lines; ++i) {
     vector<size_t> near;
+    const double tx = across(nodes[i].box), touch = std::max(tx, ty);
     auto probe = rect(pad(nodes[i].box, tx, ty));
     GEOSSTRtree_query_r(
         ctx(), tree, probe.get(),
@@ -614,7 +617,7 @@ void trimIsolatedChannels(vector<Object *> &objects, Raw wet, Box cell,
   // with the reach of a join around it.
   double sx = cell[2] - cell[0], sy = cell[3] - cell[1];
   auto seen = [&](Box b) {
-    b = pad(b, tx, ty);
+    b = pad(b, across(b), ty);
     for (int i = std::floor((b[0] - context - cell[0]) / sx);
          i <= std::floor((b[2] + context - cell[0]) / sx); ++i)
       for (int j = std::floor((b[1] - context - cell[1]) / sy);
