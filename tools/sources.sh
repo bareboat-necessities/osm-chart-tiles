@@ -4,13 +4,33 @@ set -euo pipefail
 config=${OSEA_CONFIG:-config}
 exe=${OSEA_TRANSLATE:-./osea-translate}
 hash_file() { sha256sum -- "$1" | cut -d' ' -f1; }
+# A mirror can refuse connections for minutes, so keep trying for
+# OSEA_FETCH_WINDOW seconds. Waits start at OSEA_FETCH_WAIT and double to two
+# minutes, and a transfer that stalls below 1 KB/s for two minutes is abandoned.
+# A client error other than 408 or 429, or a file over the size limit, will not
+# change, so it fails now. The loop stays in fetch because tools/bands.sh exports
+# only fetch and hash_file to its parallel shells.
 fetch() {
-    local url=$1 file=$2 expected=${3:-} limit=${4:-943718400}
+    local url=$1 file=$2 expected=${3:-} limit=${4:-943718400} status code start=$SECONDS
+    local wait=${OSEA_FETCH_WAIT:-30} window=${OSEA_FETCH_WINDOW:-900}
     if [[ ! -f $file || -z $expected ]]; then
-        curl -fLsS --proto '=https' --connect-timeout 20 --retry 3 --retry-all-errors \
-            --retry-max-time 180 --max-time 7200 --max-filesize "$limit" \
+        until status=$(curl -fLsS --proto '=https' --connect-timeout 20 --retry 3 --retry-connrefused \
+            --retry-max-time 180 --max-time 7200 --speed-limit 1024 --speed-time 120 \
+            --max-filesize "$limit" -w '%{http_code}' \
             -A 'osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)' \
-            -o "$file.part" "$url" || return 1
+            -o "$file.part" "$url"); do
+            code=$?
+            if [[ $status == 4?? && $status != 408 && $status != 429 ]]; then
+                echo "Download of $url returned HTTP $status" >&2; return 1
+            fi
+            if (( code == 63 )); then echo "Download of $url exceeds $limit bytes" >&2; return 1; fi
+            if (( SECONDS - start + wait > window )); then
+                echo "Download of $url still failing after $((SECONDS - start)) s" >&2; return 1
+            fi
+            echo "Download of $url failed; retrying in $wait s" >&2
+            sleep "$wait"
+            wait=$(( wait * 2 > 120 ? 120 : wait * 2 ))
+        done
         if [[ -n $expected && $(hash_file "$file.part") != "$expected" ]]; then
             echo "Input hash mismatch for $url" >&2; return 1
         fi
