@@ -339,6 +339,12 @@
     <tag k="seamark:light:character" v="Fl" />
     <tag k="seamark:light:range" v="20" />
   </node>
+  <!-- A second mapped lighthouse within reach of light 52 takes none of
+       its range: the light stands on the nearer footprint 104. -->
+  <node id="85" version="1" lon="0.06045" lat="0.12385">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Island Old Lighthouse" />
+  </node>
   <!-- Plaques are too small to be landmarks under any historic value. -->
   <node id="53" version="1" lon="0.117" lat="0.1245">
     <tag k="historic" v="monument" />

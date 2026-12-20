@@ -160,6 +160,7 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     $m["w103/Landmark"].paths[0][0]==0 and ($m["w103/Building"]|not) and
     $m["w104/Landmark"].paths[0][0]==0 and ($m["n52/Landmark"]|not) and
     a("w104/Landmark").scaleMinimum==a("n52/LightAllAround/0").scaleMinimum and
+    (a("n85/Landmark")|.function==[33] and .scaleMinimum!=a("w104/Landmark").scaleMinimum) and
     ($m["n53/Landmark"]|not) and ($m["n54/Landmark"]|not) and
     (a("n8/CardinalBuoy")|.categoryOfCardinalMark==3 and .colour==[6,2] and .buoyShape==4) and
     a("n8/RadarTransponderBeacon").categoryOfRadarTransponderBeacon==2 and
