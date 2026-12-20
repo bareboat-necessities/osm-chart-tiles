@@ -118,12 +118,6 @@ bool mark(const string &k) {
 bool lit(const J &t) {
   return prefix(t, "seamark:light:") || enabled(t, "seamark:light");
 }
-bool lighthouse(const J &t) {
-  return str(t, "man_made") == "lighthouse" ||
-         str(t, "building") == "lighthouse" ||
-         str(t, "historic") == "lighthouse" ||
-         str(t, "seamark:type") == "lighthouse";
-}
 // Distinct colours of every light on the object, in tag order.
 vector<string> lightColours(const J &t) {
   vector<string> out;
@@ -170,6 +164,40 @@ string lightValue(const J &t, const string &field) {
   return groups.contains("0") ? str(groups.at("0"), field) : "";
 }
 } // namespace
+// A light whose name calls it a lighthouse stands on one. Buoys and beacons
+// keep their own type whatever their name says.
+bool lighthouse(const J &t) {
+  auto &type = str(t, "seamark:type");
+  if (str(t, "man_made") == "lighthouse" ||
+      str(t, "building") == "lighthouse" ||
+      str(t, "historic") == "lighthouse" || type == "lighthouse")
+    return true;
+  if (!lit(t) && !one(type, {"light", "light_minor", "light_major"}))
+    return false;
+  if (!one(type, {"", "light", "light_minor", "light_major"}))
+    return false;
+  for (auto key : {"name", "seamark:name", "name:en"}) {
+    string name = str(t, key);
+    std::ranges::transform(name, name.begin(), [](unsigned char c) {
+      return static_cast<char>(std::tolower(c));
+    });
+    for (auto &word : policy.at("landmark").at("lighthouseNames"))
+      if (name.find(word.get<string>()) != string::npos)
+        return true;
+  }
+  return false;
+}
+// An object holding only a light and the equipment fitted with it.
+bool bareLight(const Object &o) {
+  bool light = false;
+  for (auto &r : o.roles) {
+    if (!one(r.kind, {"light", "RadarReflector", "RadarTransponderBeacon",
+                      "FogSignal", "PhysicalAISAidToNavigation"}))
+      return false;
+    light |= r.kind == "light";
+  }
+  return light;
+}
 // An explicit system tag wins. Otherwise the position decides between IALA
 // regions A and B. Region B swaps the lateral colours red and green.
 bool regionB(const J &t, XY p) {
@@ -205,16 +233,8 @@ bool loneLateralLight(const Object &o) {
   auto &t = o.tags;
   if (!o.key.starts_with("n") ||
       !one(str(t, "seamark:type"), {"", "light", "light_minor"}) ||
-      t.contains("man_made") || t.contains("building") || t.contains("bridge"))
-    return false;
-  bool light = false;
-  for (auto &r : o.roles) {
-    if (!one(r.kind, {"light", "RadarReflector", "RadarTransponderBeacon",
-                      "FogSignal", "PhysicalAISAidToNavigation"}))
-      return false;
-    light |= r.kind == "light";
-  }
-  if (!light)
+      t.contains("man_made") || t.contains("building") || t.contains("bridge") ||
+      !bareLight(o))
     return false;
   auto groups = lightGroups(t);
   if (std::ranges::count_if(groups, [](auto &g) { return g.first != "0"; }) > 1)
@@ -364,9 +384,12 @@ Roles classify(const J &t) {
           {"tower", "city_gate", "monastery", "lighthouse", "windmill"}) ||
       b == "monastery")
     role("Landmark", 1500);
+  // A plaque is too small to see from the water.
   if (one(historic, {"ruins", "archaeological_site", "citywalls", "aqueduct",
                      "memorial", "wayside_cross"}) &&
-      named(t))
+      named(t) &&
+      !(historic == "memorial" &&
+        one(str(t, "memorial"), {"plaque", "blue_plaque"})))
     role("Landmark", 350);
   if (historic == "monument")
     role("Landmark", 650);
@@ -1156,8 +1179,15 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       derive("colour", J::array({2, 3, 2}));
     if (k.starts_with("SafeWater"))
       derive("colour", J::array({3, 1}));
-    if (k.starts_with("SpecialPurpose"))
+    if (k.starts_with("SpecialPurpose")) {
+      auto purpose = codes(category, aids.at("specialPurpose"));
+      if (!purpose.empty())
+        a["categoryOfSpecialPurposeMark"] = purpose;
+      // A mark that states no purpose, or one S-101 cannot express, is a
+      // mark with unknown purpose.
+      derive("categoryOfSpecialPurposeMark", J::array({52}));
       derive("colour", J::array({6}));
+    }
     if (k.starts_with("EmergencyWreckMarking"))
       derive("colour", J::array({5, 6}));
     if (k.ends_with("Buoy")) {

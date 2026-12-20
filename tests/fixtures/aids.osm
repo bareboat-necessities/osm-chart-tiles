@@ -137,6 +137,54 @@
     <tag k="seamark:light:2:character" v="Fl" />
     <tag k="seamark:light:2:group" v="2+1" />
   </node>
+  <!-- A memorial plaque is too small to be a landmark. -->
+  <node id="36" version="1" lon="0.115" lat="0.1245">
+    <tag k="historic" v="memorial" />
+    <tag k="memorial" v="plaque" />
+    <tag k="name" v="Harbour Plaque" />
+  </node>
+  <!-- A light named as a lighthouse stands on one. -->
+  <node id="29" version="1" lon="0.02" lat="0.124">
+    <tag k="seamark:type" v="light" />
+    <tag k="seamark:name" v="Cape Test Lighthouse" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:range" v="20" />
+  </node>
+  <!-- A mapped lighthouse keeps its light's name from adding another. -->
+  <node id="31" version="1" lon="0.03" lat="0.124">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Old Point" />
+  </node>
+  <node id="30" version="1" lon="0.03002" lat="0.124">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="name" v="Old Point Lighthouse" />
+    <tag k="seamark:light:colour" v="white" />
+  </node>
+  <!-- A named lighthouse in open water is not a buoy, and a buoy named after
+       a lighthouse stays a buoy. -->
+  <node id="32" version="1" lon="0.18" lat="0.22">
+    <tag k="seamark:type" v="light" />
+    <tag k="name" v="Reef LIGHTHOUSE" />
+    <tag k="seamark:light:colour" v="red" />
+    <tag k="seamark:light:character" v="Fl" />
+  </node>
+  <node id="35" version="1" lon="0.20" lat="0.22">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:name" v="Lighthouse Reef 1" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:light:colour" v="red" />
+  </node>
+  <!-- Special purpose marks state their purpose or one of unknown purpose. -->
+  <node id="33" version="1" lon="0.20" lat="0.20">
+    <tag k="seamark:type" v="buoy_special_purpose" />
+    <tag k="seamark:buoy_special_purpose:category" v="no_entry" />
+    <tag k="seamark:buoy_special_purpose:colour" v="yellow" />
+  </node>
+  <node id="34" version="1" lon="0.22" lat="0.20">
+    <tag k="seamark:type" v="beacon_special_purpose" />
+    <tag k="seamark:beacon_special_purpose:colour" v="yellow" />
+  </node>
   <!-- A light in a narrow river inland is within the clearance of its banks. -->
   <node id="28" version="1" lon="0.205" lat="0.0501">
     <tag k="seamark:type" v="light_minor" />

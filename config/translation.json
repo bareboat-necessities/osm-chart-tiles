@@ -417,8 +417,8 @@
       "obelisk": 12, "tower": 17, "wayside_cross": 14, "windmill": 18
     },
     "memorial": {
-      "blue_plaque": 11, "bust": 13, "column": 10, "cross": 14,
-      "obelisk": 12, "plaque": 11, "sculpture": 13, "statue": 13
+      "bust": 13, "column": 10, "cross": 14, "obelisk": 12,
+      "sculpture": 13, "statue": 13
     },
     "tower": {"minaret": 20},
     "towerFunction": {
@@ -426,7 +426,9 @@
       "pagoda": 23, "radar": 32
     },
     "attraction": {"big_wheel": 24},
-    "conspicuity": {"conspicuous": 1, "not_conspicuous": 2}
+    "conspicuity": {"conspicuous": 1, "not_conspicuous": 2},
+    "lighthouseNames": ["lighthouse"],
+    "lighthouseMetres": 50
   },
   "aids": {
     "buoyShape": {
@@ -451,7 +453,30 @@
       [116.9, 7.5, 119.3, 12.6], [119.3, 4.5, 121, 21.3],
       [121, 5, 126.5, 21.3], [126.5, 6, 127, 21.3]
     ],
-    "loneLight": {"landMetres": 20, "structureMetres": 50}
+    "loneLight": {"landMetres": 20, "structureMetres": 50},
+    "specialPurpose": {
+      "firing_danger_area": 1, "target": 2, "marker_ship": 3,
+      "degaussing_range": 4, "barge": 5, "cable": 6, "spoil_ground": 7,
+      "outfall": 8, "odas": 9, "recording": 10, "seaplane_anchorage": 11,
+      "recreation_zone": 12, "mooring": 14, "lanby": 15, "leading": 16,
+      "measured_distance": 17, "notice": 18, "tss": 19, "no_anchoring": 20,
+      "no_berthing": 21, "no_overtaking": 22, "no_two-way_traffic": 23,
+      "no_two_way_traffic": 23, "reduced_wake": 24, "speed_limit": 25,
+      "stop": 26, "warning": 27, "sound_ship_siren": 28,
+      "restricted_vertical_clearance": 29,
+      "restricted_vertical_clearence": 29, "maximum_vessel_draught": 30,
+      "restricted_horizontal_clearance": 31, "strong_current": 32,
+      "berthing": 33, "overhead_power_cable": 34,
+      "channel_edge_gradient": 35, "telephone": 36, "ferry_crossing": 37,
+      "pipeline": 39, "anchorage": 40, "clearing": 41, "control": 42,
+      "diving": 43, "refuge_beacon": 44, "foul_ground": 45, "yachting": 46,
+      "heliport": 47, "gps": 48, "gnss": 48, "seaplane_landing": 49,
+      "no_entry": 50, "work_in_progress": 51, "unknown_purpose": 52,
+      "wellhead": 53, "channel_separation": 54, "marine_farm": 55,
+      "artificial_reef": 56, "ice": 57, "nature_reserve": 58,
+      "fish_aggregating_device": 59, "fad": 59, "wreck": 60, "customs": 61,
+      "causeway": 62, "wave_recorder": 63
+    }
   },
   "buildingClearanceMetres": 100,
   "buildingSiteContainment": true,

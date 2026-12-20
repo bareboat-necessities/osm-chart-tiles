@@ -208,6 +208,8 @@ using Objects = map<string, Object>;
 bool water(const J &);
 bool regionB(const J &, XY);
 bool loneLateralLight(const Object &);
+bool lighthouse(const J &);
+bool bareLight(const Object &);
 bool structure(const string &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
 void trimIsolatedLakes(Geo &, Geo &, const vector<Object *> &,

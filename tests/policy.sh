@@ -105,7 +105,7 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     ($m["n1/LateralBuoy"].links|any(.[];.==["StructureEquipment","n1/LightAllAround/0"])) and
     (a("n7/LateralBuoy")|.colour==[4] and .buoyShape==4 and .["osea:inferred"]==["colour","buoyShape"]) and
     ([.[]|select(.type=="LateralBuoy")|.id|split("/")[0]]|sort)==
-      ["n1","n10","n19","n23","n25","n27","n5","n7","n9"] and
+      ["n1","n10","n19","n23","n25","n27","n35","n5","n7","n9"] and
     $m["n2/LightAllAround/0"] and $m["n3/LightSectored/sectors"] and $m["n4/LightAllAround/0"] and
     $m["n18/LightAllAround/0"] and $m["n22/LightAllAround/0"] and $m["n28/LightAllAround/0"] and
     $m["n26/LightAllAround/1"] and $m["n26/LightAllAround/2"] and
@@ -127,7 +127,16 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     a("n14/Landmark").categoryOfLandmark==[9] and a("n15/Landmark").categoryOfLandmark==[13] and
     a("n16/Landmark").categoryOfLandmark==[7] and
     (a("n21/Landmark")|.categoryOfLandmark==[25] and .visualProminence==1) and
-    (a("n24/Landmark")|.categoryOfLandmark==[20] and .function==[20])'
+    (a("n24/Landmark")|.categoryOfLandmark==[20] and .function==[20]) and
+    (a("n29/Landmark")|.categoryOfLandmark==[17] and .function==[33] and .["osea:inferred"]==["structure"]) and
+    ($m["n29/Landmark"].links|any(.[];.==["StructureEquipment","n29/LightAllAround/0"])) and
+    $m["n31/Landmark"] and ($m["n30/Landmark"]|not) and $m["n30/LightAllAround/0"] and
+    $m["n32/Landmark"] and ($m["n32/LateralBuoy"]|not) and ($m["n35/Landmark"]|not) and
+    all(.[];.id|startswith("n36/")|not) and
+    (a("n33/SpecialPurposeGeneralBuoy")|.categoryOfSpecialPurposeMark==[50] and .colour==[6] and
+      .buoyShape==3 and ."osea:incomplete"==null) and
+    (a("n34/SpecialPurposeGeneralBeacon")|.categoryOfSpecialPurposeMark==[52] and
+      .["osea:inferred"]==["categoryOfSpecialPurposeMark","beaconShape"])'
 mv "$root/translation.saved" "$OSEA_CONFIG/translation.json"
 setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor

@@ -685,6 +685,36 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     else
       reject("context-only");
   }
+  // A light named as a lighthouse stands on one, unless a mapped lighthouse
+  // or another light already promoted this way stands within reach.
+  {
+    double reach = policy.at("landmark").at("lighthouseMetres");
+    vector<const Object *> houses;
+    for (auto *s : structures)
+      if (lighthouse(s->tags) &&
+          std::ranges::any_of(s->roles,
+                              [](auto &r) { return r.kind == "Landmark"; }))
+        houses.push_back(s);
+    for (auto *op : contextObjects) {
+      auto &o = *op;
+      Raw g = o.geometry.get();
+      if (dim(g) != 0 || !bareLight(o) || !lighthouse(o.tags))
+        continue;
+      auto here = metres(g, center);
+      Prepared spot(here.get());
+      double dy = reach / 110000,
+             dx = dy / std::max(.05, cos(o.xy[1] * 0.0174532925199));
+      auto around = pad(o.box, dx, dy);
+      if (std::ranges::any_of(houses, [&](const Object *s) {
+            return touches(extent(s->geometry.get()), around) &&
+                   spot.within(metres(s->geometry.get(), center).get(), reach);
+          }))
+        continue;
+      o.roles.insert(o.roles.begin(), Role{"Landmark", 0, true});
+      houses.push_back(op);
+      structures.push_back(op);
+    }
+  }
   // A single red or green light alone in open water stands on a lateral
   // buoy. Breakwater heads, piers, piles, rocks and separately mapped marks
   // keep the light on its own. The buoy records that it was inferred.
