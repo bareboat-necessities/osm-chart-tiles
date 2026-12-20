@@ -150,8 +150,31 @@ setup '[1,1,1.25,1.25]' -1 -1 1 0.125
 [[ $("$exe" seeds "$fixture/source.osm") == r55 ]]
 window refs source larger
 rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="r55/RestrictedArea"'
-# Freeze a real reference subset without downloading the city extract.
 source tools/sources.sh
+# Downloads retry refused connections, but a missing or oversized file fails at once.
+curl() {
+    local next; next=$(head -n1 "$root/curl-plan"); sed -i 1d "$root/curl-plan"
+    while [[ $1 != -o ]]; do shift; done
+    case $next in
+        ok) printf data > "$2"; printf 200 ;;
+        refused) printf 000; return 7 ;;
+        missing) printf 404; return 22 ;;
+        large) printf 200; return 63 ;;
+    esac
+}
+printf '%s\n' refused refused ok > "$root/curl-plan"
+OSEA_FETCH_WAIT=0 fetch https://example.org/a "$root/download"
+[[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
+for failure in missing large; do
+    printf '%s\n' "$failure" ok > "$root/curl-plan"
+    OSEA_FETCH_WAIT=0 reject fetch https://example.org/a "$root/download"
+    [[ $(cat "$root/curl-plan") == ok ]]
+done
+printf '%s\n' refused ok > "$root/curl-plan"
+OSEA_FETCH_WAIT=1 OSEA_FETCH_WINDOW=0 reject fetch https://example.org/a "$root/download"
+[[ $(cat "$root/curl-plan") == ok ]]
+unset -f curl
+# Freeze a real reference subset without downloading the city extract.
 pbf larger city
 cp "$fixture/source.osm" "$root/test0.osm"
 jq -n --arg primary "$(hash_file "$root/test0.osm")" --arg city "$(hash_file "$root/city.osm.pbf")" \

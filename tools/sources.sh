@@ -4,13 +4,34 @@ set -euo pipefail
 config=${OSEA_CONFIG:-config}
 exe=${OSEA_TRANSLATE:-./osea-translate}
 hash_file() { sha256sum -- "$1" | cut -d' ' -f1; }
+# A mirror can refuse connections for minutes, so keep trying for
+# OSEA_FETCH_WINDOW seconds. Waits start at OSEA_FETCH_WAIT and double to two
+# minutes. A client error other than 408 or 429, or a file over the size limit,
+# will not change, so it fails now.
+download() {
+    local url=$1 part=$2 limit=$3 status code start=$SECONDS
+    local wait=${OSEA_FETCH_WAIT:-30} window=${OSEA_FETCH_WINDOW:-900}
+    while :; do
+        status=$(curl -fLsS --proto '=https' --connect-timeout 20 --retry 3 --retry-all-errors \
+            --retry-max-time 180 --max-time 7200 --max-filesize "$limit" -w '%{http_code}' \
+            -A 'osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)' \
+            -o "$part" "$url") && return 0 || code=$?
+        if [[ $status == 4?? && $status != 408 && $status != 429 ]]; then
+            echo "Download of $url returned HTTP $status" >&2; return 1
+        fi
+        if (( code == 63 )); then echo "Download of $url exceeds $limit bytes" >&2; return 1; fi
+        if (( SECONDS - start + wait > window )); then
+            echo "Download of $url still failing after $((SECONDS - start)) s" >&2; return 1
+        fi
+        echo "Download of $url failed; retrying in $wait s" >&2
+        sleep "$wait"
+        wait=$(( wait * 2 > 120 ? 120 : wait * 2 ))
+    done
+}
 fetch() {
     local url=$1 file=$2 expected=${3:-} limit=${4:-943718400}
     if [[ ! -f $file || -z $expected ]]; then
-        curl -fLsS --proto '=https' --connect-timeout 20 --retry 3 --retry-all-errors \
-            --retry-max-time 180 --max-time 7200 --max-filesize "$limit" \
-            -A 'osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)' \
-            -o "$file.part" "$url" || return 1
+        download "$url" "$file.part" "$limit" || return 1
         if [[ -n $expected && $(hash_file "$file.part") != "$expected" ]]; then
             echo "Input hash mismatch for $url" >&2; return 1
         fi
