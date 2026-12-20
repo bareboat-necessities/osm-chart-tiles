@@ -6,10 +6,9 @@ unsigned lightScale(const J &tags) {
   auto &type = str(tags, "seamark:type");
   if (type == "light_major")
     return 10000000;
-  // A long-range sector on a buoy does not make it a lighthouse.
-  if (type != "lighthouse" && str(tags, "man_made") != "lighthouse" &&
-      str(tags, "building") != "lighthouse" &&
-      str(tags, "seamark:landmark:category") != "lighthouse")
+  // A long-range sector on a buoy does not make it a lighthouse. A light
+  // named as one does.
+  if (!lighthouse(tags))
     return 0;
   unsigned scale = 0;
   for (auto &[key, value] : tags.items()) {
