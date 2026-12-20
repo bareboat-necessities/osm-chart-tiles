@@ -173,6 +173,11 @@ done
 printf '%s\n' refused ok > "$root/curl-plan"
 OSEA_FETCH_WAIT=1 OSEA_FETCH_WINDOW=0 reject fetch https://example.org/a "$root/download"
 [[ $(cat "$root/curl-plan") == ok ]]
+# tools/bands.sh runs fetch in child shells that receive only exported functions.
+printf '%s\n' refused ok > "$root/curl-plan"
+rm "$root/download"
+(export -f fetch hash_file curl; root=$root OSEA_FETCH_WAIT=0 bash -euc 'fetch https://example.org/a "$1"' _ "$root/download")
+[[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
 # Freeze a real reference subset without downloading the city extract.
 pbf larger city
