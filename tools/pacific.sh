@@ -19,9 +19,29 @@ case "$2" in
         jq -r '"sources=\(.sources|keys|tojson)",
           "workers=\(.jobs|to_entries|map({job:.key,inputs:(.value.inputs|join("|"))})|tojson)"' plan.json >> "$GITHUB_OUTPUT"
         ;;
-    route)
+    download)
         bash tools/sources.sh extract plan.json "$3" input.osm.pbf
+        ;;
+    route)
         "$exe" route plan.json "$3" input.osm.pbf routed
+        ;;
+    retries)
+        # List the extracts in SOURCES whose download failed on attempt $3, so
+        # they can move to fresh runners. Routed output wins over a failure
+        # marker after a rerun, and a source with neither is never a success.
+        [[ $GITHUB_RUN_ID =~ ^[0-9]+$ && $3 =~ ^[0-9]+$ ]]
+        listed() {
+            api "actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate --slurp |
+                jq -ce --arg country "$1" --arg n "$2" --argjson inputs "$SOURCES" '
+                    [.[].artifacts[] | select(.expired == false) | .name] as $files |
+                    [$inputs[] as $k |
+                    if $files | index($country+"-pbf-"+$k) then empty
+                    elif $files | index($country+"-retry-"+$n+"-"+$k) then $k
+                    else error("Missing route result for "+$k+" on attempt "+$n) end] | unique'
+        }
+        # Allow for a lag between artifact upload and API visibility.
+        list=$(retry listed "$1" "$3")
+        echo "retry=$list" >> "$GITHUB_OUTPUT"
         ;;
     build)
         bash tools/sources.sh surface cache
