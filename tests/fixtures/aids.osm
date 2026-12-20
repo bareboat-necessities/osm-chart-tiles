@@ -185,6 +185,15 @@
     <tag k="seamark:type" v="beacon_special_purpose" />
     <tag k="seamark:beacon_special_purpose:colour" v="yellow" />
   </node>
+  <!-- A purpose the class cannot carry leaves a mark of unknown purpose. -->
+  <node id="37" version="1" lon="0.24" lat="0.20">
+    <tag k="seamark:type" v="buoy_special_purpose" />
+    <tag k="seamark:buoy_special_purpose:category" v="leading;no_entry" />
+  </node>
+  <node id="38" version="1" lon="0.24" lat="0.22">
+    <tag k="seamark:type" v="buoy_special_purpose" />
+    <tag k="seamark:buoy_special_purpose:category" v="leading" />
+  </node>
   <!-- A light in a narrow river inland is within the clearance of its banks. -->
   <node id="28" version="1" lon="0.205" lat="0.0501">
     <tag k="seamark:type" v="light_minor" />

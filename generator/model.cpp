@@ -1180,7 +1180,13 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     if (k.starts_with("SafeWater"))
       derive("colour", J::array({3, 1}));
     if (k.starts_with("SpecialPurpose")) {
-      auto purpose = codes(category, aids.at("specialPurpose"));
+      // Keep only the purposes the class allows: a buoy cannot be a leading
+      // mark, nor a beacon an ODAS.
+      auto &allowed = bindings.at(k).at("categoryOfSpecialPurposeMark")[2];
+      J purpose = J::array();
+      for (auto &code : codes(category, aids.at("specialPurpose")))
+        if (std::ranges::find(allowed, code) != allowed.end())
+          purpose.push_back(code);
       if (!purpose.empty())
         a["categoryOfSpecialPurposeMark"] = purpose;
       // A mark that states no purpose, or one S-101 cannot express, is a

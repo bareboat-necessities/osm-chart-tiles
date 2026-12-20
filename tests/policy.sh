@@ -136,7 +136,9 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     (a("n33/SpecialPurposeGeneralBuoy")|.categoryOfSpecialPurposeMark==[50] and .colour==[6] and
       .buoyShape==3 and ."osea:incomplete"==null) and
     (a("n34/SpecialPurposeGeneralBeacon")|.categoryOfSpecialPurposeMark==[52] and
-      .["osea:inferred"]==["categoryOfSpecialPurposeMark","beaconShape"])'
+      .["osea:inferred"]==["categoryOfSpecialPurposeMark","beaconShape"]) and
+    a("n37/SpecialPurposeGeneralBuoy").categoryOfSpecialPurposeMark==[50] and
+    (a("n38/SpecialPurposeGeneralBuoy")|.categoryOfSpecialPurposeMark==[52] and ."osea:incomplete"==null)'
 mv "$root/translation.saved" "$OSEA_CONFIG/translation.json"
 setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
