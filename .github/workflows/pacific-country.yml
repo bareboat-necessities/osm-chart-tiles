@@ -144,7 +144,11 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The default success() check also fails on a skipped retry further up the
+    # chain, so require the build's own result instead.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
