@@ -3,6 +3,8 @@
 #include "bands.hpp"
 #include "shore_index.hpp"
 #include <atomic>
+#include <tuple>
+#include <charconv>
 #include <cstring>
 #include <cstdlib>
 #include <fcntl.h>
@@ -400,6 +402,15 @@ std::shared_ptr<Basemap> basemap(const File &cache) {
   return std::make_shared<Basemap>(cache);
 }
 namespace {
+// Source geometries a cell replaces for its own portrayal. The rows can
+// serve further cells, which must see the source again.
+struct Held {
+  vector<std::tuple<Object *, Geo, Box>> held;
+  ~Held() {
+    for (auto &[o, g, b] : held)
+      o->geometry = std::move(g), o->box = b;
+  }
+};
 struct Area {
   Raw src;
   Geo clipped;
@@ -467,6 +478,7 @@ Levels compose(const Basemap &map, Box window, Raw frame,
 Result generate(const Basemap &map, Objects &objects, Box b, double context,
                 const File &out, int level, const File &model = {},
                 const J &lock = J()) try {
+  Held footprints;
   auto start = Clock::now();
   auto stats = report();
   auto cell = rect(b), frame = boundary(cell.get());
@@ -687,6 +699,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
                                             cos(o.xy[1] * 0.0174532925199));
       if (across <= policy.at("landmark").at("lighthouseFootprintMetres")
                         .get<double>()) {
+        footprints.held.emplace_back(&o, std::move(o.geometry), o.box);
         o.geometry = take(GEOSGeom_createPointFromXY_r(ctx(), o.xy[0], o.xy[1]));
         g = o.geometry.get();
         o.box = {o.xy[0], o.xy[1], o.xy[0], o.xy[1]};
@@ -708,6 +721,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   {
     double reach = policy.at("landmark").at("lighthouseMetres");
     vector<Object *> houses;
+    set<Object *> promoted;
     for (auto *s : structures)
       if (lighthouse(s->tags) &&
           std::ranges::any_of(s->roles,
@@ -720,10 +734,16 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
         continue;
       bool named = lighthouse(o.tags);
       double range = str(o.tags, "seamark:type") == "light_major" ? 10 : 0;
+      // A range in plain nautical miles only. Other units stay in the source.
       for (auto &[k, v] : o.tags.items())
-        if (k.starts_with("seamark:light:") && k.ends_with(":range"))
-          range = std::max(range, std::strtod(v.get_ref<const string &>().c_str(),
-                                              nullptr));
+        if (k.starts_with("seamark:light:") && k.ends_with(":range")) {
+          auto &text = v.get_ref<const string &>();
+          double d;
+          auto [end, error] = std::from_chars(
+              text.data(), text.data() + text.size(), d, std::chars_format::fixed);
+          if (error == std::errc() && end == text.data() + text.size())
+            range = std::max(range, d);
+        }
       if (!named && range <= 0)
         continue;
       auto here = metres(g, center);
@@ -732,16 +752,29 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
              dx = dy / std::max(.05, cos(o.xy[1] * 0.0174532925199));
       auto around = pad(o.box, dx, dy);
       bool near = false;
-      for (auto *s : houses)
-        if (s != op && touches(extent(s->geometry.get()), around) &&
-            spot.within(metres(s->geometry.get(), center).get(), reach)) {
-          near = true;
-          s->reach = std::max(s->reach, range);
-        }
+      // The nearest mapped lighthouse is the one the light stands on.
+      Object *host = nullptr;
+      double closest = reach;
+      for (auto *s : houses) {
+        if (s == op || !touches(extent(s->geometry.get()), around))
+          continue;
+        auto there = metres(s->geometry.get(), center);
+        if (!spot.within(there.get(), reach))
+          continue;
+        near = true;
+        double d;
+        check(GEOSDistance_r(ctx(), here.get(), there.get(), &d),
+              "lighthouse distance");
+        if (!promoted.contains(s) && d <= closest)
+          closest = d, host = s;
+      }
+      if (host)
+        host->reach = std::max(host->reach, range);
       if (near || !named)
         continue;
       o.roles.insert(o.roles.begin(), Role{"Landmark", 0, true});
       houses.push_back(op);
+      promoted.insert(op);
       structures.push_back(op);
     }
   }
