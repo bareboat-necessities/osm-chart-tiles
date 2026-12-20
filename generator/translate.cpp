@@ -542,7 +542,8 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   for (auto *o : waters)
     if (o->riverScale == -2)
       minor.push_back(cut(o->geometry.get(), window, frame.get()));
-  if (!minor.empty())
+  bool trimmed = !minor.empty();
+  if (trimmed)
     contextBoundary = minus(contextBoundary.get(), dissolve(std::move(minor)).get());
   auto shore = metres(contextBoundary.get(), center);
   Prepared shoreline(shore.get()), wet(sea.get()), channelsIndex(lines.get());
@@ -690,13 +691,22 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
   if (lone) {
     auto &rule = policy.at("aids").at("loneLight");
     double clearance = rule.at("landMetres"), reach = rule.at("structureMetres");
+    // Clearance counts every bank, including those of rejected minor rivers.
+    Geo banks;
+    std::optional<Prepared> full;
+    if (trimmed) {
+      banks = metres(boundary(land).get(), center);
+      full.emplace(banks.get());
+    }
+    Raw edge = full ? banks.get() : shore.get();
+    const Prepared &coast = full ? *full : shoreline;
     for (auto *op : contextObjects) {
       auto &o = *op;
       Raw g = o.geometry.get();
       if (dim(g) != 0 || !loneLateralLight(o) || !wet.hits(g))
         continue;
       auto here = metres(g, center);
-      if (!empty(shore.get()) && shoreline.within(here.get(), clearance))
+      if (!empty(edge) && coast.within(here.get(), clearance))
         continue;
       Prepared spot(here.get());
       double dy = reach / 110000,

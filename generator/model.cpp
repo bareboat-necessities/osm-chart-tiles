@@ -134,8 +134,40 @@ vector<string> lightColours(const J &t) {
           out.push_back(c);
   return out;
 }
-const string &lightValue(const J &t, const string &field) {
-  return first(t, {"seamark:light:" + field, "seamark:light:1:" + field});
+// Light fields by OpenSeaMap group. Group "0" holds the unnumbered fields,
+// which every numbered light inherits.
+map<string, J> lightGroups(const J &t) {
+  map<string, J> groups;
+  for (auto &[k, v] : t.items())
+    if (k.starts_with("seamark:light:")) {
+      auto field = k.substr(14);
+      auto colon = field.find(':');
+      string id = "0";
+      if (colon != string::npos) {
+        if (!colon || field.find_first_not_of("0123456789") != colon)
+          continue;
+        id = field.substr(0, colon);
+        field.erase(0, colon + 1);
+      }
+      groups[id][field] = v;
+    }
+  return groups;
+}
+// A field of the first light in numeric order, falling back to the
+// unnumbered fields.
+string lightValue(const J &t, const string &field) {
+  auto groups = lightGroups(t);
+  const J *light = nullptr;
+  string id;
+  for (auto &[k, g] : groups)
+    if (k != "0" && (!light || k.size() < id.size() ||
+                     (k.size() == id.size() && k < id))) {
+      light = &g;
+      id = k;
+    }
+  if (light && light->contains(field))
+    return str(*light, field);
+  return groups.contains("0") ? str(groups.at("0"), field) : "";
 }
 } // namespace
 // An explicit system tag wins. Otherwise the position decides between IALA
@@ -183,6 +215,9 @@ bool loneLateralLight(const Object &o) {
     light |= r.kind == "light";
   }
   if (!light)
+    return false;
+  auto groups = lightGroups(t);
+  if (std::ranges::count_if(groups, [](auto &g) { return g.first != "0"; }) > 1)
     return false;
   for (auto &[k, v] : t.items())
     if (k.starts_with("seamark:light:") &&
@@ -730,20 +765,7 @@ J codes(const string &s, const J &dict) {
   return out;
 }
 void lights(const J &t, vector<Component> &out) {
-  map<string, J> groups;
-  for (auto &[k, v] : t.items())
-    if (k.starts_with("seamark:light:")) {
-      auto field = k.substr(14);
-      auto colon = field.find(':');
-      string id = "0";
-      if (colon != string::npos) {
-        if (!colon || field.find_first_not_of("0123456789") != colon)
-          continue;
-        id = field.substr(0, colon);
-        field.erase(0, colon + 1);
-      }
-      groups[id][field] = v;
-    }
+  auto groups = lightGroups(t);
   if (groups.empty())
     groups["0"] = J::object();
   J sectors = J::array();
@@ -866,10 +888,12 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
   out.push_back({k, {}});
   auto &a = out.back().attrs;
   auto &inferred = out.back().inferred;
-  string m = "seamark:" + str(t, "seamark:type") + ":";
+  auto &type = str(t, "seamark:type");
+  string m = "seamark:" + type + ":";
   // A light type can sit on a node that also carries a buoy or beacon
-  // attribute group. Read the group that belongs to this class.
-  if (!prefix(t, m))
+  // attribute group. The mark reads its own group, not the light's.
+  if (!prefix(t, m) ||
+      (mark(k) && one(type, {"light", "light_minor", "light_major"})))
     for (auto &[n, kind] : policy.at("marks").items())
       if (kind == k && prefix(t, "seamark:" + n + ":")) {
         m = "seamark:" + n + ":";
@@ -1114,10 +1138,10 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
           cat = i + 1;
       if (!cat && tops.contains(top))
         cat = tops.at(top);
-      auto &ch = lightValue(t, "character");
+      auto ch = lightValue(t, "character");
       if (!cat && (ch.starts_with("Q") || ch.starts_with("VQ") ||
                    ch.starts_with("UQ"))) {
-        auto &group = lightValue(t, "group");
+        auto group = lightValue(t, "group");
         cat = group.empty()             ? 1
               : group.starts_with("3") ? 2
               : group.starts_with("6") ? 3

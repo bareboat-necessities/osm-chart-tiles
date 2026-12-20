@@ -82,6 +82,17 @@ rows '([.[]|select(.type=="osea:CableCrossing")]|length)==3 and
     ([.[]|select(.id|startswith("n13/"))]|length==1 and
       .[0].type=="osea:SubmarineCablePoint" and .[0].paths==[[0,1200000,1100000]] and
       .[0].attributes.featureName[0].name=="Ladoga" and .[0].source["seamark:type"]=="cable_submarine")'
+# The production region B boxes keep known ports on the right side.
+expect '. as $c | def b: . as $p | any($c.aids.regionB[];
+      $p[0]>=.[0] and $p[0]<.[2] and $p[1]>=.[1] and $p[1]<.[3]);
+    all([139.65,35.45],[127.68,26.21],[142.19,27.09],[129.3,34.2],[141.68,45.42],
+        [145.58,43.33],[129.04,35.1],[124.68,37.97],[128.6,38.2],[120.95,14.58],
+        [125.6,7.07],[-80.13,25.77],[-157.87,21.3],[-43.17,-22.9],[-52.7,47.56],
+        [-68.5,63.75],[-165.4,64.5],[-170.7,-14.27],[144.75,13.45];b) and
+    all([-25.67,37.74],[-25.06,17.02],[-21.9,64.15],[-51.7,64.18],[-68.75,76.53],
+        [-173.23,64.42],[-149.57,-17.53],[-171.76,-13.83],[-175.2,-21.13],
+        [131.9,43.1],[122.7,37.4],[121.5,31.2],[125.4,38.73],[127.6,39.83],
+        [120.27,22.6],[126.59,5.56],[125.48,4.73];b|not)' "$OSEA_CONFIG/translation.json"
 # Region B covers the eastern tile in this policy only.
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125
 jq '.aids.regionB=[[0.25,0,0.5,0.25]]' "$OSEA_CONFIG/translation.json" > "$root/translation.json"
@@ -93,9 +104,14 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     $b["osea:inferred"]==["structure","categoryOfLateralMark","colour","buoyShape"] and $m["n1/LateralBuoy"].owner and
     ($m["n1/LateralBuoy"].links|any(.[];.==["StructureEquipment","n1/LightAllAround/0"])) and
     (a("n7/LateralBuoy")|.colour==[4] and .buoyShape==4 and .["osea:inferred"]==["colour","buoyShape"]) and
-    ([.[]|select(.type=="LateralBuoy")|.id|split("/")[0]]|sort)==["n1","n10","n19","n23","n5","n7","n9"] and
+    ([.[]|select(.type=="LateralBuoy")|.id|split("/")[0]]|sort)==
+      ["n1","n10","n19","n23","n25","n27","n5","n7","n9"] and
     $m["n2/LightAllAround/0"] and $m["n3/LightSectored/sectors"] and $m["n4/LightAllAround/0"] and
-    $m["n18/LightAllAround/0"] and $m["n22/LightAllAround/0"] and
+    $m["n18/LightAllAround/0"] and $m["n22/LightAllAround/0"] and $m["n28/LightAllAround/0"] and
+    $m["n26/LightAllAround/1"] and $m["n26/LightAllAround/2"] and
+    (a("n25/LateralBuoy")|.categoryOfLateralMark==1 and .colour==[3] and .buoyShape==2 and
+      .["osea:inferred"]==null) and
+    (a("n27/LateralBuoy")|.categoryOfLateralMark==3 and .colour==[3,4,3]) and
     (a("n5/LateralBuoy")|.categoryOfLateralMark==2 and .colour==[3] and .buoyShape==1) and
     (a("n9/LateralBuoy")|.categoryOfLateralMark==4 and .colour==[3,4,3]) and
     (a("n23/LateralBuoy")|.categoryOfLateralMark==1 and .colour==[4]) and

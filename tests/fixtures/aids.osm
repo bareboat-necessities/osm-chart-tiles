@@ -113,4 +113,42 @@
     <tag k="seamark:landmark:category" v="spire" />
     <tag k="seamark:landmark:function" v="church" />
   </node>
+  <!-- A light type on an explicitly mapped buoy keeps the buoy's own tags. -->
+  <node id="25" version="1" lon="0.10" lat="0.22">
+    <tag k="seamark:type" v="light" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:buoy_lateral:colour" v="red" />
+    <tag k="seamark:buoy_lateral:shape" v="can" />
+  </node>
+  <!-- Two lights on one node stand on a structure, not a buoy. -->
+  <node id="26" version="1" lon="0.12" lat="0.22">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:1:colour" v="red" />
+    <tag k="seamark:light:1:character" v="Fl" />
+    <tag k="seamark:light:2:colour" v="red" />
+    <tag k="seamark:light:2:character" v="F" />
+  </node>
+  <!-- A lone light numbered 2 keeps its composite group. -->
+  <node id="27" version="1" lon="0.14" lat="0.22">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:2:colour" v="red" />
+    <tag k="seamark:light:2:character" v="Fl" />
+    <tag k="seamark:light:2:group" v="2+1" />
+  </node>
+  <!-- A light in a narrow river inland is within the clearance of its banks. -->
+  <node id="28" version="1" lon="0.205" lat="0.0501">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="green" />
+  </node>
+  <node id="40" version="1" lon="0.20" lat="0.05" />
+  <node id="41" version="1" lon="0.21" lat="0.05" />
+  <node id="42" version="1" lon="0.21" lat="0.0502" />
+  <node id="43" version="1" lon="0.20" lat="0.0502" />
+  <way id="101" version="1">
+    <nd ref="40" /><nd ref="41" /><nd ref="42" /><nd ref="43" /><nd ref="40" />
+    <tag k="natural" v="water" />
+    <tag k="water" v="river" />
+  </way>
 </osm>
