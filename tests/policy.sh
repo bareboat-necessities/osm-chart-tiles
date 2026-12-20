@@ -114,7 +114,7 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     ($m["n1/LateralBuoy"].links|any(.[];.==["StructureEquipment","n1/LightAllAround/0"])) and
     (a("n7/LateralBuoy")|.colour==[4] and .buoyShape==4 and .["osea:inferred"]==["colour","buoyShape"]) and
     ([.[]|select(.type=="LateralBuoy")|.id|split("/")[0]]|sort)==
-      ["n1","n10","n19","n23","n25","n27","n35","n44","n5","n57","n59","n7","n9"] and
+      ["n1","n10","n19","n23","n25","n27","n35","n44","n5","n57","n59","n7","n82","n9"] and
     $m["n2/LightAllAround/0"] and $m["n3/LightSectored/sectors"] and $m["n4/LightAllAround/0"] and
     $m["n18/LightAllAround/0"] and $m["n22/LightAllAround/0"] and $m["n28/LightAllAround/0"] and
     $m["n26/LightAllAround/1"] and $m["n26/LightAllAround/2"] and
@@ -133,7 +133,21 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     (a("n55/CardinalBeacon")|.categoryOfCardinalMark==2 and .colour==[2,6,2] and .beaconShape==5 and
       .["osea:inferred"]==["class","beaconShape"]) and ($m["n55/SpecialPurposeGeneralBeacon"]|not) and
     (a("n56/IsolatedDangerBuoy")|.colour==[2,3,2] and .buoyShape==4 and
-      .["osea:inferred"]==["class","buoyShape"]) and ($m["n56/CardinalBuoy"]|not) and
+      .topmark=={"colour":[2],"topmarkDaymarkShape":4} and
+      .["osea:inferred"]==["class","buoyShape","topmark"]) and ($m["n56/CardinalBuoy"]|not) and
+    (a("n80/CardinalBeacon")|.categoryOfCardinalMark==1 and .colour==[2,6] and .beaconShape==5 and
+      .topmark=={"colour":[2],"topmarkDaymarkShape":13} and
+      .["osea:inferred"]==["colour","beaconShape","topmark"]) and
+    (a("n80/LightAllAround/0")|.colour==[1] and .["osea:inferred"]==["colour"]) and
+    (a("n81/CardinalBuoy")|.categoryOfCardinalMark==2 and .colour==[2,6,2] and
+      .topmark.topmarkDaymarkShape==11 and .["osea:inferred"]==["categoryOfCardinalMark","buoyShape"]) and
+    (a("n81/LightAllAround/0")|.colour==[1] and .["osea:inferred"]==null) and
+    (a("n82/LateralBuoy")|.categoryOfLateralMark==1 and .colour==[3] and
+      .["osea:inferred"]==["categoryOfLateralMark","colour","buoyShape"]) and
+    (a("n83/LateralBeacon")|.categoryOfLateralMark==1 and .colour==[3] and .beaconShape==1 and
+      .["osea:inferred"]==["colour"]) and
+    (a("n83/LightAllAround/0")|.colour==[3] and .["osea:inferred"]==["colour"]) and
+    (a("n84/SafeWaterBuoy")|.colour==[3,1] and .topmark=={"colour":[3],"topmarkDaymarkShape":3}) and
     (a("n57/LateralBuoy")|.categoryOfLateralMark==2 and .colour==[4] and .buoyShape==1 and
       .["osea:inferred"]==["class","buoyShape"]) and
     (a("n50/Landmark")|.categoryOfLandmark==[17] and .function==[33] and .colour==[1,3]) and

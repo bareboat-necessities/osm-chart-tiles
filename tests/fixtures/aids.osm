@@ -245,6 +245,39 @@
     <tag k="seamark:buoy_special_purpose:category" v="starboard" />
     <tag k="seamark:buoy_special_purpose:colour" v="green" />
   </node>
+  <!-- A beacon tagged with the group of a buoy of its system reads that
+       group. A cardinal mark without a topmark carries the one its quadrant
+       prescribes, and a light without a colour on a mark shows the colour
+       of the mark's system. -->
+  <node id="80" version="1" lon="0.02" lat="0.23">
+    <tag k="seamark:type" v="beacon_cardinal" />
+    <tag k="seamark:buoy_cardinal:category" v="north" />
+    <tag k="seamark:light:character" v="Q" />
+  </node>
+  <!-- Colours, topmark and light that agree outweigh a tagged quadrant. -->
+  <node id="81" version="1" lon="0.04" lat="0.23">
+    <tag k="seamark:type" v="buoy_cardinal" />
+    <tag k="seamark:buoy_cardinal:category" v="south" />
+    <tag k="seamark:buoy_cardinal:colour" v="black;yellow;black" />
+    <tag k="seamark:topmark:shape" v="2 cones base together" />
+    <tag k="seamark:light:character" v="Q" />
+    <tag k="seamark:light:group" v="3" />
+    <tag k="seamark:light:colour" v="white" />
+  </node>
+  <!-- CEVNI marks the right side of a fairway as region A marks port. -->
+  <node id="82" version="1" lon="0.06" lat="0.23">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:category" v="danger_right" />
+  </node>
+  <node id="83" version="1" lon="0.08" lat="0.23">
+    <tag k="seamark:type" v="beacon_lateral" />
+    <tag k="seamark:beacon_lateral:category" v="port" />
+    <tag k="seamark:beacon_lateral:shape" v="mast" />
+    <tag k="seamark:light:character" v="Fl" />
+  </node>
+  <node id="84" version="1" lon="0.10" lat="0.23">
+    <tag k="seamark:type" v="buoy_safe_water" />
+  </node>
   <!-- An imported lighthouse describes its tower as a special purpose beacon
        group. The tower is the lighthouse, not a separate beacon. -->
   <node id="50" version="1" lon="0.012" lat="0.124">
