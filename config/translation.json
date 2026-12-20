@@ -336,15 +336,27 @@
   },
   "rhythm": {
     "Al": 28,
+    "Al.FFl": 29,
+    "Al.Fl": 19,
+    "Al.LFl": 18,
+    "Al.Oc": 17,
     "F": 1,
+    "FFl": 13,
+    "FLFl": 16,
     "Fl": 2,
+    "FlLFl": 14,
+    "IUQ": 11,
     "Iso": 7,
     "LFl": 3,
     "Mo": 12,
     "Oc": 8,
+    "OcFl": 15,
     "Q": 4,
+    "Q+LFl": 25,
     "UQ": 6,
-    "VQ": 5
+    "UQ+LFl": 27,
+    "VQ": 5,
+    "VQ+LFl": 26
   },
   "shore": {
     "breakwater": 1,
@@ -370,6 +382,68 @@
     "sphere": 3,
     "square": 19,
     "x-shape": 7
+  },
+  "landmark": {
+    "seamark": {
+      "cairn": 1, "cemetery": 2, "chimney": 3, "dish_aerial": 4,
+      "flagstaff": 5, "flare_stack": 6, "mast": 7, "windsock": 8,
+      "monument": 9, "column": 10, "memorial": 11, "obelisk": 12,
+      "statue": 13, "cross": 14, "dome": 15, "radar_scanner": 16,
+      "tower": 17, "windmill": 18, "spire": 20, "minaret": 20,
+      "boulder": 21
+    },
+    "function": {
+      "harbour_master": 2, "custom": 3, "health": 4, "hospital": 5,
+      "post_office": 6, "hotel": 7, "railway_station": 8,
+      "police_station": 9, "water-police_station": 10, "pilot_office": 11,
+      "pilot_lookout": 12, "bank": 13, "district_control": 14,
+      "transit_shed": 15, "factory": 16, "power_station": 17,
+      "administrative": 18, "educational": 19, "church": 20, "chapel": 21,
+      "temple": 22, "pagoda": 23, "shinto_shrine": 24,
+      "buddhist_temple": 25, "mosque": 26, "marabout": 27, "lookout": 28,
+      "communication": 29, "television": 30, "radio": 31, "radar": 32,
+      "light_support": 33, "microwave": 34, "cooling": 35,
+      "observation": 36, "time_ball": 37, "timeball": 37, "clock": 38,
+      "control": 39, "airship_mooring": 40, "stadium": 41,
+      "bus_station": 42
+    },
+    "man_made": {
+      "chimney": 3, "communication_tower": 17, "communications_tower": 17,
+      "flagpole": 5, "flare": 6, "lighthouse": 17, "mast": 7,
+      "obelisk": 12, "torii": 25, "tower": 17, "windmill": 18
+    },
+    "historic": {
+      "lighthouse": 17, "martello_tower": 17, "memorial": 9, "monument": 9,
+      "obelisk": 12, "tower": 17, "wayside_cross": 14, "windmill": 18
+    },
+    "memorial": {
+      "blue_plaque": 11, "bust": 13, "column": 10, "cross": 14,
+      "obelisk": 12, "plaque": 11, "sculpture": 13, "statue": 13
+    },
+    "tower": {"minaret": 20},
+    "towerFunction": {
+      "clock": 38, "communication": 29, "cooling": 35, "observation": 36,
+      "pagoda": 23, "radar": 32
+    },
+    "attraction": {"big_wheel": 24},
+    "conspicuity": {"conspicuous": 1, "not_conspicuous": 2}
+  },
+  "aids": {
+    "buoyShape": {
+      "Lateral": 4, "Cardinal": 4, "IsolatedDanger": 4, "SafeWater": 3,
+      "SpecialPurposeGeneral": 3, "EmergencyWreckMarking": 4,
+      "Installation": 7, "Mooring": 6
+    },
+    "litBuoyShape": 4,
+    "beaconShape": 1,
+    "litBeaconShape": 3,
+    "regionB": [
+      [-180, -60, -25, 59.5], [-180, 59.5, -58, 90], [172, 50, 180, 56],
+      [122.5, 20, 145.3, 45.6], [145.3, 42.9, 146.2, 43.55],
+      [124, 32.9, 132, 38.7], [116.9, 7.5, 119.3, 12.6],
+      [119.3, 4.5, 127, 21.3]
+    ],
+    "loneLight": {"landMetres": 20, "structureMetres": 50}
   },
   "buildingClearanceMetres": 100,
   "buildingSiteContainment": true,

@@ -1,0 +1,116 @@
+<osm version="0.6">
+  <!-- Region A, west of 0.25 E. Land lies south of 0.125 N. -->
+  <node id="1" version="1" lon="0.10" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="red" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:period" v="4" />
+  </node>
+  <node id="7" version="1" lon="0.12" lat="0.20">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:buoy_lateral:system" v="iala-b" />
+    <tag k="seamark:light:colour" v="green" />
+  </node>
+  <node id="20" version="1" lon="0.14" lat="0.20" />
+  <node id="2" version="1" lon="0.141" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="green" />
+  </node>
+  <way id="100" version="1">
+    <nd ref="20" />
+    <nd ref="2" />
+    <tag k="man_made" v="breakwater" />
+  </way>
+  <node id="3" version="1" lon="0.15" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:1:colour" v="red" />
+    <tag k="seamark:light:1:sector_start" v="10" />
+    <tag k="seamark:light:1:sector_end" v="90" />
+  </node>
+  <node id="4" version="1" lon="0.10" lat="0.10">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="green" />
+  </node>
+  <node id="18" version="1" lon="0.16" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="red" />
+  </node>
+  <node id="19" version="1" lon="0.16004" lat="0.20">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:category" v="port" />
+    <tag k="seamark:buoy_lateral:colour" v="red" />
+  </node>
+  <node id="22" version="1" lon="0.18" lat="0.12508">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="red" />
+  </node>
+  <!-- Region B, east of 0.25 E in the test policy. -->
+  <node id="5" version="1" lon="0.30" lat="0.20">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:colour" v="red" />
+  </node>
+  <node id="9" version="1" lon="0.32" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="red" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:group" v="2+1" />
+  </node>
+  <node id="23" version="1" lon="0.34" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="green" />
+  </node>
+  <node id="10" version="1" lon="0.36" lat="0.20">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:buoy_lateral:category" v="starboard" />
+    <tag k="seamark:buoy_lateral:colour" v="red" />
+    <tag k="seamark:light:colour" v="red" />
+  </node>
+  <node id="6" version="1" lon="0.38" lat="0.20">
+    <tag k="seamark:type" v="beacon_isolated_danger" />
+  </node>
+  <node id="8" version="1" lon="0.40" lat="0.20">
+    <tag k="seamark:type" v="buoy_cardinal" />
+    <tag k="seamark:topmark:shape" v="2 cones down" />
+    <tag k="seamark:light:character" v="Q+LFl" />
+    <tag k="seamark:light:group" v="6" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:radar_transponder:category" v="racon" />
+  </node>
+  <!-- Shore landmarks. -->
+  <node id="11" version="1" lon="0.05" lat="0.124">
+    <tag k="man_made" v="chimney" />
+  </node>
+  <node id="12" version="1" lon="0.06" lat="0.124">
+    <tag k="man_made" v="tower" />
+    <tag k="tower:type" v="communication" />
+  </node>
+  <node id="13" version="1" lon="0.07" lat="0.124">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="white" />
+  </node>
+  <node id="14" version="1" lon="0.08" lat="0.1245">
+    <tag k="historic" v="memorial" />
+    <tag k="memorial" v="stele" />
+    <tag k="name" v="Stele" />
+  </node>
+  <node id="15" version="1" lon="0.085" lat="0.1245">
+    <tag k="historic" v="memorial" />
+    <tag k="memorial" v="statue" />
+    <tag k="name" v="Statue" />
+  </node>
+  <node id="16" version="1" lon="0.09" lat="0.124">
+    <tag k="man_made" v="mast" />
+  </node>
+  <node id="21" version="1" lon="0.095" lat="0.1245">
+    <tag k="man_made" v="torii" />
+    <tag k="name" v="Torii" />
+    <tag k="seamark:landmark:conspicuity" v="conspicuous" />
+  </node>
+  <node id="24" version="1" lon="0.11" lat="0.124">
+    <tag k="seamark:type" v="landmark" />
+    <tag k="seamark:landmark:category" v="spire" />
+    <tag k="seamark:landmark:function" v="church" />
+  </node>
+</osm>

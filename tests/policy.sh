@@ -82,6 +82,37 @@ rows '([.[]|select(.type=="osea:CableCrossing")]|length)==3 and
     ([.[]|select(.id|startswith("n13/"))]|length==1 and
       .[0].type=="osea:SubmarineCablePoint" and .[0].paths==[[0,1200000,1100000]] and
       .[0].attributes.featureName[0].name=="Ladoga" and .[0].source["seamark:type"]=="cable_submarine")'
+# Region B covers the eastern tile in this policy only.
+setup '[0,0,0.5,0.25]' -1 -1 1 0.125
+jq '.aids.regionB=[[0.25,0,0.5,0.25]]' "$OSEA_CONFIG/translation.json" > "$root/translation.json"
+cp "$OSEA_CONFIG/translation.json" "$root/translation.saved"
+mv "$root/translation.json" "$OSEA_CONFIG/translation.json"
+window aids aids
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    a("n1/LateralBuoy") as $b | $b.categoryOfLateralMark==1 and $b.colour==[3] and $b.buoyShape==4 and
+    $b["osea:inferred"]==["structure","categoryOfLateralMark","colour","buoyShape"] and $m["n1/LateralBuoy"].owner and
+    ($m["n1/LateralBuoy"].links|any(.[];.==["StructureEquipment","n1/LightAllAround/0"])) and
+    (a("n7/LateralBuoy")|.colour==[4] and .buoyShape==4 and .["osea:inferred"]==["colour","buoyShape"]) and
+    ([.[]|select(.type=="LateralBuoy")|.id|split("/")[0]]|sort)==["n1","n10","n19","n23","n5","n7","n9"] and
+    $m["n2/LightAllAround/0"] and $m["n3/LightSectored/sectors"] and $m["n4/LightAllAround/0"] and
+    $m["n18/LightAllAround/0"] and $m["n22/LightAllAround/0"] and
+    (a("n5/LateralBuoy")|.categoryOfLateralMark==2 and .colour==[3] and .buoyShape==1) and
+    (a("n9/LateralBuoy")|.categoryOfLateralMark==4 and .colour==[3,4,3]) and
+    (a("n23/LateralBuoy")|.categoryOfLateralMark==1 and .colour==[4]) and
+    (a("n10/LateralBuoy")|.categoryOfLateralMark==2 and .colour==[3] and .["osea:inferred"]==["buoyShape"]) and
+    (a("n6/IsolatedDangerBeacon")|.colour==[2,3,2] and .beaconShape==1 and ."osea:incomplete"==null) and
+    (a("n8/CardinalBuoy")|.categoryOfCardinalMark==3 and .colour==[6,2] and .buoyShape==4) and
+    a("n8/RadarTransponderBeacon").categoryOfRadarTransponderBeacon==2 and
+    $m["n8/LightAllAround/0"].attributes.rhythmOfLight.lightCharacteristic==25 and
+    a("n11/Landmark").categoryOfLandmark==[3] and
+    (a("n12/Landmark")|.categoryOfLandmark==[17] and .function==[29]) and
+    (a("n13/Landmark")|.categoryOfLandmark==[17] and .function==[33]) and
+    ($m["n13/Landmark"].links|any(.[];.==["StructureEquipment","n13/LightAllAround/0"])) and
+    a("n14/Landmark").categoryOfLandmark==[9] and a("n15/Landmark").categoryOfLandmark==[13] and
+    a("n16/Landmark").categoryOfLandmark==[7] and
+    (a("n21/Landmark")|.categoryOfLandmark==[25] and .visualProminence==1) and
+    (a("n24/Landmark")|.categoryOfLandmark==[20] and .function==[20])'
+mv "$root/translation.saved" "$OSEA_CONFIG/translation.json"
 setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
 rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and
