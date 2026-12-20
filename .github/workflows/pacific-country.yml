@@ -41,33 +41,43 @@ jobs:
   route:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix:
-        source: ${{ fromJSON(needs.plan.outputs.sources) }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.country }}-plan
-      - run: bash tools/native-runtime.sh
-      - run: bash tools/pacific.sh "$COUNTRY" route "$SOURCE"
-        env:
-          SOURCE: ${{ matrix.source }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ inputs.country }}-pbf-${{ matrix.source }}
-          path: routed/
-          compression-level: 1
-          retention-days: 7
-          overwrite: true
-          if-no-files-found: error
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.plan.outputs.sources }}
+      attempt: 1
+  retry:
+    needs: route
+    if: needs.route.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.route.outputs.retry }}
+      attempt: 2
+  last-try:
+    needs: retry
+    if: needs.retry.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.retry.outputs.retry }}
+      attempt: 3
   build:
-    needs: [plan, route]
+    needs: [plan, route, retry, last-try]
+    # Skipped retries mean every extract was downloaded earlier.
+    if: >-
+      !cancelled() && needs.route.result == 'success' &&
+      contains(fromJSON('["success","skipped"]'), needs.retry.result) &&
+      contains(fromJSON('["success","skipped"]'), needs.last-try.result)
     permissions:
       actions: read
       contents: read
@@ -134,7 +144,11 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # The default success() check also fails on a skipped retry further up the
+    # chain, so require the build's own result instead.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
