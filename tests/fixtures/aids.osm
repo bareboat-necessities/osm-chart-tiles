@@ -212,6 +212,111 @@
     <tag k="name" v="North Head Lighthouse" />
     <tag k="seamark:light:colour" v="white" />
   </node>
+  <!-- A lateral buoy with only its colour takes the category and shape of
+       that colour. -->
+  <node id="59" version="1" lon="0.10" lat="0.24">
+    <tag k="seamark:type" v="buoy_lateral" />
+    <tag k="seamark:buoy_lateral:colour" v="green" />
+  </node>
+  <!-- A beacon without a shape is a pile beacon, which shows its colour. -->
+  <node id="58" version="1" lon="0.08" lat="0.24">
+    <tag k="seamark:type" v="beacon_lateral" />
+    <tag k="seamark:beacon_lateral:category" v="starboard" />
+    <tag k="seamark:beacon_lateral:colour" v="green" />
+    <tag k="seamark:topmark:shape" v="cone, point up" />
+  </node>
+  <!-- Marks typed with another system take the class their own category or
+       colours state. -->
+  <node id="55" version="1" lon="0.06" lat="0.24">
+    <tag k="seamark:type" v="beacon_special_purpose" />
+    <tag k="seamark:beacon_special_purpose:category" v="east" />
+    <tag k="seamark:beacon_special_purpose:colour" v="black;yellow;black" />
+    <tag k="seamark:topmark:shape" v="2 cones base together" />
+  </node>
+  <node id="56" version="1" lon="0.04" lat="0.24">
+    <tag k="seamark:type" v="buoy_cardinal" />
+    <tag k="seamark:buoy_cardinal:colour" v="black;red;black" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:group" v="2" />
+  </node>
+  <node id="57" version="1" lon="0.02" lat="0.24">
+    <tag k="seamark:type" v="buoy_special_purpose" />
+    <tag k="seamark:buoy_special_purpose:category" v="starboard" />
+    <tag k="seamark:buoy_special_purpose:colour" v="green" />
+  </node>
+  <!-- An imported lighthouse describes its tower as a special purpose beacon
+       group. The tower is the lighthouse, not a separate beacon. -->
+  <node id="50" version="1" lon="0.012" lat="0.124">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Tower Group Lighthouse" />
+    <tag k="seamark:type" v="light_major" />
+    <tag k="seamark:beacon_special_purpose:colour" v="white;red" />
+    <tag k="seamark:beacon_special_purpose:shape" v="tower" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:range" v="22" />
+  </node>
+  <node id="51" version="1" lon="0.016" lat="0.124">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:name" v="Bay Point" />
+    <tag k="wikipedia" v="en:Bay Point Lighthouse" />
+    <tag k="seamark:beacon_special_purpose:colour" v="white" />
+    <tag k="seamark:beacon_special_purpose:shape" v="tower" />
+    <tag k="seamark:light:colour" v="white" />
+  </node>
+  <!-- Lighthouse footprints are charted at a point. A light mapped beside
+       one lends it the light's scale. -->
+  <node id="60" version="1" lon="0.0500" lat="0.1238" />
+  <node id="61" version="1" lon="0.0501" lat="0.1238" />
+  <node id="62" version="1" lon="0.0501" lat="0.1239" />
+  <node id="63" version="1" lon="0.0500" lat="0.1239" />
+  <way id="102" version="1">
+    <nd ref="60" /><nd ref="61" /><nd ref="62" /><nd ref="63" /><nd ref="60" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Footprint Lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:colour" v="white" />
+  </way>
+  <node id="64" version="1" lon="0.0550" lat="0.1238" />
+  <node id="65" version="1" lon="0.0551" lat="0.1238" />
+  <node id="66" version="1" lon="0.0551" lat="0.1239" />
+  <node id="67" version="1" lon="0.0550" lat="0.1239" />
+  <way id="103" version="1">
+    <nd ref="64" /><nd ref="65" /><nd ref="66" /><nd ref="67" /><nd ref="64" />
+    <tag k="building" v="lighthouse" />
+    <tag k="name" v="Plain Lighthouse" />
+  </way>
+  <node id="68" version="1" lon="0.0600" lat="0.1238" />
+  <node id="69" version="1" lon="0.0601" lat="0.1238" />
+  <node id="70" version="1" lon="0.0601" lat="0.1239" />
+  <node id="71" version="1" lon="0.0600" lat="0.1239" />
+  <way id="104" version="1">
+    <nd ref="68" /><nd ref="69" /><nd ref="70" /><nd ref="71" /><nd ref="68" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Island Lighthouse" />
+  </way>
+  <node id="52" version="1" lon="0.06016" lat="0.12385">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:name" v="Island" />
+    <tag k="wikipedia" v="en:Island Lighthouse" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:range" v="20" />
+  </node>
+  <!-- Plaques are too small to be landmarks under any historic value. -->
+  <node id="53" version="1" lon="0.117" lat="0.1245">
+    <tag k="historic" v="monument" />
+    <tag k="memorial" v="plaque" />
+    <tag k="name" v="Monument Plaque" />
+  </node>
+  <node id="54" version="1" lon="0.119" lat="0.1245">
+    <tag k="historic" v="memorial" />
+    <tag k="memorial:type" v="plaque" />
+    <tag k="name" v="Old Plaque" />
+  </node>
   <!-- A light in a narrow river inland is within the clearance of its banks. -->
   <node id="28" version="1" lon="0.205" lat="0.0501">
     <tag k="seamark:type" v="light_minor" />

@@ -163,9 +163,51 @@ string lightValue(const J &t, const string &field) {
     return str(*light, field);
   return groups.contains("0") ? str(groups.at("0"), field) : "";
 }
+// The mark class of an OpenSeaMap attribute group. A group typed with the
+// wrong system takes the class its own category or colours state: a
+// special purpose beacon in the east category is a cardinal beacon, and a
+// black-red-black cardinal buoy without a cardinal category marks an
+// isolated danger.
+string markClass(const J &t, const string &group) {
+  auto &marks = policy.at("marks");
+  if (!marks.contains(group))
+    return "";
+  string kind = marks.at(group);
+  bool buoy = kind.ends_with("Buoy");
+  if (!buoy && !kind.ends_with("Beacon"))
+    return kind;
+  string family = kind.substr(0, kind.size() - (buoy ? 4 : 6)),
+         form = buoy ? "Buoy" : "Beacon";
+  if (!one(family, {"Lateral", "Cardinal", "SpecialPurposeGeneral",
+                    "IsolatedDanger", "SafeWater"}))
+    return kind;
+  string key = "seamark:" + group + ":";
+  auto &category = str(t, key + "category");
+  if (one(category, {"north", "east", "south", "west"}))
+    return "Cardinal" + form;
+  if (one(category, {"port", "starboard", "preferred_channel_port",
+                     "preferred_channel_starboard"}))
+    return "Lateral" + form;
+  if (family == "Cardinal" &&
+      (split(str(t, key + "colour")) ==
+           vector<string>{"black", "red", "black"} ||
+       str(t, "seamark:topmark:shape") == "2 spheres"))
+    return "IsolatedDanger" + form;
+  return kind;
+}
 } // namespace
-// A light whose name calls it a lighthouse stands on one. Buoys and beacons
-// keep their own type whatever their name says.
+// Imported lights describe the tower they stand on as a special purpose
+// beacon group holding only its colour, shape, construction or height.
+// Such a group states no purpose and carries no topmark.
+bool towerGroup(const J &t) {
+  return one(str(t, "seamark:type"), {"", "light", "light_minor", "light_major"}) &&
+         prefix(t, "seamark:beacon_special_purpose:") &&
+         !t.contains("seamark:beacon_special_purpose:category") &&
+         !prefix(t, "seamark:topmark:");
+}
+// A light whose name, or the article it links to, calls it a lighthouse
+// stands on one. Buoys and beacons keep their own type whatever their name
+// says.
 bool lighthouse(const J &t) {
   auto &type = str(t, "seamark:type");
   if (str(t, "man_made") == "lighthouse" ||
@@ -177,13 +219,17 @@ bool lighthouse(const J &t) {
     return false;
   if (!one(type, {"", "light", "light_minor", "light_major"}))
     return false;
+  bool tower = towerGroup(t);
   for (auto &[k, v] : t.items())
-    if (k.starts_with("seamark:buoy_") || k.starts_with("seamark:beacon_") ||
+    if (k.starts_with("seamark:buoy_") ||
+        (k.starts_with("seamark:beacon_") &&
+         !(tower && k.starts_with("seamark:beacon_special_purpose:"))) ||
         k.starts_with("seamark:light_float:") ||
         k.starts_with("seamark:light_vessel:") ||
         k.starts_with("seamark:mooring:"))
       return false;
-  for (auto key : {"name", "seamark:name", "name:en"}) {
+  for (auto key : {"name", "seamark:name", "name:en", "official_name",
+                   "alt_name", "wikipedia"}) {
     string name = str(t, key);
     std::ranges::transform(name, name.begin(), [](unsigned char c) {
       return static_cast<char>(std::tolower(c));
@@ -313,7 +359,7 @@ Roles classify(const J &t) {
   // shortcut a structure whose building value itself identifies a landmark.
   if (building &&
       !one(b, {"church", "chapel", "cathedral", "basilica", "castle", "fort",
-               "fortress", "monastery"}) &&
+               "fortress", "monastery", "lighthouse"}) &&
       std::ranges::all_of(t.items(), [](const auto &item) {
         auto &k = item.key();
         return k == "building" || k.starts_with("addr:") ||
@@ -347,7 +393,7 @@ Roles classify(const J &t) {
          : i == kinds.end() ? "osea:Mooring"
                             : i->second);
   } else if (marks.contains(m))
-    role(marks[m].get<string>());
+    role(markClass(t, m));
   // Some OpenSeaMap objects have the typed attribute group but no type tag,
   // or type only the light carried by a tagged buoy or beacon.
   if ((m.empty() || one(m, {"light", "light_minor", "light_major"})) &&
@@ -355,9 +401,12 @@ Roles classify(const J &t) {
     for (auto &[k, v] : t.items())
       if (k.starts_with("seamark:")) {
         auto n = k.substr(8, k.find(':', 8) - 8);
+        // The tower group of a lighthouse describes the lighthouse.
+        if (n == "beacon_special_purpose" && towerGroup(t) && lighthouse(t))
+          continue;
         if (n != "topmark" && marks.contains(n) &&
             (k.find(':', 8) != string::npos || v == "yes"))
-          role(marks[n].get<string>());
+          role(markClass(t, n));
       }
   }
   if (one(man, {"lighthouse", "beacon"}) || b == "lighthouse")
@@ -391,14 +440,15 @@ Roles classify(const J &t) {
           {"tower", "city_gate", "monastery", "lighthouse", "windmill"}) ||
       b == "monastery")
     role("Landmark", 1500);
-  // A plaque is too small to see from the water.
+  // A plaque is too small to see from the water, whatever historic value
+  // it carries.
+  bool plaque = one(str(t, "memorial"), {"plaque", "blue_plaque"}) ||
+                one(str(t, "memorial:type"), {"plaque", "blue_plaque"});
   if (one(historic, {"ruins", "archaeological_site", "citywalls", "aqueduct",
                      "memorial", "wayside_cross"}) &&
-      named(t) &&
-      !(historic == "memorial" &&
-        one(str(t, "memorial"), {"plaque", "blue_plaque"})))
+      named(t) && !(plaque && one(historic, {"memorial", "wayside_cross"})))
     role("Landmark", 350);
-  if (historic == "monument")
+  if (historic == "monument" && !plaque)
     role("Landmark", 650);
   if (str(t, "historic") == "wreck" || man == "wreck" || enabled(t, "wreck"))
     role("Wreck", exposed ? 0 : 300);
@@ -907,6 +957,13 @@ void landmark(const J &t, J &a) {
   }
   if (!function.empty())
     a["function"] = function;
+  // A lighthouse takes the colours of its tower group.
+  auto colour = codes(str(t, "seamark:landmark:colour"), policy["colors"]);
+  if (colour.empty() && towerGroup(t) && lighthouse(t))
+    colour = codes(str(t, "seamark:beacon_special_purpose:colour"),
+                   policy["colors"]);
+  if (!colour.empty())
+    a["colour"] = colour;
   auto &prominence = table["conspicuity"];
   auto &c = str(t, "seamark:landmark:conspicuity");
   if (prominence.contains(c))
@@ -925,10 +982,18 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
   if (!prefix(t, m) ||
       (mark(k) && one(type, {"light", "light_minor", "light_major"})))
     for (auto &[n, kind] : policy.at("marks").items())
-      if (kind == k && prefix(t, "seamark:" + n + ":")) {
+      if (markClass(t, n) == k && prefix(t, "seamark:" + n + ":")) {
         m = "seamark:" + n + ":";
         break;
       }
+  // A mark typed with another system records that its class was derived.
+  if (mark(k)) {
+    auto group = m.substr(8, m.size() - 9);
+    auto &marks = policy.at("marks");
+    if (marks.contains(group) && marks.at(group) != k &&
+        markClass(t, group) == k)
+      inferred.push_back("class");
+  }
   auto put = [&](const string &field, const string &val,
                  const map<string, int> &d) {
     auto it = d.find(val);
@@ -1239,9 +1304,11 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
            {"pile", 5},
            {"cairn", 6},
            {"buoyant", 7}});
+      // A beacon of unknown shape is a pile beacon, the commonest form for
+      // lit and unlit marks alike. Its symbol shows the mark's colours,
+      // which a stake does not.
       if (k.ends_with("Beacon"))
-        derive("beaconShape",
-               aids.at(light ? "litBeaconShape" : "beaconShape"));
+        derive("beaconShape", aids.at("beaconShape"));
     }
     if (k == "RadarTransponderBeacon")
       put("categoryOfRadarTransponderBeacon",
@@ -1502,7 +1569,7 @@ vector<Feature> translate(const Object &o, J &rep) {
     validate(k, c.attrs, rep);
     J inferred = J::array();
     for (auto &field : c.inferred)
-      if (field == "structure" || c.attrs.contains(field))
+      if (one(field, {"structure", "class"}) || c.attrs.contains(field))
         inferred.push_back(field);
     if (!inferred.empty())
       c.attrs["osea:inferred"] = inferred;
