@@ -3,6 +3,7 @@ so hash the elevation plane in north-first little-endian order after checking
 its spatial reference, sign, units and grid alignment.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -73,8 +74,11 @@ def acquire(cache, source, refresh):
         raise ValueError("Corrupt cached GeoTIFF")
     if refresh or not path.exists():
         tmp = path.with_suffix(".incoming")
-        subprocess.run(["curl","-fsSL","--proto","=https","--retry","3",
-                        source["url"],"-o",str(tmp)],check=True)
+        print(f"Fetching {source['dataset']}", flush=True)
+        # Use the same HTTPS, bounded retry and low-speed controls as the
+        # geography inputs. Validate the canonical plane for dynamic NetCDF.
+        subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
+                        source["url"], str(tmp)], check=True)
         validate(tmp,source)
         tmp.replace(path)
     else:
@@ -94,6 +98,22 @@ def acquire(cache, source, refresh):
     return path
 
 
+def acquire_sources(cache, sources, refresh):
+    # GMT files are independent single streams. Keep archive extraction
+    # and GDAL plane validation sequential to bound scratch space and RAM.
+    ids = [s["dataset"] for s in sources]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate depth source")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pending = {s["dataset"]: pool.submit(acquire, cache, s, refresh)
+                   for s in sources if s["hashDomain"] == "GMT classic NetCDF"}
+        for source in sources:
+            key = source["dataset"]
+            path = pending[key].result() if key in pending else acquire(cache, source, refresh)
+            print(f"Verified {key}", flush=True)
+            yield source, path
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("market",choices=("australia","japan"))
@@ -108,11 +128,10 @@ def main():
     if not enabled("BATHYMETRY") or not any(options.values()):
         return
     spec = []
-    for source in json.loads(REGISTRY.read_text()):
-        if (source["region"]!=args.market or source["redistribution"]!="approved" or
-                not enabled(source["switch"])):
-            continue
-        path = acquire(args.cache,source,args.refresh)
+    sources = [s for s in json.loads(REGISTRY.read_text())
+               if s["region"] == args.market and s["redistribution"] == "approved"
+               and enabled(s["switch"])]
+    for source, path in acquire_sources(args.cache, sources, args.refresh):
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",

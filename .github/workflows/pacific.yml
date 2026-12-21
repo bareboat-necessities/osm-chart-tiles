@@ -40,7 +40,8 @@ permissions:
   contents: read
 concurrency:
   group: pacific-${{ github.ref }}
-  cancel-in-progress: false
+  # Supersede read-only previews only. Never interrupt a production writer.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   charts:
     strategy:
