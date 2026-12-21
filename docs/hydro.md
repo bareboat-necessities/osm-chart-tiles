@@ -90,3 +90,20 @@ build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json with-helg
 ```
 
 The standalone block contains 3,510 contours and 85,538 vertices in 260,938 bytes. After including this pilot the updated [candidate measurements](fnc-candidate.json) cover 25 supplemental cells with 51,560,431 bytes of depth packs, 50,229,414 geographic bytes and a 290,344-byte catalog. Source-specific credit and datum fields are now mandatory for any supplement. Dutch exchange sets remain private. German waters outside the grid have no German hydrographic input in this test.
+
+## Optional German point soundings
+
+The build option `OSEA_GERMAN_SOUNDINGS` defaults to `OFF`. German research points were previously benchmark-only. It controls point export and pack inclusion independently of the German MSL contours and Dutch exchange sets. The disabled packer ignores Sylt blocks even if they remain in a work directory. The benchmark still runs without an output directory.
+
+```sh
+cmake -S . -B build -DOSEA_GENERATOR=ON -DOSEA_GERMAN_SOUNDINGS=ON
+cmake --build build --target osea-sylt osea-hydro-tiles
+build/generator/osea-sylt sylt.tsv /tmp/private-blocks
+build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json private-points
+```
+
+The pinned 2016 single-beam survey is historical. Survey day, source, restrictions, licence, original coordinate residuals and timestamps stay with each group. The point-only packs are geographically independent of the Helgoland grid. Their datum is Normal Null on EGG97. Never add these observations to the MSL contour block. Only the eastern of two Sylt source cells is present in the partial candidate. The western cell is omitted from the test footprint, not from the source import.
+
+Reconfigure with `-DOSEA_GERMAN_SOUNDINGS=OFF`, rebuild and run the packer into a new directory to omit the point source. Changing this option has no effect on public geographic generation, published historic releases or point soundings in other countries.
+
+The mixed-directory check produced 26 evaluation packs when enabled. The added eastern Sylt pack held 480,641 observations in 1,516,051 bytes. Disabling the option on the same inputs produced 25 packs and a catalog byte-identical to the run without any Sylt input.

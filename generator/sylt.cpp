@@ -1,6 +1,7 @@
-// Survey compression experiment only. The survey is referenced to NN, not LAT.
+// Historical research survey referenced to NN. Export only for opt-in evaluation.
 #include <osea/hydro.hpp>
 #include <fstream>
+#include <filesystem>
 #include <memory>
 #include <iostream>
 #include <sstream>
@@ -41,7 +42,7 @@ std::uint64_t morton(const Sample& s) {
             key|=std::uint64_t((std::uint32_t(s.p[j])>>i)&1)<<(2*i+j);
     return key;
 }
-std::size_t measure(const std::vector<Sample>& rows,Json header,bool exact) {
+std::size_t measure(const std::vector<Sample>& rows,Json header,bool exact,std::string prefix={}) {
     std::size_t total=0;
     for(size_t start=0;start<rows.size();start+=4096) {
         auto end=std::min(rows.size(),start+4096);
@@ -74,13 +75,23 @@ std::size_t measure(const std::vector<Sample>& rows,Json header,bool exact) {
             }
             check(c.pos==c.bytes.size());
         }
+        if(!prefix.empty()) {
+            std::ofstream output(prefix+"-"+std::to_string(start)+".oh6",std::ios::binary);
+            output.write(reinterpret_cast<const char*>(payload.data()),payload.size());
+            output.close();
+            check(bool(output));
+        }
         total+=payload.size();
     }
     return total;
 }
 }
 int main(int argc,char** argv) try {
-    if(argc!=2) throw std::runtime_error("usage: osea-sylt PANGAEA.898407.tsv");
+#ifdef OSEA_GERMAN_SOUNDINGS
+    if(argc==3) std::filesystem::create_directories(argv[2]);
+    else
+#endif
+    if(argc!=2) throw std::runtime_error("usage: osea-sylt PANGAEA.898407.tsv [output directory requires OSEA_GERMAN_SOUNDINGS=ON]");
     std::ifstream input(argv[1],std::ios::binary);
     verify(input);
     std::string line,citation;
@@ -108,6 +119,23 @@ int main(int argc,char** argv) try {
             {"restrictions","historical research survey, not for navigation"},{"sha256",digest},
             {"license","https://creativecommons.org/licenses/by/4.0/"},
             {"changes","Grouped by date, coordinates and depth delta coded"},{"attributes",Json::object()}};
+#ifdef OSEA_GERMAN_SOUNDINGS
+        if(argc==3) {
+            // Residuals and time deltas belong to the exact point sequence.
+            // Split into physical cells before serializing those streams.
+            auto source=header;
+            source["dataset"]="PANGAEA.898407";
+            source["country"]="DE";
+            source["attributes"]={{"SCAMIN","5000"},{"SORDAT",day}};
+            std::map<Vertex,std::vector<Sample>> cells;
+            for(auto& sample:rows)
+                cells[{sample.p[0]/2500000,sample.p[1]/2500000}].push_back(sample);
+            for(auto& [cell,samples]:cells) {
+                const auto name="sylt-"+day+"-"+std::to_string(cell[0])+"-"+std::to_string(cell[1]);
+                measure(samples,source,true,(std::filesystem::path(argv[2])/name).string());
+            }
+        }
+#endif
         count+=rows.size();
         track+=measure(rows,header,false);
         detail+=measure(rows,header,true);

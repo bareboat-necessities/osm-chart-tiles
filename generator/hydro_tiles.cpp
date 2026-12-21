@@ -98,6 +98,14 @@ int main(int argc,char** argv) try {
         std::ifstream in(file,std::ios::binary);
         check(in.good() && fs::file_size(file)<=(34u<<20));
         auto block=decode(Bytes(std::istreambuf_iterator<char>(in),{}));
+        const bool germanPoints=block.source.value("dataset","")=="PANGAEA.898407";
+        if (germanPoints) {
+            check(block.source.value("country","")=="DE" &&
+                  block.shapes.empty() && !block.points.empty());
+#ifndef OSEA_GERMAN_SOUNDINGS
+            continue; // Also ignore blocks left behind by an enabled build.
+#endif
+        }
         std::map<Key,Block> parts;
         for (auto p : block.points) {
             auto key=cell(p[0],p[1]);
@@ -106,9 +114,10 @@ int main(int argc,char** argv) try {
         for (auto& s : block.shapes) split(s,parts,wanted);
         for (auto& [key,part] : parts) {
             if (part.points.empty() && part.shapes.empty()) continue;
+            if (germanPoints) check(part.points.size()==block.points.size());
             part.source=block.source;
             // A chart datum and a research grid must never be blended.
-            std::pair<std::string,std::string> origin{part.source.at("datum"),part.source.at("source")};
+            std::pair<std::string,std::string> origin{part.source.at("datum"),germanPoints ? "PANGAEA.898407" : part.source.at("source").get<std::string>()};
             auto [it,added]=origins.emplace(key,origin);
             check(added || it->second==origin);
             auto b=encode(part);
@@ -132,9 +141,9 @@ int main(int argc,char** argv) try {
         check(bool(out));
         const auto& origin=origins.at(it->first);
         const bool grid=origin.second.ends_with("PANGAEA.972152");
-        check((grid && origin.first=="MSL") || origin.second=="Rijkswaterstaat");
+        check((grid && origin.first=="MSL") || origin.second=="Rijkswaterstaat" || origin.second=="PANGAEA.898407");
         r["depth"]={{"sha256",hash},{"bytes",data.size()},{"datum",origin.first},
-                    {"source",grid ? "PANGAEA.972152" : "RWS"}};
+                    {"source",grid ? "PANGAEA.972152" : origin.second=="PANGAEA.898407" ? "PANGAEA.898407" : "RWS"}};
     }
     check(!packs.empty());
     for (auto& [name,asset] : j.at("assets").items()) fs::copy_file(input.parent_path()/name,dest/name);
