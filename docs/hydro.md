@@ -46,3 +46,24 @@ Run `build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json priv
 [Candidate measurements](fnc-candidate.json) use 72 available working cells selected within one grid step in each direction of the benchmark windows. They were rebuilt through the native bands command using the pinned Natural Earth and OSMSHP inputs. The 259 physical geographic slices expose 329 logical charts. The debug generator took 165.04 s, including verification. There were 50,229,414 geographic pack bytes, 84,958,097 depth pack bytes in 24 detail cells and a 289,317-byte catalog. The BBN model verifier decoded all 329 charts. The catalog is explicitly incomplete. Broad sheets only receive thematic input from these selected cells, so the smaller geographic byte counts cannot be used to claim savings relative to a full product. Within the test area only Rijkswaterstaat data were loaded. German waters without such input retain the unknown-depth surface.
 
 The geometry importer retains source polygons and rings without simplification. Adjacent blocks can repeat boundary segments. Spatial tiling can increase the number of shape records. The import does not yet reconcile overlapping source cells, survey metadata boundaries or mixed vertical datums. Do not interpret charted values as measured observations at the time of acquisition.
+
+## German survey benchmark
+
+Cysewski, Marius, Michael Streßer, Jan Bödewadt, Peter Perthun, Ruben Carrasco and Jochen Horstmann (2019). [Single beam bathymetry transects at the West coast of Sylt from Sep 22–26 2016](https://doi.org/10.1594/PANGAEA.898407). PANGAEA, published 2019-02-14. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Attribute the authors, link the license and source and describe modifications when sharing adaptations. This test groups and reorders points and delta encodes their observations. No endorsement is implied.
+
+The September 2016 survey covers a small area near Bunker Hill on Sylt, between 8.230175 and 8.279991 E and 54.763105 and 54.806815 N. The source describes postprocessed, quality-checked single-beam observations relative to Normal Null on EGG97. The vertical reference is distinct from LAT. A centimetre depth increment says nothing about accuracy. No current correction or navigational assurance is available. Keep this historical research dataset separate from the charted-depth layer.
+
+```sh
+curl -fL 'https://doi.pangaea.de/10.1594/PANGAEA.898407?format=textfile' -o sylt.tsv
+build/generator/osea-sylt sylt.tsv
+```
+
+On December 21, 2026 the download was 40,039,277 bytes with SHA-256 0644b5c4e92f44657342fa502b59e0b4a936f98cb888ae180fb7d36c063281b1. The benchmark checks the source digest first. It uses independent groups of up to 4,096 observations within a survey day. The exact variant stores longitude and latitude residuals, projected eastings and northings at centimetre precision, and timestamps to the millisecond in the group metadata. It verifies each stream after decoding.
+
+| 537,586 observations | Track order | Morton order |
+|---|---:|---:|
+| E7 coordinates and centimetre depths only, including headers | 511,235 | 717,087 |
+| All numeric fields and timestamps, including headers | 1,698,483 | 2,298,492 |
+| All fields, bytes per observation | 3.16 | 4.28 |
+
+Keeping original order preserves along-track continuity and improves compression for these dense survey lines. The Dutch chart soundings benefit from spatial sorting instead. This German result measures blocks before geographic packing and does not represent full German coastal coverage or FNC-equivalent chart data.
