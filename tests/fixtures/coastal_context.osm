@@ -14,7 +14,7 @@
   <node id="13" lon="0.08" lat="0.123" version="1"><tag k="natural" v="beach"/><tag k="surface" v="sand"/><tag k="name:ca" v="Platja"/></node>
   <node id="14" lon="0.09" lat="0.123" version="1"><tag k="natural" v="cave_entrance"/><tag k="name" v="Grotte"/></node>
   <node id="15" lon="0.10" lat="0.11" version="1"><tag k="natural" v="cave_entrance"/></node>
-  <node id="16" lon="0.11" lat="0.11" version="1"><tag k="building" v="church"/></node>
+  <node id="16" lon="0.11" lat="0.12" version="1"><tag k="building" v="church"/></node>
   <node id="17" lon="0.12" lat="0.11" version="1"><tag k="historic" v="castle"/></node>
   <node id="18" lon="0.13" lat="0.11" version="1"><tag k="historic" v="fortress"/></node>
   <node id="19" lon="0.14" lat="0.09" version="1"><tag k="aeroway" v="aerodrome"/></node>
@@ -27,6 +27,7 @@
   <node id="26" lon="0.21" lat="0.13" version="1"><tag k="place" v="archipelago"/><tag k="name" v="Illes"/></node>
   <node id="27" lon="0.22" lat="0.13" version="1"><tag k="seamark:type" v="restricted_area"/><tag k="seamark:restricted_area:restriction" v="no_anchoring"/></node>
   <node id="28" lon="0.22" lat="0.11" version="1"><tag k="ele" v="-2.1"/></node>
+  <node id="29" lon="0.23" lat="0.11" version="1"><tag k="building" v="church"/></node>
   <way id="1" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/><tag k="building" v="house"/><tag k="addr:street" v="Hidden"/></way>
   <way id="2" version="1"><nd ref="3"/><nd ref="4"/><nd ref="6"/><nd ref="5"/><nd ref="3"/><tag k="building" v="yes"/></way>
   <way id="3" version="1"><nd ref="7"/><nd ref="8"/><tag k="highway" v="primary"/><tag k="name" v="Crossing"/></way>
