@@ -189,7 +189,7 @@ When the chart changes, unchanged tiles retain their pack and offset. The coordi
 Capacity is checked independently on each release. At 850 existing and staged files, the coordinator removes older, unreferenced, hash-named assets from that release. It protects the active catalog, the proposed catalog and their dependencies. If any release would exceed 1,000 files, publication stops before uploading the batch. The publisher verifies uploaded sizes and hashes, uploads the immutable catalog, then replaces and reads back `catalog.json`. A GitHub asset replacement can leave a brief gap.
 
 
-Retain the [OSEA data notices](OSEA-NOTICES.md) with redistributed packs. See [source credits and limitations](docs/model.md) before redistributing data. The code is MIT licensed. The database and the preview have separate attribution requirements.
+Retain the [OSEA data notices](OSEA-NOTICES.md) with redistributed packs. See [source provenance, licenses and use boundaries](docs/data-provenance.md) and [source credits and limitations](docs/model.md) before redistributing data. The code is MIT licensed. The database and the preview have separate attribution requirements.
 
 ## Australia and Japan
 

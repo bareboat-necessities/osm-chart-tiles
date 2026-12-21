@@ -15,18 +15,26 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 | GEBCO | Regional overview and general context only. |
 | Kartverket | Nine selected 50 m grid windows in Norway. Exclude voids and land. Treat vertical reference as unverified. |
 | Syke | Inland isolines in the Saimaa window only where detail cells survive the standard geography filter. This does not add coastal coverage. |
-| EMODnet 2024 | Use --local-evaluation on a separate fresh catalog for the Baltic and Mediterranean subsets. Interpolated LAT elevations remain excluded from releases pending product review. |
+| EMODnet 2024 | Approved for explicitly non-navigational contextual visualization only, including selected Baltic and Mediterranean shared Approach/Harbor cells. The [2024 product metadata](https://erddap.emodnet.eu/erddap/info/bathymetry_dtm_2024/index.html) permits free redistribution but warns against navigation and safety at sea. 116 m nominal spacing is not survey resolution. No soundings; retain partial-survey pattern, attribution and warning. |
+| SOCIB | [High-resolution coastal topobathymetries v1.0.0](https://doi.org/10.5281/zenodo.20379067), CC BY 4.0; Cala Millor, Muro and Son Bou reviewed survey slices, 10 m interpolated grid. Only QC 1/2/8, no data outside the footprint, geoid reference retained. |
+| Fehmarn Belt | [Mohrmann & Kampmeier (2021)](https://doi.org/10.1594/PANGAEA.938628), CC BY 4.0, small reprojected research survey strip, unknown vertical datum. Context only, not a harbor survey. |
 | EMODnet HR | Inventory only. Intersect footprints with retained cells, group by download URL and review individual metadata, rights, datum and achievable resolution before enabling. Use --snapshot with saved WFS GeoJSON to reproduce an inventory. |
 | BSBD | Excluded due to electronic display restrictions. |
 | Traficom, Danish DDM50, Spanish MBAR24 | Excluded pending clearance of product-specific usage restrictions. |
-| ICGC Catalonia | Candidate vector input. Downloads returned HTTP 503 during evaluation. No unverified digest is accepted. |
+| ICGC Catalonia | Candidate vector input, generally CC BY 4.0; feature queries returned attributes but null geometry in December 2026, and the technical specification download failed. Excluded. |
+| German Baltic DTM 10 m | [Official source metadata](https://gdi.bsh.de/de/metadata/Digital-Terain-Model-of-the-Baltic-Sea-10-m.xml) grants CC BY 4.0 but explicitly does not permit navigational use. Excluded pending separate visualization-product review. |
+| Gulf of Lions (2003) | CC BY 3.0 shapefiles have no coordinate reference system declaration or verified vertical datum. Excluded. |
 | Other national and regional models | Disabled pending source, rights and quality checks. |
+
+## License and display boundary
+
+The published OSEA derivatives are contextual visualization, not official nautical charts or safety inputs. The operator requested retaining the explicit warning and incomplete survey portrayal. The EMODnet full DTM permits redistribution; this is not permission to navigate using it. BSBD explicitly forbids electronic chart display and remains excluded regardless of warnings. The higher-resolution EMODnet inventory remains excluded until each individual product is reviewed. Do not infer survey reliability or navigable clearance from a colored area.
 
 ## Validation limits
 
 An isolated test used the planned European grid with placeholder geography references and real depth inputs. Of 328 distinct HR download URLs, 295 intersected the retained footprint across 843 cells. This measures potential coverage only. The Saimaa window yielded a single retained contour. Inspect coastlines, seams and inland alignment against the completed geography before enabling publication. Do not interpret these checks as evidence of safe depths, complete coverage or chartplotter performance.
 
-## Depth-only benchmark
+## Previous depth-only benchmark (before contextual EMODnet admission)
 
 The grid test used real elevation inputs, warm input downloads, an empty processed block cache and the planned 10,244 physical owners. All three HE622 cells were preserved. The first standard run took 80.5 seconds. Reusing 471 cached blocks took 21.2 seconds and reproduced the catalog byte for byte. Timings are for a Linux amd64 development build with separate standard and evaluation catalogs sharing a cache. The POSIX generator locks shared cache and output directories to prevent simultaneous writes. BBN's isolated depth importer decoded all the following features, including HE622. The importer test rejected any invocation of point sounding normalization.
 
@@ -48,3 +56,9 @@ The [FNC download page](https://freenauticalchart.net/download/) offered DE and 
 | Rügen | 4,341,022 | 383 | 488 | 2,181 |
 
 All three windows intersect the same 8,447-byte OSEA overview supplement. OSEA adds no surveyed soundings there. FNC has much richer detail. These byte counts cannot be compared as equivalent content. Bergen and Venice had no intersecting charts from this archive. No equivalent Scandinavian or Mediterranean FNC archive was identified.
+
+## Expanded contextual detail validation
+
+On the released survey-only European geography (before the Oslofjord regeneration), the three SOCIB sites and Fehmarn test generated 121 contours and 115 depth areas in five physical detail cells. A subsequent read-only development build attached the selected 2024 EMODnet DTM in addition to the four local surveys: 717 new physical owners, of which 648 are shared Approach/Harbor owners and 69 Coastal owners, 93,000 contours and 59,572 depth areas. The existing three HE622 owners were retained. The resulting 720 unique depth packs total 17,895,258 bytes including HE622. The public catalog source/footprint verifier succeeded; the 810,590,182-byte geography was unchanged. This isolated test excludes GEBCO, Kartverket and Syke additions and is not the final public catalog or a nautical accuracy certification.
+
+The 10 m SOCIB grids preserve the reviewed 2024 time coordinate and allow only the declared QC codes (1, 2 or 8). All observed populated cells in the reviewed slices are interpolated (flag 8); no sampled pixel is converted into a surveyed sounding. The grid processor allocates only the bounded footprint plus halo when using the finer shared lattice for local research grids.

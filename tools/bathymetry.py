@@ -18,7 +18,7 @@ REGISTRY = ROOT / "config/bathymetry.json"
 
 
 def validate(path, record):
-    if record["hashDomain"] in ("zip","GMT classic NetCDF","GeoTIFF"):
+    if record["hashDomain"] in ("zip","GMT classic NetCDF","GeoTIFF","NetCDF"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
     else:
@@ -77,6 +77,55 @@ def gmt_grid(path, source):
 <LineOffset>{4*width}</LineOffset><ByteOrder>MSB</ByteOrder>
 <NoDataValue>nan</NoDataValue></VRTRasterBand></VRTDataset>""")
     return vrt
+
+
+def reviewed_slice(path, source, work):
+    """Select a pinned CF time slice and keep only explicitly reviewed QC flags."""
+    from osgeo import gdal, osr
+    import numpy as np
+    gdal.UseExceptions()
+    spec = source["netcdfSlice"]
+    def open_var(name):
+        return gdal.Open(f'NETCDF:"{path.resolve()}":{name}')
+    alt, qc = open_var(spec["value"]), open_var(spec["quality"])
+    gt = alt.GetGeoTransform()
+    width, height = spec["width"], spec["height"]
+    band = spec["band"]
+    w, south, east, north = source["bounds"]
+    expected = (w, (east-w)/width, 0, north, 0, (south-north)/height)
+    if (alt.RasterCount != band or qc.RasterCount != band or
+            (alt.RasterXSize,alt.RasterYSize)!=(width,height) or
+            (qc.RasterXSize,qc.RasterYSize)!=(width,height) or
+            any(abs(a-b)>1e-8 for a,b in zip(gt,expected)) or
+            qc.GetGeoTransform()!=gt or
+            alt.GetMetadataItem("latitude#horizontal_datum_name")!="WGS84 (EPSG:4326)" or
+            alt.GetMetadataItem("longitude#horizontal_datum_name")!="WGS84 (EPSG:4326)" or
+            alt.GetMetadataItem("NC_GLOBAL#geospatial_vertical_positive")!="up" or
+            alt.GetMetadataItem("ALT#units")!="meters" or
+            qc.GetMetadataItem("ALT_QC#flag_values")!="{0,1,2,3,4,5,6,7,8,9}"):
+        raise ValueError("Unexpected reviewed NetCDF grid")
+    a, q = alt.GetRasterBand(band), qc.GetRasterBand(band)
+    if (a.GetMetadataItem("NETCDF_DIM_time")!=spec["time"] or
+            q.GetMetadataItem("NETCDF_DIM_time")!=spec["time"] or
+            a.GetNoDataValue()!=source["noData"]):
+        raise ValueError("Unexpected reviewed survey slice")
+    values = a.ReadAsArray()
+    values = np.where(np.isfinite(values) & (values < 0) &
+                      np.isin(q.ReadAsArray(),spec["allowed"]),values,source["noData"])
+    if not np.any(values != source["noData"]):
+        raise ValueError("Empty reviewed survey")
+    out=work/(source["dataset"]+".tif")
+    ds=gdal.GetDriverByName("GTiff").Create(str(out),width,height,1,gdal.GDT_Float32)
+    sr=osr.SpatialReference()
+    sr.ImportFromEPSG(4326)
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform(gt)
+    rb=ds.GetRasterBand(1)
+    rb.SetNoDataValue(source["noData"])
+    rb.WriteArray(values)
+    rb=None
+    ds=None
+    return out
 
 
 def acquire(cache, source, refresh):
@@ -193,6 +242,8 @@ def generate(args, work):
     for source, path in acquire_sources(args.cache, sources, args.refresh):
         if "vector" in source:
             path = vector_grid(path,source,work)
+        elif "netcdfSlice" in source:
+            path = reviewed_slice(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",

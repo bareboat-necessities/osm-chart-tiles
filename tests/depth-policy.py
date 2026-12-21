@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as d:
     check(False)
 
 # The European raster path must neither displace the three HE622 cells
-# nor admit local-only sources even if their hashes are well formed.
+# nor admit unreviewed sources even if their hashes are well formed.
 import copy
 survey = json.loads(Path("tests/fixtures/he622-headers.json").read_text())
 with tempfile.TemporaryDirectory() as d:
@@ -70,10 +70,10 @@ with tempfile.TemporaryDirectory() as d:
                 raise AssertionError("European source policy bypass")
 
     attempt(base,True)
-    for key in ("no-bergen","fi-syke","emodnet-stockholm"):
+    for key in ("no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
         s=next(x for x in registry if x["dataset"]==key)
         t=copy.deepcopy(base)
-        band=3 if s.get('localOnly') else 4
+        band=4
         step=1.25 if band==3 else 0.25
         x,y=[int((v//step)*step*1e7) for v in s["bounds"][:2]]
         t["bands"][band-1]["grid"]=step
@@ -81,7 +81,13 @@ with tempfile.TemporaryDirectory() as d:
         t["hydrography"][key]=dict(s,processingSha256=sha)
         t["tiles"].append(dict(id=f"b{band}_{x}_{y}.osea",pack="b",
                             depth=dict(source=key,datum=s["datum"],bytes=64,sha256=sha)))
-        attempt(t,key!="emodnet-stockholm")
+        attempt(t,True)
+        bad=copy.deepcopy(t)
+        bad["hydrography"][key]["localOnly"]=True
+        attempt(bad,False)
+        bad=copy.deepcopy(t)
+        bad["hydrography"][key]["navigationSuitable"]=True
+        attempt(bad,False)
         if key == "no-bergen":
             # The first model release must match the old geography and all
             # survey references. Changed pack or survey bytes are fatal.
@@ -129,7 +135,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert standard == {s["dataset"] for s in registry if s["region"]=="europe"
                         and s["redistribution"]=="approved" and not s.get("localOnly")}
     assert "fi-syke" in standard and "no-oslo" in standard
-    assert queued(OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF") == {"gebco-2026-europe"}
+    assert "emodnet-stockholm" in standard and "es-socib-cala-millor" in standard
+    assert queued(OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
+                  OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()
 

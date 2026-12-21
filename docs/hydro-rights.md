@@ -66,4 +66,4 @@ cross-database feature edits.
 | Original Cabinet Office grids, [J-EGG500](https://www.jodc.go.jp/data_set/jodc/jegg_intro.html), JAMSTEC and local surveys | No independently verified license, datum and improved footprint combination for a specific release. J-EGG500 is also smoothed at 500 m. No rights inferred from NIED's license. |
 | [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) | Public domain under the published terms. Use in evaluation only. Honor the [disclaimer](https://www.gebco.net/disclaimer). The nominal 15 arc-second spacing is no guarantee of accuracy. |
 
-See [European depth supplements](europe-bathymetry.md) for sources and validation limits.
+See [European depth supplements](europe-bathymetry.md) for sources and validation limits and the [consolidated OSEA source provenance and licenses](data-provenance.md) for the redistribution and display boundary.

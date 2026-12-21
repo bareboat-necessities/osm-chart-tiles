@@ -135,12 +135,26 @@ Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
 // A common angular lattice and two pixels of halo keep sampling identical
 // either side of chart boundaries, even when the source CRS is projected.
 Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,const Json& config) {
-    const int density=std::array{32,96,240,1200}.at(band-1);
-    int n=int(std::round((b[2]-b[0])*density))+4;
+    const int density=src.meta.value("sampleDensity",std::array{32,96,240,1200}.at(band-1));
+    check(density>0 && density<=10000);
+    const double step=1./density;
+    int x0=-2,y0=-2,x1=int(std::round((b[2]-b[0])*density))+2,
+        y1=int(std::round((b[3]-b[1])*density))+2;
+    // Local high-resolution surveys require a finer lattice, but allocate
+    // only the source intersection and halo, not the whole physical tile.
+    if(src.meta.contains("sampleDensity")) {
+        OGREnvelope env;
+        clip.getEnvelope(&env);
+        x0=std::max(x0,int(std::floor((env.MinX-b[0])*density))-2);
+        y0=std::max(y0,int(std::floor((b[3]-env.MaxY)*density))-2);
+        x1=std::min(x1,int(std::ceil((env.MaxX-b[0])*density))+2);
+        y1=std::min(y1,int(std::ceil((b[3]-env.MinY)*density))+2);
+    }
+    const int width=x1-x0,height=y1-y0;
+    check(width>0 && height>0 && int64_t(width)*height<=10000000);
     auto driver=GetGDALDriverManager()->GetDriverByName("MEM");
-    Dataset grid(driver->Create("",n,n,1,GDT_Float32,nullptr));
-    double step=1./density;
-    double gt[]={b[0]-2*step,step,0,b[3]+2*step,0,-step};
+    Dataset grid(driver->Create("",width,height,1,GDT_Float32,nullptr));
+    double gt[]={b[0]+x0*step,step,0,b[3]-y0*step,0,-step};
     OGRSpatialReference wgs;
     check(wgs.importFromEPSG(4326)==OGRERR_NONE);
     wgs.SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
@@ -149,18 +163,18 @@ Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,con
     check(raster->SetNoDataValue(missing)==CE_None && raster->Fill(missing)==CE_None);
     check(GDALReprojectImage(src.input.get(),nullptr,grid.get(),nullptr,GRA_NearestNeighbour,
                             0,0,nullptr,nullptr,nullptr)==CE_None);
-    std::vector<float> row(n);
+    std::vector<float> row(width);
     const float factor=src.meta.at("sign").get<float>()*src.meta.value("metresPerUnit",1.f);
     const auto& nodata=src.meta.at("noData");
     const float sentinel=nodata.is_number()?nodata.get<float>():NAN;
     bool valid=false;
-    for(int i=0;i<n;i++) {
-        check(raster->RasterIO(GF_Read,0,i,n,1,row.data(),n,1,GDT_Float32,0,0)==CE_None);
+    for(int i=0;i<height;i++) {
+        check(raster->RasterIO(GF_Read,0,i,width,1,row.data(),width,1,GDT_Float32,0,0)==CE_None);
         for(auto& v:row) {
             if(v==missing || v==sentinel || !std::isfinite(v)) v=missing;
             else { v*=factor; valid=true; }
         }
-        check(raster->RasterIO(GF_Write,0,i,n,1,row.data(),n,1,GDT_Float32,0,0)==CE_None);
+        check(raster->RasterIO(GF_Write,0,i,width,1,row.data(),width,1,GDT_Float32,0,0)==CE_None);
     }
     Block block;
     block.source=src.meta;

@@ -813,9 +813,226 @@
     "resolutionMetres": 50
   },
   {
+    "region": "europe",
+    "edition": "2021",
+    "datum": "Unverified survey reference",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "sign": -1,
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "bands": [
+      [],
+      [],
+      [],
+      [
+        15,
+        20,
+        25
+      ]
+    ],
+    "sampleDensity": 10000,
+    "resolutionMetres": 0.8,
+    "hashDomain": "GeoTIFF",
+    "dataset": "de-fehmarn-l13",
+    "source": "Mohrmann, J.; Kampmeier, M. (2021), PANGAEA",
+    "survey": "RV Littorina L13-20 processed multibeam, 2020",
+    "quality": "Limited research survey strip, unknown vertical datum; gridded and resampled, no soundings",
+    "noData": 9.96921e+36,
+    "bounds": [
+      10.965848992,
+      54.58339349,
+      11.0067033,
+      54.587353259
+    ],
+    "sha256": "501da3107497b1394369372fb39fc58fcf9be597cd80c63900eb7db8a29e1bde",
+    "url": "https://download.pangaea.de/dataset/938628/files/L13l_EPSG4326.tif",
+    "doi": "https://doi.org/10.1594/PANGAEA.938628",
+    "changes": "Clipped, resampled to a 0.0001 degree lattice, negated to metres and contoured",
+    "switch": "DE_FEHMARN"
+  },
+  {
+    "region": "europe",
+    "edition": "v1.0.0",
+    "datum": "Geoid height, local reference",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "sign": -1,
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "bands": [
+      [],
+      [],
+      [],
+      [
+        2,
+        5,
+        10,
+        15,
+        20
+      ]
+    ],
+    "sampleDensity": 10000,
+    "resolutionMetres": 10,
+    "hashDomain": "NetCDF",
+    "dataset": "es-socib-cala-millor",
+    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "survey": "High-resolution coastal topobathymetries, 2024-10-01",
+    "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
+    "noData": -999,
+    "bounds": [
+      3.3841707479,
+      39.5865601864,
+      3.4016707479,
+      39.6145601864
+    ],
+    "sha256": "4bc276705f0adf57feeaa6490936b1cf7ec4c258ea27e69bb3ba0042b084763d",
+    "url": "https://zenodo.org/api/records/20379067/files/clm_2011_2024_bathy.nc/content",
+    "doi": "https://doi.org/10.5281/zenodo.20379067",
+    "changes": "Selected pinned survey and QC; clipped, resampled, negated and contoured",
+    "switch": "ES_SOCIB",
+    "netcdfSlice": {
+      "value": "ALT",
+      "quality": "ALT_QC",
+      "time": "27302",
+      "band": 23,
+      "width": 175,
+      "height": 280,
+      "allowed": [
+        1,
+        2,
+        8
+      ]
+    }
+  },
+  {
+    "region": "europe",
+    "edition": "v1.0.0",
+    "datum": "Geoid height, local reference",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "sign": -1,
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "bands": [
+      [],
+      [],
+      [],
+      [
+        2,
+        5,
+        10,
+        15,
+        20
+      ]
+    ],
+    "sampleDensity": 10000,
+    "resolutionMetres": 10,
+    "hashDomain": "NetCDF",
+    "dataset": "es-socib-muro",
+    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "survey": "High-resolution coastal topobathymetries, 2024-06-05",
+    "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
+    "noData": -999,
+    "bounds": [
+      3.114752,
+      39.800088,
+      3.132152,
+      39.819188
+    ],
+    "sha256": "9791cbcaefdcb150f38e36d6c545e0918eb8c869f4ece59b315f4eeecd288748",
+    "url": "https://zenodo.org/api/records/20379067/files/muro_2023_2024_bathy.nc/content",
+    "doi": "https://doi.org/10.5281/zenodo.20379067",
+    "changes": "Selected pinned survey and QC; clipped, resampled, negated and contoured",
+    "switch": "ES_SOCIB",
+    "netcdfSlice": {
+      "value": "ALT",
+      "quality": "ALT_QC",
+      "time": "27184",
+      "band": 4,
+      "width": 174,
+      "height": 191,
+      "allowed": [
+        1,
+        2,
+        8
+      ]
+    }
+  },
+  {
+    "region": "europe",
+    "edition": "v1.0.0",
+    "datum": "Geoid height, local reference",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "sign": -1,
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "bands": [
+      [],
+      [],
+      [],
+      [
+        2,
+        5,
+        10,
+        15,
+        20
+      ]
+    ],
+    "sampleDensity": 10000,
+    "resolutionMetres": 10,
+    "hashDomain": "NetCDF",
+    "dataset": "es-socib-son-bou",
+    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "survey": "High-resolution coastal topobathymetries, 2024-10-23",
+    "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
+    "noData": -999,
+    "bounds": [
+      4.0497678001,
+      39.8900868159,
+      4.0801678001,
+      39.9085868159
+    ],
+    "sha256": "2d70c09477d83eea5b18e5523a2d96badf9d212be094d238e16c0bf6b9797769",
+    "url": "https://zenodo.org/api/records/20379067/files/snb_2011_2024_bathy.nc/content",
+    "doi": "https://doi.org/10.5281/zenodo.20379067",
+    "changes": "Selected pinned survey and QC; clipped, resampled, negated and contoured",
+    "switch": "ES_SOCIB",
+    "netcdfSlice": {
+      "value": "ALT",
+      "quality": "ALT_QC",
+      "time": "27324",
+      "band": 17,
+      "width": 304,
+      "height": 185,
+      "allowed": [
+        1,
+        2,
+        8
+      ]
+    }
+  },
+  {
     "dataset": "emodnet-stockholm",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -823,7 +1040,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -839,7 +1056,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -850,15 +1067,22 @@
         100,
         200
       ],
-      []
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-finland",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -866,7 +1090,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -882,7 +1106,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -896,15 +1120,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-denmark",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -912,7 +1144,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -928,7 +1160,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -942,15 +1174,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-german-baltic",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -958,7 +1198,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -974,7 +1214,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -988,15 +1228,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-gdansk",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1004,7 +1252,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1020,7 +1268,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1034,15 +1282,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-catalonia",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1050,7 +1306,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1066,7 +1322,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1080,15 +1336,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-riviera",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1096,7 +1360,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1112,7 +1376,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1126,15 +1390,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-adriatic",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1142,7 +1414,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1158,7 +1430,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1172,15 +1444,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-dalmatia",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1188,7 +1468,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1204,7 +1484,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1218,15 +1498,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-aegean",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1234,7 +1522,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1250,7 +1538,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1264,15 +1552,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-corsica",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1280,7 +1576,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1296,7 +1592,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1310,15 +1606,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-ionian",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1326,7 +1630,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1342,7 +1646,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1356,15 +1660,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "emodnet-balearic",
     "region": "europe",
-    "source": "EMODnet Bathymetry consortium (2024), EMODnet Digital High Resolution DTM",
+    "source": "EMODnet Bathymetry Consortium (2024), European DTM",
     "edition": "2024",
     "survey": "European composite DTM, mixed vintages",
     "datum": "LAT",
@@ -1372,7 +1684,7 @@
     "factor": 1,
     "units": "m",
     "kind": "modeled",
-    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.",
+    "quality": "3.75 arc seconds nominal, interpolated, variable accuracy. Swedish territorial inputs up to 300 m spacing.; nominal grid spacing is not survey resolution; no soundings",
     "noData": "NaN",
     "sign": -1,
     "bounds": [
@@ -1388,7 +1700,7 @@
     "license": "https://creativecommons.org/licenses/by/4.0/",
     "redistribution": "approved",
     "navigationSuitable": false,
-    "restrictions": "Not for navigation or safety at sea",
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "EMODNET",
     "bands": [
@@ -1402,15 +1714,23 @@
         500,
         1000
       ],
-      []
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
     ],
-    "resolutionMetres": 116,
-    "localOnly": true
+    "resolutionMetres": 116
   },
   {
     "dataset": "fi-syke",
     "region": "europe",
-    "source": "Syke, Järvien ja jokien syvyysaineisto",
+    "source": "Syke, J\u00e4rvien ja jokien syvyysaineisto",
     "edition": "2016-10-04",
     "survey": "Finnish lake and river depth profiles, mixed survey dates",
     "datum": "Local lake reference, unverified",
