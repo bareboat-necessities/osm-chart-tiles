@@ -357,6 +357,16 @@ bool planning(const Names &a) {
     char day[7];
     std::strftime(day, sizeof(day), "%y%m%d", std::gmtime(&stamp));
     auto p = pinned(a.size() == 4 ? a[3] : "", day);
+    // The producer records the generator code that shapes its tiles. A
+    // code change then starts a new plan, so every region rebuilds even on
+    // the day of an earlier run with the same dated sources.
+    if (auto code = std::getenv("OSEA_GENERATOR_SHA256"); code && *code) {
+      string digest = code;
+      check(digest.size() == 64 &&
+                digest.find_first_not_of("0123456789abcdef") == string::npos,
+            "invalid generator digest");
+      p["generatorSha256"] = digest;
+    }
     matrix(p);
     save(a[1], serial(p));
     save(a[2], serial(regional(std::move(p))));
@@ -367,6 +377,10 @@ bool planning(const Names &a) {
     string url = *p.at("sources").begin();
     auto day = url.substr(url.size() - 14, 6);
     auto expected = pinned("", day);
+    // A resume keeps the producer's code identity. Regions it completes
+    // stay part of the same plan.
+    if (p.contains("generatorSha256"))
+      expected["generatorSha256"] = p.at("generatorSha256");
     check(day.find_first_not_of("0123456789") == string::npos && p == expected,
           "unexpected producer plan");
     save(a[2], serial(regional(std::move(p))));

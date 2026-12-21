@@ -12,6 +12,8 @@ on:
       - config/inland*.json
       - config/translation.json
       - config/supplemental.json
+      # tools/generator-digest.sh hashes these code paths for the plan.
+      # Keep the two lists in step.
       - generator/**
       - '!generator/packs.cpp'
       - '!generator/bands.cpp'
@@ -103,6 +105,10 @@ jobs:
           PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
           PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
         run: |
+          # Record the generator code under the push filter above. A code-only
+          # merge then starts a new plan and rebuilds every region.
+          OSEA_GENERATOR_SHA256=$(bash tools/generator-digest.sh)
+          export OSEA_GENERATOR_SHA256
           args=()
           if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
