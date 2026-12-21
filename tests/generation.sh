@@ -203,7 +203,7 @@ rows 'INDEX(.[];.id) as $m |
     $m["n13/LandRegion"].attributes.featureName[0].name=="Platja" and
     $m["n13/LandRegion"].attributes.natureOfSurface==[4] and ($m["n13/SeabedArea"]|not) and
     $m["n14/LandRegion"].attributes.categoryOfLandRegion==[18] and ($m["n15/LandRegion"]|not) and
-    $m["n16/Landmark"].attributes.function==[20] and
+    $m["n16/Landmark"].attributes.function==[20] and ($m["n29/Landmark"]|not) and
     $m["n17/FortifiedStructure"].attributes.categoryOfFortifiedStructure==1 and
     $m["n18/FortifiedStructure"].attributes.categoryOfFortifiedStructure==2 and
     $m["n19/AirportAirfield"] and $m["n20/AnchorageArea"].attributes.categoryOfAnchorage==[7] and

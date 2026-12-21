@@ -436,7 +436,7 @@ Roles classify(const J &t) {
       t.contains("fortification_type"))
     role("FortifiedStructure", policy.at("landmarkMetres"));
   if (church(t))
-    role("Landmark", policy.at("landmarkMetres"));
+    role("Landmark", policy.at("churchMetres"));
   auto &aero = str(t, "aeroway");
   if (one(aero, {"aerodrome", "airport", "airfield", "heliport"}))
     role("AirportAirfield", policy.at("airportMetres"));

@@ -482,6 +482,7 @@
   "buildingClearanceMetres": 100,
   "buildingSiteContainment": true,
   "landmarkMetres": 3000,
+  "churchMetres": 1000,
   "airportMetres": 5000,
   "caveMetres": 500
 }
