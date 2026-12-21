@@ -394,4 +394,5 @@ reject check_country_dates "$root/jan" "$root/floor"
     "$exe" regions "$root/code1" "$root/resumed" >/dev/null
     cmp "$root/code1-regions" "$root/resumed"
     reject env -u GITHUB_OUTPUT OSEA_GENERATOR_SHA256=bad "$exe" plan "$root/bad" "$root/bad-regions"
+    [[ $(bash tools/generator-digest.sh) =~ ^[0-9a-f]{64}$ ]]
 )

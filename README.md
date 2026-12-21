@@ -144,10 +144,10 @@ Production and [manual resumes](.github/workflows/rolling.yml) share one lock fr
 
 Worker artifacts and per-cell evidence are retained for up to seven days. [Hourly cleanup](.github/workflows/cleanup.yml) runs from main and scans the entire repository, including feature branches, pull requests and runs from deleted branches. It logs the number scanned and eligible per branch. The same check runs when the cleanup workflow changes on main and after a band publication run finishes on main. This catches eligible runs if GitHub delays the hourly schedule. It deletes failed and cancelled runs and their artifacts after eight hours without an update. Resume a failed **Coastal Europe** run within that window. Removal of old production runs shares a lock with manual resumes and also defers if a resume is waiting. Ordinary builds can continue during cleanup. Manual runs delete eligible runs by default. Check **Preview only** to list candidates without deleting them. The run title identifies previews and the job summaries report the scan and deletion counts.
 
-Check the remaining work without downloading any packs. The plan uses the same dated extracts as production. A new date starts a refresh. The missing tile count measures actual gaps separately from the number of regions awaiting refresh.
+Check the remaining work without downloading any packs. The plan uses the same dated extracts and generator digest as production. A new date starts a refresh. The missing tile count measures actual gaps separately from the number of regions awaiting refresh.
 
 ```sh
-"$OSEA_TRANSLATE" plan plan.json regions.json
+OSEA_GENERATOR_SHA256=$(bash tools/generator-digest.sh) "$OSEA_TRANSLATE" plan plan.json regions.json
 curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5/catalog.json -o live.json
 "$OSEA_TRANSLATE" remaining regions.json live.json |
   jq '{regions, current: (.done|length), missingTiles, regionsWithGaps: (.gaps|length), priorityInputs, extracts: (.inputs|length)}'

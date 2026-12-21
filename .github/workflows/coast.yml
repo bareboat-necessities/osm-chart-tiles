@@ -12,7 +12,8 @@ on:
       - config/inland*.json
       - config/translation.json
       - config/supplemental.json
-      # The plan step hashes these code paths. Keep the two lists in step.
+      # tools/generator-digest.sh hashes these code paths for the plan.
+      # Keep the two lists in step.
       - generator/**
       - '!generator/packs.cpp'
       - '!generator/bands.cpp'
@@ -106,8 +107,7 @@ jobs:
         run: |
           # Record the generator code under the push filter above. A code-only
           # merge then starts a new plan and rebuilds every region.
-          OSEA_GENERATOR_SHA256=$(git ls-files -s -- generator include/osea/reader.hpp src/frames.hpp \
-              ':!generator/packs.cpp' ':!generator/bands.cpp' | sha256sum | cut -d' ' -f1)
+          OSEA_GENERATOR_SHA256=$(bash tools/generator-digest.sh)
           export OSEA_GENERATOR_SHA256
           args=()
           if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi
