@@ -36,10 +36,10 @@ using Layers = std::map<std::string,std::map<std::string,Block>>;
 // Bound the lifetime of decoded geometry to one physical tile. The
 // catalog pointer is replaced only after every pack and row validates.
 template<class Produce>
-void attachTiles(const fs::path& index, Produce produce, size_t expected=0) {
+void attachTiles(const fs::path& index, Produce produce, const Layers* targets=nullptr) {
     osea::Catalog::open(index);
     auto catalog=Json::parse(std::ifstream(index));
-    check(!catalog.contains("localEvaluation") && (!expected || !catalog.contains("hydrography")));
+    check(!catalog.contains("localEvaluation") && (!targets || !catalog.contains("hydrography")));
     auto generation=catalog.at("generation");
     catalog.erase("generation");
     check(generation==digest(catalog.dump()+"\n"));
@@ -77,7 +77,16 @@ void attachTiles(const fs::path& index, Produce produce, size_t expected=0) {
         }
         ++found;
     }
-    check(found && (!expected || found==expected));
+    if (targets && found!=targets->size()) {
+        for (const auto& entry:*targets) {
+            bool present=false;
+            for (const auto& tile:catalog.at("tiles"))
+                if (tile.at("id")==entry.first) { present=true; break; }
+            if (!present) throw std::runtime_error("Missing hydrography target "+entry.first);
+        }
+        throw std::runtime_error("Unexpected hydrography target count");
+    }
+    check(found);
     catalog["generation"]=digest(catalog.dump()+"\n");
     const auto text=catalog.dump()+"\n";
     save(dir/(digest(text)+".catalog.json"),text);
@@ -91,6 +100,6 @@ void attach(const fs::path& index, const Layers& cells) {
     attachTiles(index,[&](const std::string& id) -> const auto& {
         auto it=cells.find(id);
         return it==cells.end()?empty:it->second;
-    },cells.size());
+    },&cells);
 }
 }

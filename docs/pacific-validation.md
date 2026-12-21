@@ -70,3 +70,33 @@ coastlines, source boundaries, color and labeling in rendered day and night
 views, and benchmark cold and warm BBN preparation on each target. The
 measurements above are local candidates only. Do not interpret these
 grids as a navigational survey.
+
+## Water coverage audit
+
+Each row uses that band's decoded UnsurveyedArea polygons as its denominator,
+including holes and the water in the offshore margin. Dissolve DEPARE by
+source in each tile, intersect with that surface, and sum spherical areas
+using a radius of 6,371.0088 km. Only the intersection counts as covered.
+The bands overlap geographically and must be reported separately.
+
+| Band | Australia covered | Australia remaining | Japan covered | Japan remaining |
+| --- | ---: | ---: | ---: | ---: |
+| Overview | 14.68% | 85.32% | 34.83% | 65.17% |
+| General | 70.58% | 29.42% | 36.88% | 63.12% |
+| Coastal | 78.67% | 21.33% | 90.72% | 9.28% |
+| Approach | 2.75% | 97.25% | 0% | 100% |
+| Harbor | 2.75% | 97.25% | 0% | 100% |
+
+Remaining water includes depths shallower than the first published interval.
+These are area-fill statistics. They cannot establish the resolution or
+reliability of a survey. At Coastal scale about 1,040 km² of the Japanese
+polygons and 19 km² in Australia extend outside the simplified water
+surface. The BBN importer applies the corresponding local water mask to
+modeled geometries. No OSM coastline is copied into the independent packs.
+
+The public inspector's `--verify` mode checks the byte length and hash of
+every modeled supplement staged beside the catalog. It decodes the blocks,
+checks geometry bounds and layer types, rejects sampled soundings and
+compares the ordered source identifiers and complete attribution records
+with the catalog. Run the registry publication check separately to establish
+that those catalog entries correspond to approved editions.

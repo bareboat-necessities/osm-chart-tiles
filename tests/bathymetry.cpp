@@ -33,6 +33,37 @@ int main() {
     auto a=draw(left,true,true);
     check(a.points.empty() && a.source.at("datum")=="test datum");
     check(decode(encode(a))==a && encode(a)==encode(draw(left,true,true)));
+    // A valid geographic catalog cannot vouch for the contents of the
+    // independently downloaded supplement. Bind the block to its header.
+    auto sample=a;
+    std::string id="ga-perth-2026";
+    sample.source["dataset"]=id;
+    auto encoded=encode(sample);
+    Bytes frame;
+    varint(frame,encoded.size());
+    frame.insert(frame.end(),encoded.begin(),encoded.end());
+    osea::Catalog catalog;
+    catalog.metadata["hydrography"][id]=sample.source;
+    auto& tile=catalog.tiles.emplace_back();
+    tile.band=3;
+    tile.bounds=left;
+    tile.depthSource=id;
+    tile.depthBytes=frame.size();
+    tile.depthSha256=digest(frame);
+    const fs::path file=tile.depthSha256+".depth.pack";
+    save(file,{reinterpret_cast<const char*>(frame.data()),frame.size()});
+    catalog.verifyModeledDepths();
+    auto rejects=[&] {
+        try { catalog.verifyModeledDepths(); } catch(const std::exception&) { return; }
+        throw std::runtime_error("Unbound modeled depth accepted");
+    };
+    catalog.metadata["hydrography"][id]["datum"]="changed";
+    rejects();
+    catalog.metadata["hydrography"][id]=sample.source;
+    frame.back()^=1;
+    save(file,{reinterpret_cast<const char*>(frame.data()),frame.size()});
+    rejects();
+    fs::remove(file);
     auto seams=[](const Block& b) {
         std::set<Vertex> nodes;
         for(auto& s:b.shapes) if(!s.polygon) for(auto& p:s.paths)

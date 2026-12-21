@@ -123,7 +123,9 @@ compare|publish)
     fetch https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif \
         "$state/Sylt.tif" ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c 56227292
     chmod +x ./osea-helgoland
-    ./osea-helgoland "$state/HE622.tif" --attach "$next" "$state/Sylt.tif"
+    mode=--attach
+    if [[ $1 == compare && ${GITHUB_EVENT_NAME:-} == pull_request ]]; then mode=--preview; fi
+    ./osea-helgoland "$state/HE622.tif" "$mode" "$next" "$state/Sylt.tif"
     chmod +x ./osea-bathymetry
     python3 tools/depth-rules.py --check
     /usr/bin/python3 tools/bathymetry.py europe "$next"
