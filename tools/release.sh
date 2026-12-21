@@ -38,8 +38,15 @@ inventory() {
         jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"
     mv "$state/assets.tmp" "$state/assets/$tag"
 }
+release_notes() {
+    local notices
+    notices=$(cat "$(dirname "${BASH_SOURCE[0]}")/../OSEA-NOTICES.md") || return 1
+    [[ $notices == *"Not for navigation"* && $notices == *"PANGAEA.972153"* &&
+       $notices == *"opendatacommons.org/licenses/odbl/1-0/"* ]] || return 1
+    printf 'See the [regional catalog](https://github.com/%s/releases/tag/%s) for coverage and source dates.\n\n%s\n' "$repo" "$public_tag" "$notices"
+}
 open_release() {
-    local tag=$1 mode=$2 title id
+    local tag=$1 mode=$2 title id notes
     mkdir -p "$state/ids" "$state/assets"
     [[ ! -f $state/assets/$tag ]] || return 0
     if ! id=$(api "releases/tags/$tag" --jq .id); then
@@ -51,9 +58,10 @@ open_release() {
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
+        notes=$(release_notes) || return 1
         id=$(api releases -X POST -f tag_name="$tag" -f name="$title" -f target_commitish="$GITHUB_SHA" \
             -F prerelease=true -f make_latest=false --jq .id \
-            -f body="Community data for evaluation only. Not for navigation. See the [catalog](https://github.com/$repo/releases/tag/$public_tag) for coverage. © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OSMSHP 2024.4 • NOAA NCEI ETOPO 2022.")
+            -f body="$notes")
     fi
     [[ $id =~ ^[0-9]+$ ]]
     echo "$id" > "$state/ids/$tag"
@@ -276,6 +284,8 @@ public_assets() {
           $market=="europe" and ($layers|map(.id)|sort)==($expected|keys) and
           ($m.hydrography|keys)==($inputs|keys) and
           all($inputs|keys[]; . as $id | $m.hydrography[$id] |
+             .source==("Keller, Mohrmann, Stauffer and Baban (2025), "+$id) and
+             (.changes|contains("1 m contours")) and (.survey|startswith("HE622, 2023-")) and
              .sha256==$inputs[$id] and .license=="https://creativecommons.org/licenses/by/4.0/" and
              .datum=="MSL" and .kind=="interpolated" and
              .doi==("https://doi.org/10.1594/"+$id) and
@@ -289,6 +299,8 @@ public_assets() {
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
+        (.profile | contains("Not for navigation")) and
+        (.attribution | contains("© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright")) and
         (.localEvaluation != true) and .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and

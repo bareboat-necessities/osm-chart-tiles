@@ -174,6 +174,14 @@ source tools/release.sh
 source tests/mock-releases.sh
 chart_product
 public_assets "$index"
+notes=$(release_notes)
+for term in 'creativecommons.org/licenses/by/4.0/' 'PANGAEA.972152' 'PANGAEA.972153' 'Not for navigation' 'ODbL'; do
+    [[ $notes == *"$term"* ]]
+done
+for field in profile attribution; do
+    jq --arg key "$field" '.[$key]=""' "$index" > "$root/no-notice.json"
+    reject public_assets "$root/no-notice.json"
+done
 jq '.localEvaluation=true' "$index" > "$root/private.json"
 reject public_assets "$root/private.json"
 jq '.tiles[-1].depth={source:"RWS",datum:"LAT",bytes:20,sha256:.tiles[-1].sha256}' "$index" > "$root/no-license.json"
