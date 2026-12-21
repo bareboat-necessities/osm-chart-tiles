@@ -48,7 +48,9 @@ def parse(data):
 def main(catalog, *archives):
     data = json.loads(Path(catalog).read_bytes())
     result = {'catalogBytes': Path(catalog).stat().st_size,
-              'packBytes': sum(a['bytes'] for a in data['assets'].values()), 'windows': {}}
+              'packBytes': sum(a['bytes'] for a in data['assets'].values()),
+              'depthBytes': sum(r.get('depth',{}).get('bytes',0) for r in data['tiles']),
+              'complete': data.get('progress',{}).get('complete'), 'windows': {}}
     charts = []
     for path in archives:
         with zipfile.ZipFile(path) as z:
@@ -76,6 +78,8 @@ def main(catalog, *archives):
             fncBytes=sum(s for _,s,_ in selected),
             fncWindowPercent=round(1600*union_all([b.intersection(view) for b,_,_ in selected]).area,3),
             fncWholeChartCounts=sum((c for _,_,c in selected),Counter()),
+            depthBytes=sum(r.get('depth',{}).get('bytes',0) for r in local),
+            depthWithReach=sum(r.get('depth',{}).get('bytes',0) for r in reach),
             geoBytes=sum(r['length'] for r in local),
             withReach=sum(r['length'] for r in reach),
             containingPacks=sum(data['assets'][p]['bytes'] for p in {r['pack'] for r in local}))

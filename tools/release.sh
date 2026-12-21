@@ -156,7 +156,7 @@ check_bands() {
         ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
-        $next.format==6 and $next.schema==6 and $next.passagePolicy==2 and
+        ($next.localEvaluation != true) and $next.format==6 and $next.schema==6 and $next.passagePolicy==2 and
         $next.publicBounds == $envelope and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
@@ -260,7 +260,7 @@ public_assets() {
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
-        .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
+        (.localEvaluation != true) and .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
