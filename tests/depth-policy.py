@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import runpy
 import tempfile
+from threading import Barrier
+from unittest.mock import Mock, patch
 
 verify = runpy.run_path("tools/check-depth.py")["verify"]
 registry = json.loads(Path("config/bathymetry.json").read_text())
@@ -86,10 +88,30 @@ with tempfile.TemporaryDirectory() as d:
 # A second job must not observe shared staging files mid-write. Verify
 # acquisition order independence (same path twice) and release on failure.
 import os
+from argparse import Namespace
+
+# Publication checks alone are too late. Ineligible or disabled data must
+# never enter the shared download queue, including the parallel GMT path.
+generate = runpy.run_path("tools/bathymetry.py")["generate"]
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    args = Namespace(cache=root, market="europe", refresh=False, local_evaluation=False)
+    def queued(**flags):
+        queue = Mock(return_value=[])
+        with patch.dict(os.environ, flags, clear=True), patch.dict(generate.__globals__, acquire_sources=queue):
+            generate(args, root)
+        return {s["dataset"] for s in queue.call_args.args[1]}
+    standard = queued()
+    assert standard == {s["dataset"] for s in registry if s["region"]=="europe"
+                        and s["redistribution"]=="approved" and not s.get("localOnly")}
+    assert "fi-syke" in standard and "no-oslo" in standard
+    assert queued(OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF") == {"gebco-2026-europe"}
+    args.local_evaluation = True
+    assert "emodnet-stockholm" in queued()
+
 if os.name == "posix":
     import fcntl
     import sys
-    from unittest.mock import patch
 
     main = runpy.run_path("tools/bathymetry.py")["main"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -122,3 +144,34 @@ if os.name == "posix":
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 finally:
                     os.close(fd)
+
+# All three independent grids may transfer together. Completion order must
+# never change source priority or allow an unverified file into the cache.
+
+acquire_sources = runpy.run_path("tools/bathymetry.py")["acquire_sources"]
+with tempfile.TemporaryDirectory() as d:
+    cache = Path(d)
+    grids = [dict(dataset=f"grid-{i}", url=f"https://fixture/{i}",
+                  hashDomain="GMT classic NetCDF", bounds=[0,0,1/1800,1/1800])
+             for i in range(3)]
+    barrier = Barrier(3, timeout=10)
+
+    def download(args, check):
+        assert check and args[2] == "depth"
+        barrier.wait()
+        Path(args[-1]).write_bytes(args[-2].encode().ljust(1392+16,b"0"))
+
+    for grid in grids:
+        grid["sha256"] = hashlib.sha256(grid["url"].encode().ljust(1408,b"0")).hexdigest()
+    with patch("subprocess.run", side_effect=download) as fetch:
+        results = list(acquire_sources(cache,grids,False))
+        assert [s for s,_ in results] == grids and all(p.exists() for _,p in results)
+        assert list(acquire_sources(cache,grids,False)) == results
+        assert fetch.call_count == 3
+        grids[0]["sha256"] = "0"*64
+        try:
+            list(acquire_sources(cache,grids,True))
+        except ValueError as error:
+            assert "Unreviewed edition" in str(error)
+        else:
+            raise AssertionError("Accepted a changed grid")
