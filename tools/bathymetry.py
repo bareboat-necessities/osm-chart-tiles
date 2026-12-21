@@ -29,7 +29,17 @@ def validate(path, record):
         width, height = ds.RasterXSize, ds.RasterYSize
         band = ds.GetRasterBand(1)
         lat = record["hashDomain"] == "north-first LAT float32le"
-        if lat:
+        if record["hashDomain"] == "north-first elevation float32le":
+            from osgeo import osr
+            left, top, cols, rows = record["projectedWindow"]
+            reference = osr.SpatialReference()
+            reference.SetFromUserInput(record["horizontalDatum"])
+            if (not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(reference) or
+                    ds.GetGeoTransform() != (left,1,0,top,0,-1) or
+                    (width,height) != (cols,rows) or ds.RasterCount != 1 or
+                    band.DataType != gdal.GDT_Float32 or band.GetNoDataValue() != record["noData"]):
+                raise ValueError("Unexpected projected elevation window")
+        elif lat:
             expected = (x, 1/960, 0, north, 0, -1/960)
             if (width != round((east-x)*960) or height != round((north-y)*960) or
                     ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
@@ -51,7 +61,7 @@ def validate(path, record):
             raise ValueError("Unknown source hash domain")
         h = hashlib.sha256()
         for start in range(0, height, 64):
-            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<f4" if lat else "<i2").tobytes())
+            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<f4" if band.DataType == gdal.GDT_Float32 else "<i2").tobytes())
         digest = h.hexdigest()
     if digest != record["sha256"]:
         raise ValueError(f"Unreviewed edition of {record['dataset']} ({digest})")
@@ -128,7 +138,29 @@ def reviewed_slice(path, source, work):
     return out
 
 
+def fetch_window(source, path):
+    """Fetch only reviewed native pixels, without a second resampling step."""
+    from osgeo import gdal
+    gdal.UseExceptions()
+    left, top, cols, rows = source["projectedWindow"]
+    if not source["url"].startswith("https://") or min(cols, rows) <= 0 or cols*rows > 25000000:
+        raise ValueError("Invalid raster window")
+    with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
+                              "GDAL_HTTP_MULTIRANGE":"SERIAL",
+                              "GDAL_HTTP_MAX_RETRY":"2","GDAL_HTTP_TIMEOUT":"90"}):
+        ds = gdal.Translate(str(path), "/vsicurl/" + source["url"],
+                            format="GTiff", projWin=[left,top,left+cols,top-rows],
+                            options=["-epo"], creationOptions=["TILED=YES","COMPRESS=DEFLATE"])
+        ds.FlushCache()
+        ds = None
+
+
 def acquire(cache, source, refresh):
+    # Some providers replace the raster at a stable URL. A restored cache
+    # can contain earlier editions. Never select one by dataset name alone.
+    if source.get("rollingUrl"):
+        cache = cache / source["sha256"]
+        cache.mkdir(exist_ok=True)
     path = cache / source["dataset"]
     raster = path.with_suffix(".tif")
     if not refresh and "member" in source and raster.exists():
@@ -141,8 +173,11 @@ def acquire(cache, source, refresh):
         print(f"Fetching {source['dataset']}", flush=True)
         # Use the same HTTPS, bounded retry and low-speed controls as the
         # geography inputs. Validate the canonical plane for dynamic NetCDF.
-        subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
-                        source["url"], str(tmp)], check=True)
+        if "projectedWindow" in source:
+            fetch_window(source, tmp)
+        else:
+            subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
+                            source["url"], str(tmp)], check=True)
         validate(tmp,source)
         tmp.replace(path)
     else:

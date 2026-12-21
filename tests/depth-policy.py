@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as d:
                 raise AssertionError("European source policy bypass")
 
     attempt(base,True)
-    for key in ("no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
+    for key in ("nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
         s=next(x for x in registry if x["dataset"]==key)
         t=copy.deepcopy(base)
         band=4
@@ -87,6 +87,12 @@ with tempfile.TemporaryDirectory() as d:
         attempt(bad,False)
         bad=copy.deepcopy(t)
         bad["hydrography"][key]["navigationSuitable"]=True
+        attempt(bad,False)
+        bad=copy.deepcopy(t)
+        bad["tiles"][-1]["depth"]["datum"]="invented"
+        attempt(bad,False)
+        bad=copy.deepcopy(t)
+        bad["hydrography"][key]["restrictions"]="unrestricted"
         attempt(bad,False)
         if key == "no-bergen":
             # The first model release must match the old geography and all
@@ -136,7 +142,16 @@ with tempfile.TemporaryDirectory() as tmp:
                         and s["redistribution"]=="approved" and not s.get("localOnly")}
     assert "fi-syke" in standard and "no-oslo" in standard
     assert "emodnet-stockholm" in standard and "es-socib-cala-millor" in standard
-    assert queued(OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+    grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
+    assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
+    assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
+    for i,s in enumerate(grids):
+        assert "Not for navigation" in s["restrictions"] and not s["navigationSuitable"]
+        x,y,e,n=s["bounds"]
+        for other in grids[:i]:
+            a,b,c,d=other["bounds"]
+            assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
+    assert queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
                   OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
@@ -208,3 +223,54 @@ with tempfile.TemporaryDirectory() as d:
             assert "Unreviewed edition" in str(error)
         else:
             raise AssertionError("Accepted a changed grid")
+
+# Changing a rolling URL's pinned edition must never read the previous
+# edition from a restored cache or replace a good file on a failed check.
+acquire = generate.__globals__["acquire"]
+with tempfile.TemporaryDirectory() as d:
+    cache = Path(d)
+    raw = b"reviewed"
+    spec = dict(dataset="fixture", url="https://fixture.invalid/input",
+                rollingUrl=True, hashDomain="GeoTIFF", sha256=hashlib.sha256(raw).hexdigest())
+    def transfer(args, check):
+        assert check
+        Path(args[-1]).write_bytes(raw)
+    with patch("subprocess.run", side_effect=transfer) as fetch:
+        first = acquire(cache, spec, False)
+        assert acquire(cache, spec, False) == first and fetch.call_count == 1
+        try:
+            acquire(cache, dict(spec,sha256="a"*64), False)
+        except ValueError as error:
+            assert "Unreviewed edition" in str(error)
+        else:
+            raise AssertionError("Accepted a changed grid")
+        assert fetch.call_count == 2 and first.read_bytes() == raw
+
+# No network or national rasters required. Some reader-only hosts lack GDAL.
+try:
+    from osgeo import gdal, osr
+except ImportError:
+    pass
+else:
+    with tempfile.TemporaryDirectory() as d:
+        validate = generate.__globals__["validate"]
+        path = Path(d)/"subset.tif"
+        ds = gdal.GetDriverByName("GTiff").Create(str(path),3,2,1,gdal.GDT_Float32)
+        crs = osr.SpatialReference()
+        crs.ImportFromEPSG(28992)
+        ds.SetSpatialRef(crs)
+        ds.SetGeoTransform([100,1,0,200,0,-1])
+        ds.GetRasterBand(1).SetNoDataValue(-9999)
+        ds.GetRasterBand(1).Fill(0)
+        ds = None
+        record = dict(dataset="fixture", hashDomain="north-first elevation float32le",
+                      bounds=[0,0,1,1], horizontalDatum="EPSG:28992",noData=-9999,
+                      projectedWindow=[100,200,3,2],sha256=hashlib.sha256(bytes(24)).hexdigest())
+        validate(path,record)
+        for change in [dict(projectedWindow=[101,200,3,2]), dict(noData=0),
+                       dict(horizontalDatum="EPSG:4326"),dict(sha256="b"*64)]:
+            try:
+                validate(path,dict(record,**change))
+            except ValueError:
+                continue
+            raise AssertionError("Accepted a shifted or altered elevation window")
