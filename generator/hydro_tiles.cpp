@@ -93,6 +93,7 @@ int main(int argc,char** argv) try {
     for (auto& tile : catalog.tiles)
         if (tile.band==4) wanted.insert({int(tile.bounds[0]*1e7),int(tile.bounds[1]*1e7)});
     std::map<Key,Bytes> packs;
+    std::map<Key,std::pair<std::string,std::string>> origins;
     for (auto& file : files) {
         std::ifstream in(file,std::ios::binary);
         check(in.good() && fs::file_size(file)<=(34u<<20));
@@ -106,6 +107,10 @@ int main(int argc,char** argv) try {
         for (auto& [key,part] : parts) {
             if (part.points.empty() && part.shapes.empty()) continue;
             part.source=block.source;
+            // A chart datum and a research grid must never be blended.
+            std::pair<std::string,std::string> origin{part.source.at("datum"),part.source.at("source")};
+            auto [it,added]=origins.emplace(key,origin);
+            check(added || it->second==origin);
             auto b=encode(part);
             auto& pack=packs[key];
             varint(pack,b.size());
@@ -125,7 +130,11 @@ int main(int argc,char** argv) try {
         out.write(reinterpret_cast<const char*>(data.data()),data.size());
         out.close();
         check(bool(out));
-        r["depth"]={{"sha256",hash},{"bytes",data.size()}};
+        const auto& origin=origins.at(it->first);
+        const bool grid=origin.second.ends_with("PANGAEA.972152");
+        check((grid && origin.first=="MSL") || origin.second=="Rijkswaterstaat");
+        r["depth"]={{"sha256",hash},{"bytes",data.size()},{"datum",origin.first},
+                    {"source",grid ? "PANGAEA.972152" : "RWS"}};
     }
     check(!packs.empty());
     for (auto& [name,asset] : j.at("assets").items()) fs::copy_file(input.parent_path()/name,dest/name);

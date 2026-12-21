@@ -1,7 +1,7 @@
 {
-  "catalogBytes": 289315,
+  "catalogBytes": 290344,
   "packBytes": 50229414,
-  "depthBytes": 51299490,
+  "depthBytes": 51560431,
   "complete": false,
   "windows": {
     "Cuxhaven": {
@@ -17,7 +17,7 @@
         "groups": 42
       },
       "depthBytes": 0,
-      "depthWithReach": 0,
+      "depthWithReach": 260941,
       "geoBytes": 1055144,
       "withReach": 2475843,
       "containingPacks": 16337789
@@ -70,8 +70,8 @@
         "soundings": 4115,
         "groups": 18
       },
-      "depthBytes": 0,
-      "depthWithReach": 0,
+      "depthBytes": 260941,
+      "depthWithReach": 260941,
       "geoBytes": 947997,
       "withReach": 1734638,
       "containingPacks": 16337789
@@ -191,7 +191,7 @@
         "groups": 21
       },
       "depthBytes": 0,
-      "depthWithReach": 0,
+      "depthWithReach": 260941,
       "geoBytes": 968694,
       "withReach": 1968312,
       "containingPacks": 16337789
@@ -209,7 +209,7 @@
         "groups": 32
       },
       "depthBytes": 0,
-      "depthWithReach": 0,
+      "depthWithReach": 260941,
       "geoBytes": 906055,
       "withReach": 2475843,
       "containingPacks": 16337789
