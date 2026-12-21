@@ -87,9 +87,10 @@ Block convert(const char* file,bool sylt) {
 }
 
 int main(int argc,char**argv) try {
-    const bool attachBoth=argc==5 && std::string_view(argv[2])=="--attach";
+    const bool preview=argc==5 && std::string_view(argv[2])=="--preview";
+    const bool attachBoth=preview || (argc==5 && std::string_view(argv[2])=="--attach");
     if(argc!=3 && !attachBoth)
-        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh6 | --attach catalog.json Sylt.tif)");
+        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh6 | [--attach|--preview] catalog.json Sylt.tif)");
     auto block=convert(argv[1],false);
     if (attachBoth) {
         Cells cells;
@@ -138,6 +139,27 @@ int main(int argc,char**argv) try {
                 groups[n-1].paths.push_back(std::move(shape.paths.front()));
             }
             cell->shapes=std::move(groups);
+        }
+        if (preview) {
+            // A PR can compare a progressive snapshot before the North Sea
+            // region arrives. Exercise both conversions but never emit a
+            // partial HE622 set or excuse a missing band for a present cell.
+            const auto catalog=Json::parse(std::ifstream(argv[3]));
+            if (catalog.at("progress").at("complete")==false) {
+                const auto& regions=catalog.at("sourceRegions");
+                check(regions.is_object());
+                bool pending=false;
+                for (const auto& [tile,cell]:cells) {
+                    if (regions.contains(tile.substr(3))) continue;
+                    std::cerr<<"::warning::HE622 preview awaiting source cell "<<tile.substr(3)<<'\n';
+                    pending=true;
+                }
+                if (pending) {
+                    for (const auto& entry:cells) check(decode(encode(entry.second))==entry.second);
+                    std::cerr<<"Comparing geography only until all HE622 cells are available\n";
+                    return 0;
+                }
+            }
         }
         attach(argv[3],cells);
         return 0;

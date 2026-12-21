@@ -73,7 +73,15 @@ void attach(const fs::path& index, const Layers& cells) {
         }
         ++found;
     }
-    check(found==cells.size());
+    if (found!=cells.size()) {
+        for (const auto& entry:cells) {
+            bool present=false;
+            for (const auto& tile:catalog.at("tiles"))
+                if (tile.at("id")==entry.first) { present=true; break; }
+            if (!present) throw std::runtime_error("Missing hydrography target "+entry.first);
+        }
+        throw std::runtime_error("Unexpected hydrography target count");
+    }
     catalog["generation"]=digest(catalog.dump()+"\n");
     const auto text=catalog.dump()+"\n";
     save(dir/(digest(text)+".catalog.json"),text);
