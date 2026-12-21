@@ -126,6 +126,9 @@ compare|publish)
     mode=--attach
     if [[ $1 == compare && ${GITHUB_EVENT_NAME:-} == pull_request ]]; then mode=--preview; fi
     ./osea-helgoland "$state/HE622.tif" "$mode" "$next" "$state/Sylt.tif"
+    # Preserve the exact survey-only build for comparison with a live
+    # catalog whose geographic snapshot predates the model supplements.
+    if [[ $1 == compare ]]; then cp "$next" "$state/surveys.json"; fi
     chmod +x ./osea-bathymetry
     python3 tools/depth-rules.py --check
     /usr/bin/python3 tools/bathymetry.py europe "$next"
@@ -154,7 +157,7 @@ compare|publish)
         echo '```'
     } | tee -a "$GITHUB_STEP_SUMMARY"
     if [[ $1 == compare ]]; then
-        compare_bands band-input/live.json "$next" | tee -a "$GITHUB_STEP_SUMMARY"
+        compare_bands band-input/live.json "$next" "$state/surveys.json" | tee -a "$GITHUB_STEP_SUMMARY"
         exit 0
     fi
     [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $GITHUB_EVENT_NAME != pull_request ]]

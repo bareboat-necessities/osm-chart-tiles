@@ -407,6 +407,23 @@ require_current_input() {
         return 1
     fi
 }
+# Only the first addition of reviewed models can use the survey-only
+# baseline. Identical input revisions with existing models still require
+# byte-for-byte output. The caller checks pack digests before comparison.
+added_europe_models() {
+    local prior=$1 next=$2 surveys=$3
+    [[ $market == europe && -s $surveys ]] && cmp -s "$prior" "$surveys" || return 1
+    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" || return 1
+    jq -e --slurpfile old "$prior" '
+        def geography: del(.generation,.hydrography,.tiles[].depth);
+        $old[0] as $base |
+        (.tiles | INDEX(.id)) as $rows |
+        (.hydrography | with_entries(select(.value.kind!="modeled"))) == $base.hydrography and
+        any(.hydrography[]; .kind=="modeled") and
+        (geography == ($base | geography)) and
+        all($base.tiles[] | select(has("depth")); .depth == $rows[.id].depth)
+    ' "$next" >/dev/null
+}
 compare_bands() {
     local prior=$1 next=$2
     if [[ ! -s $prior ]]; then
@@ -431,6 +448,10 @@ compare_bands() {
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then
+            if added_europe_models "$prior" "$next" "${3:-}"; then
+                echo "Verified added European models with identical geography and survey supplements"
+                return 0
+            fi
             echo "Catalog mismatch for the same working snapshot" >&2
             return 1
         fi

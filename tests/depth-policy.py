@@ -1,8 +1,10 @@
 """Mutate a minimal public reference without acquiring any national data."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 from threading import Barrier
 from unittest.mock import Mock, patch
@@ -80,6 +82,29 @@ with tempfile.TemporaryDirectory() as d:
         t["tiles"].append(dict(id=f"b{band}_{x}_{y}.osea",pack="b",
                             depth=dict(source=key,datum=s["datum"],bytes=64,sha256=sha)))
         attempt(t,key!="emodnet-stockholm")
+        if key == "no-bergen":
+            # The first model release must match the old geography and all
+            # survey references. Changed pack or survey bytes are fatal.
+            prior = copy.deepcopy(t)
+            del prior["hydrography"][key], prior["tiles"][-1]["depth"]
+            original = Path(d)/"surveys.json"
+            prior.update(sourceCatalogSHA256=sha, passagePolicy=2)
+            original.write_text(json.dumps(prior))
+            t.update(sourceCatalogSHA256=sha, passagePolicy=2)
+            def compare(candidate, passes):
+                path.write_text(json.dumps(candidate))
+                result = subprocess.run(["bash", "-c",
+                    'source tools/release.sh; compare_bands "$1" "$2" "$1"',
+                    "test", original, path], env=dict(os.environ, OSEA_MARKET="europe"))
+                assert (result.returncode == 0) == passes
+            compare(t, True)
+            for target in ("geography", "survey"):
+                changed = copy.deepcopy(t)
+                row = changed["tiles"][0]
+                if target == "survey":
+                    row = row["depth"]
+                row["sha256"] = "0"*64
+                compare(changed, False)
         t["tiles"].pop(0)
         attempt(t,False)
     base["hydrography"]["PANGAEA.972152"]["datum"]="LAT"
@@ -87,7 +112,6 @@ with tempfile.TemporaryDirectory() as d:
 
 # A second job must not observe shared staging files mid-write. Verify
 # acquisition order independence (same path twice) and release on failure.
-import os
 from argparse import Namespace
 
 # Publication checks alone are too late. Ineligible or disabled data must
