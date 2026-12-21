@@ -1,8 +1,14 @@
-#include "../generator/hydro_raster.hpp"
+#include "../generator/hydro_topology.hpp"
 #include <set>
 
 int main() {
     GDALAllRegister();
+    Block saddle;
+    saddle.shapes.push_back({Json{{"layer","DEPARE"}},
+        {{{0,0},{10000,0},{5000,5000},{10000,10000},{0,10000},{5000,5000},{0,0}}},true});
+    validateTopology(saddle);
+    check(saddle.shapes.size()==2);
+    for(const auto& shape:saddle.shapes) check(snappedPolygon(shape).IsValid());
     constexpr int n=600;
     Dataset input(GetGDALDriverManager()->GetDriverByName("MEM")->Create("",n,n,1,GDT_Float32,nullptr));
     OGRSpatialReference srs;

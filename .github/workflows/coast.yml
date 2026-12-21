@@ -20,6 +20,7 @@ on:
       - '!generator/bathymetry.cpp'
       - '!generator/hydro_attach.hpp'
       - '!generator/hydro_raster.hpp'
+      - '!generator/hydro_topology.hpp'
       - '!generator/helgoland.cpp'
       - '!generator/hydro.cpp'
       - '!generator/hydro_tiles.cpp'

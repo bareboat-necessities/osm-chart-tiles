@@ -116,7 +116,7 @@ def main():
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",
-            "generator/hydro_attach.hpp","generator/hydro_raster.hpp","include/osea/hydro.hpp","tools/bathymetry.py"))).hexdigest()
+            "generator/hydro_attach.hpp","generator/hydro_raster.hpp","generator/hydro_topology.hpp","include/osea/hydro.hpp","tools/bathymetry.py"))).hexdigest()
         spec.append({"path":str(path),"metadata":source})
     if spec:
         subprocess.run([args.exe,str(args.catalog)],input=json.dumps(dict(options,sources=spec,cache=str(args.cache/"blocks"),refresh=args.refresh)),

@@ -6,5 +6,5 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 git ls-files -s -- generator include/osea/reader.hpp src/frames.hpp \
     ':!generator/packs.cpp' ':!generator/bands.cpp' \
-    ':!generator/bathymetry.cpp' ':!generator/hydro_attach.hpp' ':!generator/hydro_raster.hpp' \
+    ':!generator/bathymetry.cpp' ':!generator/hydro_attach.hpp' ':!generator/hydro_raster.hpp' ':!generator/hydro_topology.hpp' \
     ':!generator/helgoland.cpp' ':!generator/hydro.cpp' ':!generator/hydro_tiles.cpp' ':!generator/sylt.cpp' ':!generator/bsh_benchmark.cpp' | sha256sum | cut -d' ' -f1

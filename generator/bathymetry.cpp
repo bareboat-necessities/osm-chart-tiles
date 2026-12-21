@@ -1,4 +1,4 @@
-#include "hydro_raster.hpp"
+#include "hydro_topology.hpp"
 namespace {
 // Key only on the grid, options, tile and clipped ownership. No PBF revision
 // participates. A corrupt cache entry fails closed, including an empty block.
@@ -59,6 +59,7 @@ int main(int argc,char** argv) try {
             check(bool(clip));
             if(clip->getDimension()<2 || clip->IsEmpty()) continue;
             auto block=cachedWindow(src,tile,*clip,config,hits);
+            validateTopology(block);
             if(!block.shapes.empty()) {
                 for(auto& s:block.shapes) (s.polygon?areas:contours)++;
                 check(cells[tile.id].emplace(src.meta.at("dataset").get<std::string>(),std::move(block)).second);
