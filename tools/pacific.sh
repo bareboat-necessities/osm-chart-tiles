@@ -78,6 +78,9 @@ case "$2" in
             all(.coverageEvidence[];has("missingReferences"))' "$next" >/dev/null
         total=$(( $(stat -c %s "$next") + $(jq -er '([.assets[].bytes]|add)+([.tiles[].depth.bytes//0]|add)' "$next") ))
         echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+        if ((total >= 200000000)); then
+            echo "::warning::Combined OSEA download exceeds the 200 MB engineering target"
+        fi
         ((total <= 900000000))
         bash tools/coverage-report.sh "$next" > validation.json
         if [[ $2 == candidate ]]; then exit 0; fi
