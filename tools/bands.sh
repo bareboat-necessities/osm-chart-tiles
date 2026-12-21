@@ -40,7 +40,7 @@ plan)
     if ! open_release "$catalog_tag" read ||
        ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]]; then
-            echo "Waiting for the first v5 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the first v6 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -53,7 +53,7 @@ plan)
        jq -e '.progress.complete == false' "$input" >/dev/null; then
         frozen_coverage > "$state/required.json"
         if ! check_coverage "$state/required.json" "$input" 2>/dev/null; then
-            echo "Waiting for the remaining v5 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the remaining v6 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -130,7 +130,7 @@ compare|publish)
         tee -a "$GITHUB_STEP_SUMMARY"
     bash tools/coverage-report.sh "$next" > charts/validation.json
     {
-        echo "### Public v5 validation"
+        echo "### Public v6 validation"
         echo '```json'
         cat charts/validation.json
         echo '```'

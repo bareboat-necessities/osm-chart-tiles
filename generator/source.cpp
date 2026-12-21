@@ -370,7 +370,7 @@ struct FrameWriter {
       }
   }
   Bytes finish(uint8_t fields) {
-    Bytes result{uint8_t(0x80 + fields), 5};
+    Bytes result{uint8_t(0x80 + fields), 6};
     Json::to_cbor(pool, result);
     result.insert(result.end(), body.begin(), body.end());
     return result;

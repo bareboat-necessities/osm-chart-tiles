@@ -9,8 +9,8 @@ case "$market" in
     japan) label=Japanese; envelope='[120,15,165,60]'; baseline_grid=$envelope ;;
     *) echo "Unknown OSEA market" >&2; exit 1 ;;
 esac
-build_tag=tiles-$market-build-v5
-public_tag=tiles-$market-catalog-v5
+build_tag=tiles-$market-build-v6
+public_tag=tiles-$market-catalog-v6
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -47,7 +47,7 @@ open_release() {
         case $tag in
             "$public_tag") title="$label chart catalog" ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            "tiles-$market-v5-"*) title="$label scale bands · ${tag#tiles-$market-v5-} · 15° square from southwest corner" ;;
+            "tiles-$market-v6-"*) title="$label scale bands · ${tag#tiles-$market-v6-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
@@ -156,7 +156,7 @@ check_bands() {
         ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
-        $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
+        $next.format==6 and $next.schema==6 and $next.passagePolicy==2 and
         $next.publicBounds == $envelope and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
@@ -202,7 +202,7 @@ check_bands() {
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
-# The coordinator and publisher must agree before the first v5 release.
+# The coordinator and publisher must agree before the first v6 release.
 frozen_coverage() {
     jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
          range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
@@ -257,14 +257,14 @@ unchanged_bands() {
 # reader's band table. Only new candidates go through the current decoder.
 public_assets() {
     local active=$1
-    # Never use unchecked strings as release tags or file paths. Only v5
+    # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
-        .format==5 and .schema==5 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
+        .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
-            ($tag | test("^tiles-"+$market+"-v5-[ns][0-9]+-[ew][0-9]+$")) and
+            ($tag | test("^tiles-"+$market+"-v6-[ns][0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
 }
 # Country workflows assemble the entire snapshot without retaining regional

@@ -1,0 +1,40 @@
+# OSEA 6 hydrographic experiments
+
+Evaluation only. The public base still treats water as unsurveyed. No hydrographic rights are implied by successful downloads. The source importer and benchmark have no publication step.
+
+## Reproduce
+
+Build with OSEA_GENERATOR=ON. Use Python 3.11+ for acquisition and Shapely 2 for comparison.
+
+```sh
+python tools/acquire-rws.py /tmp/sources
+mkdir -p /tmp/rws
+for file in /tmp/sources/*.zip; do unzip -oq "$file" -d /tmp/rws; done
+build/generator/osea-hydro /tmp/rws /tmp/private-blocks
+python tools/fnc-benchmark.py catalog.json de.zip nl.zip
+```
+
+Download the FNC archives from https://freenauticalchart.net/download/ for comparison only. The benchmark reads SENC 200 records, subtracts exclusions and tests positive-area intersection. Percentages measure planar chart footprint within each window. Counts and ZIP bytes are for complete selected cells. Display reach includes nominal OSEA owners. No estimate of surveyed water coverage is implied.
+
+## December 21, 2026 Linux amd64
+
+[Baseline](fnc-baseline.json) records the pre-change European product and the two FNC downloads. Japan measured 84,165,998 pack bytes plus 481,541 catalog bytes and Australia 79,292,391 plus 1,030,499. The Cuxhaven detail request returned 206 with bytes 15005150–15219020 of 33470175, verified against the catalog SHA-256, in 5.86 s via curl including redirects.
+
+Rijkswaterstaat exchange sets were acquired via https://www.vaarweginformatie.nl/frp/api/webcontent/downloads?pageId=infra/enc using the service settings and these file IDs.
+
+| Area | Edition label | ID | Bytes | SHA-256 |
+|---|---|---:|---:|---|
+| Waddenzee | 2026 week 51 | 4857759746 | 26424105 | be2e64e016f2fa096614723ccd96a230ffab1e356676a41892fda31b6567b318 |
+| Zeeland | 2026 week 52 | 4859770947 | 48497103 | 005f9a6fdc1632c0e693836343cfb7f4a139bd78d1dac8f4c2e279a3fcca97d7 |
+
+GDAL applied corrections across 81 base cells. Source-order delta streams required 5,545,735 bytes. Morton ordering required 4,887,387 bytes for 861,148 charted soundings (5.68 bytes each including block metadata). Geometry and coverage required 96,632,666 bytes including 65,233 depth areas and 65,124 contours. Every block was decoded and compared against the normalized input. These are private engineering blocks. They exclude catalog costs and geographic retile overhead. FNC NL differs by 31 soundings and uses a different source snapshot. Total product compression cannot be inferred from these measurements.
+
+Each checksummed Zstandard frame contains OH, byte 6, length-prefixed CBOR source metadata, point count and three signed delta streams (E7 longitude, E7 latitude, depth in source increments). Integers use unsigned little-endian base 128 with ZigZag for negative deltas. Shapes carry CBOR attributes, packed path count and polygon bit, then counted vertex lists. Zero defines a new directed segment by endpoint delta. Other codes select one-based segment index and reversal bit. Segment references are local to a block. No triangles are stored.
+
+The original DSID, sounding datum code, depth multiplier, group attributes and survey metadata layers remain separate. Product dates are not survey dates. Survey linkage, coverage clipping, cross-cell deduplication and automated release clearance remain outstanding.
+
+## Source restrictions
+
+Rijkswaterstaat publishes [ENC information](https://www.rijkswaterstaat.nl/zakelijk/zakendoen-met-rijkswaterstaat/werkwijzen/werkwijze-in-gww/data-eisen-rijkswaterstaatcontracten/elektronische-vaarwegkaarten). Redistribution, derivative rights and mandatory attribution for these specific exchange sets remain unverified. Do not redistribute the inputs or derived blocks.
+
+FNC reports restrictions on BSH access and navigational use. German BSH bathymetry, SKN, marks, tidal streams and FNC derivatives are excluded pending dataset-specific review. EMODnet DTM is a modeled surface and cannot supply surveyed soundings. No terrain fallback is used.

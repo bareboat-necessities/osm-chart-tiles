@@ -335,8 +335,8 @@ void publishBands(const File &src, const File &cache, const File &out,
   });
   check(!input.tiles.empty(), "no working cells inside the public grid");
   fs::create_directories(out);
-  J cat = {{"format", 5},
-           {"schema", 5},
+  J cat = {{"format", 6},
+           {"schema", 6},
            {"publicBounds", scope},
            {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)},

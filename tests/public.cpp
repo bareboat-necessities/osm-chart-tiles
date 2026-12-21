@@ -25,13 +25,13 @@ static_assert(frozen(sourceNames, 88) == 0x3e5d3f73b3ecd7a8ULL);
 
 static_assert(uint8_t(Producer::OpenStreetMap) == 1);
 static_assert(uint8_t(Product::EuropeanCharts) == 1);
-static_assert(productName == "osea-v5");
+static_assert(productName == "osea-v6");
 static_assert(producerName == "© OpenStreetMap contributors");
 static_assert(spelling(Attribute::KScaleMinimum) == "scaleMinimum");
 static_assert(spelling(Source::KName) == "name");
 void check(bool ok) {
   if (!ok)
-    throw std::runtime_error("unexpected v5 result");
+    throw std::runtime_error("unexpected v6 result");
 }
 template <class F> void reject(F f) {
   try {
@@ -39,16 +39,16 @@ template <class F> void reject(F f) {
   } catch (const std::exception &) {
     return;
   }
-  throw std::runtime_error("accepted invalid v5 data");
+  throw std::runtime_error("accepted invalid v6 data");
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
   check(packUrl({151, -34, 151.25, -33.75}, "x").ends_with(
-      "/tiles-australia-v5-s45-e150/x"));
+      "/tiles-australia-v6-s45-e150/x"));
   check(packUrl({139.75, 35.5, 140, 35.75}, "x").ends_with(
-      "/tiles-japan-v5-n30-e135/x"));
+      "/tiles-japan-v6-n30-e135/x"));
   check(packUrl({2.25, 48.75, 2.5, 49}, "x").ends_with(
-      "/tiles-europe-v5-n45-e0/x"));
+      "/tiles-europe-v6-n45-e0/x"));
   static_assert(blockViews(detailViews, 15000) == bandBit(5) &&
                 blockViews(detailViews, 65000) == bandBit(5) &&
                 blockViews(detailViews, 65001) == detailViews);
@@ -76,7 +76,7 @@ int main(int argc, char **argv) try {
        {{0, 2, 3}},
        empty,
        {63, 1}});
-  auto write = [&](const Json &feature, unsigned version = 5,
+  auto write = [&](const Json &feature, unsigned version = 6,
                    bool mixed = false, unsigned views = detailViews,
                    Json surfacePath = Json::binary({1, 4, 4, 2}),
                    Json mask = Json::binary({})) {
@@ -117,10 +117,10 @@ int main(int argc, char **argv) try {
           {r[0], r[1], r[2], r[3], r[4], r[6], r[7], path, Json::binary({0})});
       auto detail = Json::array({r[10], i ? r[5] : Json(nullptr)});
       auto raw =
-          Json::to_cbor(Json::array({mixed && i ? 4 : 5, strings,
+          Json::to_cbor(Json::array({mixed && i ? 4 : 6, strings,
                                      Json::array({main}), i ? Json::binary({}) : mask}));
       auto info =
-          Json::to_cbor(Json::array({5, strings, Json::array({detail})}));
+          Json::to_cbor(Json::array({6, strings, Json::array({detail})}));
       auto compress = [](const auto &bytes) {
         std::string z(ZSTD_compressBound(bytes.size()), 0);
         auto len =
@@ -185,7 +185,7 @@ int main(int argc, char **argv) try {
     auto approach = tileIdentity("b4_0_0.osea");
     approach.file = t.file;
     approach.featureCount = 0;
-    write(row, 5, false, detailViews);
+    write(row, 6, false, detailViews);
     verify(approach);
     auto surface = read(approach, {}, [](Feature &&) {});
     check(surface.blocks == 1);
@@ -193,7 +193,7 @@ int main(int argc, char **argv) try {
     budget.totalBytes = surface.decoded;
     reject([&] { verify(approach, budget); });
     for (bool coreDamage : {true, false}) {
-      write(row, 5, coreDamage, detailViews);
+      write(row, 6, coreDamage, detailViews);
       if (!coreDamage) {
         std::fstream bad(t.file, std::ios::binary | std::ios::out | std::ios::in);
         bad.seekp(-5, std::ios::end);
@@ -206,19 +206,19 @@ int main(int argc, char **argv) try {
     harbor.file = t.file;
     harbor.featureCount = 1;
     const auto point = Json::binary({1, 4, 4, 2});
-    write(row, 5, false, detailViews, point, Json::binary({1}));
+    write(row, 6, false, detailViews, point, Json::binary({1}));
     verify(approach);
     verify(harbor);
     check(read(approach, {}, [](Feature &&f) {
       check(f.geometry.front().points == std::vector<Point>{{1, 1}});
     }).features == 1);
-    write(row, 5, false, detailViews, point, Json::binary({0}));
+    write(row, 6, false, detailViews, point, Json::binary({0}));
     reject([&] { verify(approach); });
     reject([&] { verify(harbor); });
     // Clear the second vertex. Its negative longitude is outside this tile
     // even though the remaining four vertices form an in-bounds triangle.
     const auto ring = Json::binary({1, 22, 4, 2, 6, 0, 16, 0, 6, 4, 0, 3});
-    write(row, 5, false, detailViews, ring, Json::binary({29}));
+    write(row, 6, false, detailViews, ring, Json::binary({29}));
     reject([&] { verify(approach); });
     reject([&] { verify(harbor); });
   }
@@ -261,25 +261,25 @@ int main(int argc, char **argv) try {
   auto shared = row;
   shared[8] = Json::binary({1, 13, 5, 1, 3});
   auto bank = Json::binary({1, 13, 4, 2, 4, 2, 4, 2});
-  write(shared, 5, false, detailViews | 256, bank);
+  write(shared, 6, false, detailViews | 256, bank);
   verifyTile();
   auto selected = read(t, core, [](Feature &&f) {
     check(f.geometry.at(0).points ==
           std::vector<Point>{{3, 3}, {2, 2}, {1, 1}});
   });
   check(selected.blocks == 2 && selected.features == 1);
-  write(shared, 5, false, detailViews, bank);
+  write(shared, 6, false, detailViews, bank);
   reject(verifyTile);
   shared[8] = Json::binary({1, 13, 3, 1, 3});
-  write(shared, 5, false, detailViews | 256, bank);
+  write(shared, 6, false, detailViews | 256, bank);
   reject(verifyTile);
   shared[5] = Json::array({1, 0, 123, empty});
   shared[8] = row[8];
   write(shared);
   reject(verifyTile);
-  write(row, 4);
+  write(row, 5);
   reject(verifyTile);
-  write(row, 5, true);
+  write(row, 6, true);
   reject(verifyTile);
   q.features = false;
   q.surfaces = true;
