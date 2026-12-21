@@ -66,7 +66,7 @@ jobs:
       country: ${{ inputs.country }}
       sources: ${{ needs.route.outputs.retry }}
       attempt: 2
-  last-try:
+  third:
     needs: retry
     if: needs.retry.outputs.retry != '[]'
     permissions:
@@ -77,13 +77,39 @@ jobs:
       country: ${{ inputs.country }}
       sources: ${{ needs.retry.outputs.retry }}
       attempt: 3
+  fourth:
+    needs: third
+    if: needs.third.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.third.outputs.retry }}
+      attempt: 4
+  last-try:
+    needs: fourth
+    if: needs.fourth.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.fourth.outputs.retry }}
+      attempt: 5
+      final_attempt: true
   build:
-    needs: [plan, route, retry, last-try]
-    # Skipped retries mean every extract was downloaded earlier.
+    needs: [plan, route, retry, third, fourth, last-try]
+    # Accept only an explicit empty retry list or a successful final attempt.
+    # A failed or skipped required wave must never reach chart generation.
     if: >-
       !cancelled() && needs.route.result == 'success' &&
-      contains(fromJSON('["success","skipped"]'), needs.retry.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.last-try.result)
+      (needs.route.outputs.retry == '[]' || needs.retry.result == 'success' &&
+      (needs.retry.outputs.retry == '[]' || needs.third.result == 'success' &&
+      (needs.third.outputs.retry == '[]' || needs.fourth.result == 'success' &&
+      (needs.fourth.outputs.retry == '[]' || needs.last-try.result == 'success'))))
     permissions:
       actions: read
       contents: read
