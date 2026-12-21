@@ -25,3 +25,26 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 ## Validation limits
 
 An isolated test used the planned European grid with placeholder geography references and real depth inputs. Of 328 distinct HR download URLs, 295 intersected the retained footprint across 843 cells. This measures potential coverage only. The Saimaa window yielded a single retained contour. Inspect coastlines, seams and inland alignment against the completed geography before enabling publication. Do not interpret these checks as evidence of safe depths, complete coverage or chartplotter performance.
+
+## Depth-only benchmark
+
+The grid test used real elevation inputs, warm input downloads, an empty processed block cache and the planned 10,244 physical owners. All three HE622 cells were preserved. The first standard run took 72.1 seconds. Reusing 471 cached blocks took 17.8 seconds and reproduced the catalog byte for byte. Timings are for a Linux amd64 development build before adding the local-evaluation marker. BBN's isolated depth importer decoded all the following features, including HE622. The importer test rejected any invocation of point sounding normalization.
+
+| Inputs | Physical supplements | Pack bytes | Contours | Depth areas |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 370 | 13,728,480 | 89,180 | 65,672 |
+| Including local EMODnet | 439 | 15,632,386 | 102,064 | 73,035 |
+
+These totals exclude geography, catalog, storage overhead, preparation and rendering. GDAL reported invalid intermediate rings around several islands. The repaired blocks passed the Pacific topology validator. Visual verification is still required.
+
+## German Baltic comparison
+
+The [FNC download page](https://freenauticalchart.net/download/) offered DE and NL SENC archives. The DE ZIP (SHA-256 99afd032815201f25cf5df35689cb89d781d5623f85cf0cb49d062e36c486394) contained 323 charts. Run tools/fnc-benchmark.py with that archive and the target catalog. Each row counts whole charts overlapping a quarter-degree window after exclusions.
+
+| Window | Compressed FNC bytes | FNC areas | FNC contours | FNC soundings |
+| --- | ---: | ---: | ---: | ---: |
+| Kiel | 6,787,741 | 691 | 1,019 | 3,698 |
+| Rostock | 5,181,664 | 799 | 954 | 3,123 |
+| Rügen | 4,341,022 | 383 | 488 | 2,181 |
+
+All three windows intersect the same 8,446-byte OSEA overview supplement. OSEA adds no surveyed soundings there. FNC has much richer detail. These byte counts cannot be compared as equivalent content. Bergen and Venice had no intersecting charts from this archive. No equivalent Scandinavian or Mediterranean FNC archive was identified.

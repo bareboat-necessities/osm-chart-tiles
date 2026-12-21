@@ -60,6 +60,7 @@ void attachTiles(const fs::path& index, Produce produce, size_t expected=0) {
             auto& metadata=catalog["hydrography"][id];
             check(metadata.is_null() || metadata==block.source);
             metadata=block.source;
+            if (block.source.value("localOnly",false)) catalog["localEvaluation"]=true;
         }
         check(!origins.empty() && pack.size()<=(128u<<20));
         const auto hash=digest(pack);

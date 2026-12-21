@@ -13,7 +13,7 @@ def require(condition):
         raise ValueError("Unapproved depth supplement")
 
 
-# These three legacy survey footprints are inseparable. Bind all fields,
+# These three HE622 survey footprints are inseparable. Bind all fields,
 # including credits, input digest, datum, restrictions and survey dates.
 HE622 = {
     "b4_77500000_540000000.osea": "PANGAEA.972152",
@@ -59,6 +59,7 @@ def verify(market, path, check_files=False):
                 surveys.add(tile["id"])
                 used.add(key)
                 continue
+            require(key in registry)
             source=registry[key]
             require(source["bands"][band-1] and datum==source["datum"])
             header=dict(headers[key])
