@@ -32,6 +32,7 @@ compile)
     source tools/ubuntu.sh
     ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
     bash tools/native-build.sh
+    install -m755 build/generator/osea-helgoland .
     mkdir runtime-debs
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
     ;;
@@ -115,6 +116,13 @@ compare|publish)
     for ((i=0; i<parts; ++i)); do indexes+=("results/band-$i/catalog.json"); done
     "$exe" join-bands "$input" charts "${indexes[@]}"
     next=charts/catalog.json
+    # Fail before moving any production pointer if the source disappears
+    # or changes. The pinned converter rejects every other source file.
+    fetch https://download.pangaea.de/dataset/972152/files/HE622_MBES_TiefeRinne_2m.tif \
+        "$state/HE622.tif" 3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2 4538912
+    chmod +x ./osea-helgoland
+    ./osea-helgoland "$state/HE622.tif" --attach "$next"
+    public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     # Charge each immutable pack once, including its unused intervals.

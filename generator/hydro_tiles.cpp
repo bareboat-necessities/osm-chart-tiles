@@ -81,7 +81,9 @@ void split(const Shape& s,std::map<Key,Block>& parts,const std::set<Key>& wanted
 }
 }
 int main(int argc,char** argv) try {
-    if (argc!=4) throw std::runtime_error("usage: osea-hydro-tiles normalized catalog.json new-private-directory");
+    const bool supplementsOnly=argc==5 && std::string_view(argv[4])=="--supplements-only";
+    if (argc!=4 && !supplementsOnly)
+        throw std::runtime_error("usage: osea-hydro-tiles normalized catalog.json new-private-directory [--supplements-only]");
     std::vector<fs::path> files;
     for (auto& f : fs::directory_iterator(argv[1]))
         if (f.path().extension()==".oh6") files.push_back(f.path());
@@ -128,10 +130,27 @@ int main(int argc,char** argv) try {
         }
     }
     auto j=Json::parse(std::ifstream(input));
+    // Local overlays can build on a released catalog containing a public
+    // supplement. Preserve independent cells and reject silent replacement.
+    std::set<std::string> inherited;
     for (auto& r : j.at("tiles")) {
         auto tile=osea::tileIdentity(r.at("id"));
         if (tile.band!=4) continue;
         auto it=packs.find({int(tile.bounds[0]*1e7),int(tile.bounds[1]*1e7)});
+        if (r.contains("depth")) {
+            check(it==packs.end());
+            const auto& d=r.at("depth");
+            const auto hash=d.at("sha256").get<std::string>();
+            auto name=hash+".depth.pack";
+            if (inherited.insert(name).second) {
+                auto file=input.parent_path()/name;
+                check(fs::file_size(file)==d.at("bytes").get<std::uint64_t>());
+                std::ifstream in(file,std::ios::binary);
+                check(in.good() && sha(Bytes(std::istreambuf_iterator<char>(in),{}))==hash);
+                fs::copy_file(file,dest/name);
+            }
+            continue;
+        }
         if (it==packs.end()) continue;
         auto& data=it->second;
         auto hash=sha(data);
@@ -146,7 +165,8 @@ int main(int argc,char** argv) try {
                     {"source",grid ? "PANGAEA.972152" : origin.second=="PANGAEA.898407" ? "PANGAEA.898407" : "RWS"}};
     }
     check(!packs.empty());
-    for (auto& [name,asset] : j.at("assets").items()) fs::copy_file(input.parent_path()/name,dest/name);
+    if (!supplementsOnly)
+        for (auto& [name,asset] : j.at("assets").items()) fs::copy_file(input.parent_path()/name,dest/name);
     j.erase("generation");
     j["localEvaluation"]=true;
     std::ofstream out(dest/"candidate.json");

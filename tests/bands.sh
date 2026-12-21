@@ -173,6 +173,12 @@ done
 source tools/release.sh
 source tests/mock-releases.sh
 chart_product
+public_assets "$index"
+jq '.localEvaluation=true' "$index" > "$root/private.json"
+reject public_assets "$root/private.json"
+jq '.tiles[-1].depth={source:"RWS",datum:"LAT",bytes:20,sha256:.tiles[-1].sha256}' "$index" > "$root/no-license.json"
+reject public_assets "$root/no-license.json"
+reject references "$root/no-license.json"
 echo '{"208":[[16,17]]}' > "$OSEA_CONFIG/coverage.json"
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"

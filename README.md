@@ -1,6 +1,6 @@
 # osm-chart-tiles
 
-[Hydrographic import and candidate measurements](docs/hydro.md)
+[Hydrographic import and candidate measurements](docs/hydro.md) · [Source licences and restrictions](docs/hydro-rights.md)
 
 European community nautical vectors with a standalone C++20 reader. Each `.osea` tile carries its own shoreline, land and unknown-depth water, plus queryable OSM features and relationships.
 

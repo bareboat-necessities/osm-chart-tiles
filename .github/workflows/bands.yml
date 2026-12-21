@@ -6,6 +6,7 @@ on:
     # come through Coastal Europe after the regional workers finish.
     paths:
       - tools/bands.sh
+      - generator/helgoland.cpp
       - generator/bands.*
       - config/detail-exclusions.json
       - generator/shore_index.*
@@ -27,6 +28,7 @@ on:
       - .github/workflows/bands.yml
       - .github/actions/native-packages/action.yml
       - tools/bands.sh
+      - generator/helgoland.cpp
       - tools/native-runtime.sh
       - tools/ubuntu.sh
       - tools/release.sh
@@ -144,50 +146,19 @@ jobs:
         run: |
           bash tools/bands.sh compile
           ctest --test-dir build -R '^bands$' --output-on-failure
-      # One-time read-only candidate from the complete, immutable format-1
-      # producer inventory. Neither job has production write permissions.
-      - name: Prepare frozen European source inputs
-        if: github.event_name == 'pull_request' && github.event.number == 69
-        run: |
-          mkdir band-input
-          curl --retry 4 -fsSL -o band-input/catalog.json https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5/af4774117205baee3ff298646861c8616ac05860dddbf33d257f789c77fde991.catalog.json
-          python3 - <<'PYTHON'
-          import hashlib, re, pathlib
-          p=pathlib.Path("band-input/catalog.json")
-          raw=p.read_bytes()
-          assert hashlib.sha256(raw).hexdigest()=="af4774117205baee3ff298646861c8616ac05860dddbf33d257f789c77fde991"
-          field=re.search(rb'"generation":"([a-f0-9]{64})",',raw)
-          def digest(data):
-              return hashlib.sha256(data.replace(field[0],b"",1)).hexdigest().encode()
-          assert digest(raw)==field[1]
-          raw=raw.replace(b"/tiles-europe-build-v5",b"/tiles-europe-build-v6")
-          p.write_bytes(raw.replace(field[1],digest(raw),1))
-          PYTHON
-          source tools/release.sh
-          frozen_coverage > "$RUNNER_TEMP/required.json"
-          check_coverage "$RUNNER_TEMP/required.json" band-input/catalog.json
-          echo '{}' > band-input/reuse.json
-          for part in 0 1 2 3; do
-            ./osea-translate band-inputs band-input/catalog.json "$part" 4 |
-              sed 's|/tiles-europe-build-v6|/tiles-europe-build-v5|g' > "band-input/downloads-$part"
-          done
       - id: plan
         if: steps.previous.outputs.verified != 'yes'
         name: Freeze the working catalog and verify existing assets
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && -f band-input/downloads-3 ]]; then
-            echo 'build=yes' >> "$GITHUB_OUTPUT"
-          else
-            bash tools/bands.sh plan
-          fi
+        run: bash tools/bands.sh plan
       - uses: actions/upload-artifact@v4
         if: steps.plan.outputs.build == 'yes'
         with:
           name: band-input
           path: |
             osea-translate
+            osea-helgoland
             osea-inspect
             band-input/
             runtime-debs/
@@ -246,26 +217,18 @@ jobs:
           path: results
       - run: bash tools/native-runtime.sh bands
       - run: bash tools/bands.sh compare
-      - name: Check the full candidate against the production coverage floor
-        if: github.event.number == 69
-        run: |
-          source tools/release.sh
-          frozen_coverage > "$RUNNER_TEMP/required.json"
-          check_bands "$RUNNER_TEMP/required.json" charts/catalog.json
-          jq -e '.progress.complete and .coverage.missingExpectedCells == 0' charts/validation.json
-          mv results/band-*/*.pack charts/
-      - uses: actions/upload-artifact@v4
-        if: github.event.number == 69
-        with:
-          name: europe-candidate
-          path: charts/
-          compression-level: 0
-          retention-days: 5
-          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: v6-validation
           path: charts/validation.json
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: europe-catalog-candidate
+          path: |
+            charts/catalog.json
+            charts/*.depth.pack
+          retention-days: 5
   publish:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -73,15 +73,20 @@ download_asset() {
 # or source index before any tag or filename is used in a path or API call.
 references() {
     "$exe" "$validate_index" "$1" || return 1
+    if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$1" || return 1; fi
     catalog_references "$1"
 }
 catalog_references() {
     local file=$1 sha
     sha=$(hash_file "$file")
     jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
+        . as $m |
         reduce (.assets | to_entries[]) as $a
           ({($catalog):{($sha+".catalog.json"):{sha256:$sha,bytes:$bytes}}};
-           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes}))' "$file"
+           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes})) |
+        reduce ($m.tiles[] | select(has("depth"))) as $t (.;
+          .[$m.assets[$t.pack].url | split("/")[-2]][$t.depth.sha256+".depth.pack"] =
+            ($t.depth | {sha256,bytes}))' "$file"
 }
 missing() {
     jq -r --arg tag "$1" --slurpfile remote "$state/assets/$1" '
@@ -257,6 +262,26 @@ unchanged_bands() {
 # reader's band table. Only new candidates go through the current decoder.
 public_assets() {
     local active=$1
+    # Only the pinned, independently generated HE622 derivative has a
+    # public release path. Dropping a private marker cannot authorize RWS.
+    jq -e --arg market "$market" '
+        . as $m | [.tiles[] | select(has("depth"))] as $layers |
+        if ($layers|length)==0 then (has("hydrography")|not)
+        else
+          $market=="europe" and ($layers|length)==1 and
+          ($m.hydrography|keys)==["PANGAEA.972152"] and
+          ($m.hydrography["PANGAEA.972152"] |
+             .sha256=="3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2" and
+             .license=="https://creativecommons.org/licenses/by/4.0/" and
+             .datum=="MSL" and .kind=="interpolated" and
+             .doi=="https://doi.org/10.1594/PANGAEA.972152" and
+             (.restrictions|contains("Not for navigation"))) and
+          ($layers[0] | .id=="b4_77500000_540000000.osea" and .pack as $p |
+             $m.assets[$p].band==4 and (.depth |
+                .source=="PANGAEA.972152" and .datum=="MSL" and
+                (.sha256|test("^[a-f0-9]{64}$")) and
+                (.bytes|type=="number" and .==floor and .>0 and .<=1048576)))
+        end' "$active" >/dev/null || return 1
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
@@ -467,8 +492,11 @@ install_tiles() {
     mkdir -p "$root"
     fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
     "$exe" "$validate_index" "$root/incoming.json" || return 1
-    jq -r --arg mode "$mode" '.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack"))) |
-        [.key,.value.url,.value.sha256]|@tsv' "$root/incoming.json" > "$root/incoming.tsv" || return 1
+    if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$root/incoming.json" || return 1; fi
+    jq -r --arg mode "$mode" '. as $m | (.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack")))|[.key,.value.url,.value.sha256]),
+        (.tiles[]|select(has("depth"))| (.depth.sha256+".depth.pack") as $key |
+          [$key,($m.assets[.pack].url|sub("[^/]+$";$key)),.depth.sha256]) | @tsv' \
+        "$root/incoming.json" > "$root/incoming.tsv" || return 1
     while IFS=$'\t' read -r key url h; do
         fetch "$url" "$root/$key" "$h" 134217728 || return 1
         [[ $(hash_file "$root/$key") == "$h" ]] || return 1

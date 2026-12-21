@@ -1,6 +1,6 @@
 # OSEA 6 hydrographic experiments
 
-Evaluation only. The public base still treats water as unsurveyed. No hydrographic rights are implied by successful downloads. The source importer and benchmark have no publication step.
+Evaluation only. The geographic base treats water as unsurveyed. Only the pinned HE622 historical MSL contours are eligible for the European public supplement. See the [source rights review](hydro-rights.md). All RWS, archived BSH and Sylt point experiments remain separate from publication.
 
 ## Reproduce
 
@@ -35,9 +35,32 @@ The original DSID, sounding datum code, depth multiplier, group attributes and s
 
 ## Source restrictions
 
-Rijkswaterstaat publishes [ENC information](https://www.rijkswaterstaat.nl/zakelijk/zakendoen-met-rijkswaterstaat/werkwijzen/werkwijze-in-gww/data-eisen-rijkswaterstaatcontracten/elektronische-vaarwegkaarten). Redistribution, derivative rights and mandatory attribution for these specific exchange sets remain unverified. Do not redistribute the inputs or derived blocks.
+The [source review](hydro-rights.md) distinguishes the EU Inland ENC open-data requirement from rights to every integrated feature and separates BSH nautical vectors from its INSPIRE grids. Do not redistribute the RWS evaluation inputs or derived blocks. No generalized terrain is converted to soundings.
 
-FNC reports restrictions on BSH access and navigational use. German BSH bathymetry, SKN, marks, tidal streams and FNC derivatives are excluded pending dataset-specific review. EMODnet DTM is a modeled surface and cannot supply surveyed soundings. No terrain fallback is used.
+## Complete European geography candidate
+
+The [four-part native build](https://github.com/bareboat-necessities/osm-chart-tiles/actions/runs/50872422725) verified the 13,490-cell frozen source grid. It rebuilt all five views from producer inputs, checked the full release floor and reported zero missing required cells. A second join of the four downloaded partitions reproduced catalog SHA-256 `40db9aec2394d70e4921383715a97f6f2de1d294a0103546246ed2e065628f9a`. This candidate uses the frozen snapshot, not a fresh OSM download. The public writer still requires an up-to-date production source snapshot.
+
+| Product | Geographic packs | Catalog | Supplement packs | Total bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Prior public baseline | 810,586,629 | 5,670,416 | 0 | 816,257,045 |
+| v6 geography | 810,590,182 | 5,670,416 | 0 | 816,260,598 |
+| v6 with HE622 | 810,590,182 | 5,671,255 | 260,941 | 816,522,378 |
+| Private evaluation with HE622 and RWS | 810,590,182 | 5,676,452 | 60,174,438 | 876,441,072 |
+
+[Full-footprint FNC comparisons](fnc-europe.json) supersede the smaller geography experiment below. The full set contained 10,244 physical tiles, 19,281 logical views and 105 geographic packs. Only 39 physical cells had private supplements. The `complete` flag covers geography only. Different source content precludes inferring an equivalent-coverage compression ratio.
+
+The European join verifies the HE622 source digest, produces the contour pack and adds its reference to the Harbor/Approach physical cell. The writer includes the new immutable object in its verified release inventory before moving the catalog pointer. All other hydrographic references are rejected. The public attachment command takes a clean catalog and a pinned raster, never a user-supplied depth pack.
+
+```sh
+build/generator/osea-helgoland he622.tif --attach charts/catalog.json
+```
+
+For a private RWS experiment using a separate fresh directory of normalized Dutch blocks, keep the geographic packs and HE622 pack beside the public catalog. Use the following command to generate a private index and depth files without copying the geographic packs. Keep public inputs unchanged. To test in a separate offline cache, use the private catalog and both sets of immutable packs.
+
+```sh
+build/generator/osea-hydro-tiles normalized-rws charts/catalog.json private-depth --supplements-only
+```
 
 ## Private geographic candidate
 
