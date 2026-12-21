@@ -42,6 +42,90 @@
     ]
   },
   {
+    "dataset": "nied-eastJapan-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM eastJapan, CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal only, mixed 10-810 m inputs and resampled GEBCO, accuracy unknown",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      138,
+      31,
+      150,
+      46
+    ],
+    "sha256": "c7fc32f52d002eac159be5495cd54c2d0d835916dd591612a7bbb0579a7c8b25",
+    "hashDomain": "GMT classic NetCDF",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/TwDB/eastJapan.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Clipped, resampled on WGS84 lattice, derived vectors, no vertical conversion",
+    "switch": "JP_GTTM",
+    "bands": [
+      [],
+      [],
+      [
+        50,
+        100,
+        200,
+        500
+      ],
+      []
+    ]
+  },
+  {
+    "dataset": "nied-japanSea-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM japanSea, CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal only, mixed 10-810 m inputs and resampled GEBCO, accuracy unknown",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      127,
+      33.7,
+      142,
+      45.7
+    ],
+    "sha256": "7b06e3523a7c620e3ff89de344c83f7b4ee92df28542e55dcbbebb4578cfa3b9",
+    "hashDomain": "GMT classic NetCDF",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/TwDB/japanSea.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Clipped, resampled on WGS84 lattice, derived vectors, no vertical conversion",
+    "switch": "JP_GTTM",
+    "bands": [
+      [],
+      [],
+      [
+        50,
+        100,
+        200,
+        500
+      ],
+      []
+    ]
+  },
+  {
     "dataset": "ga-perth-2026",
     "region": "australia",
     "source": "Geoscience Australia",

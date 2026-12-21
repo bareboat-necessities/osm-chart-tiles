@@ -56,4 +56,7 @@ if(BUILD_TESTING)
   add_test(NAME bathymetry COMMAND bathymetry-tests)
   add_test(NAME depth-registry COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/depth-rules.py --check)
   set_tests_properties(depth-registry PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
+
+  add_test(NAME depth-policy COMMAND python3 tests/depth-policy.py)
+  set_tests_properties(depth-policy PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()
