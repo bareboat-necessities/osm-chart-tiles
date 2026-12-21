@@ -53,8 +53,10 @@ case "$2" in
         bash tools/sources.sh surface cache
         "$exe" build plan.json "$3" cache routed out 4
         ;;
-    publish)
-        [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $GITHUB_EVENT_NAME != pull_request ]]
+    candidate|publish)
+        if [[ $2 == publish ]]; then
+            [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $GITHUB_EVENT_NAME != pull_request ]]
+        fi
         bash tools/sources.sh surface cache
         bash tools/sources.sh geography cache
         mapfile -t jobs < <(jq -r '.jobs|keys[]' plan.json)
@@ -73,6 +75,7 @@ case "$2" in
         echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
         ((total <= 900000000))
         bash tools/coverage-report.sh "$next" > validation.json
+        if [[ $2 == candidate ]]; then exit 0; fi
         chart_product
         open_release "$catalog_tag" create
         publication_baseline working/catalog.json
