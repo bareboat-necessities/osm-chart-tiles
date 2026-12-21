@@ -32,7 +32,7 @@ compile)
     source tools/ubuntu.sh
     ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
     bash tools/native-build.sh
-    install -m755 build/generator/osea-helgoland .
+    install -m755 build/generator/osea-{helgoland,bathymetry} .
     mkdir runtime-debs
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
     ;;
@@ -124,11 +124,17 @@ compare|publish)
         "$state/Sylt.tif" ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c 56227292
     chmod +x ./osea-helgoland
     ./osea-helgoland "$state/HE622.tif" --attach "$next" "$state/Sylt.tif"
+    chmod +x ./osea-bathymetry
+    python3 tools/depth-rules.py --check
+    /usr/bin/python3 tools/bathymetry.py europe "$next"
+    python3 tools/check-depth.py europe "$next" --files
     public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     # Charge each immutable pack once, including its unused intervals.
-    total=$(( $(stat -c %s "$next") + $(jq -er '[.assets[].bytes]|add' "$next") ))
+    total=$(( $(stat -c %s "$next") + $(jq -er '
+        ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
+          unique_by(.sha256) | map(.bytes) | add // 0)' "$next") ))
     echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
     if ((total > 900000000)); then
         echo "::error::European OSEA download exceeds 900 MB"

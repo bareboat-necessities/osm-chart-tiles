@@ -7,6 +7,12 @@ on:
     paths:
       - tools/bands.sh
       - generator/helgoland.cpp
+      - generator/hydro_attach.hpp
+      - generator/hydro_raster.hpp
+      - generator/bathymetry.cpp
+      - config/bathymetry.json
+      - tools/bathymetry.py
+      - tools/check-depth.py
       - generator/bands.*
       - config/detail-exclusions.json
       - generator/shore_index.*
@@ -29,6 +35,12 @@ on:
       - .github/actions/native-packages/action.yml
       - tools/bands.sh
       - generator/helgoland.cpp
+      - generator/hydro_attach.hpp
+      - generator/hydro_raster.hpp
+      - generator/bathymetry.cpp
+      - config/bathymetry.json
+      - tools/bathymetry.py
+      - tools/check-depth.py
       - tools/native-runtime.sh
       - tools/ubuntu.sh
       - tools/release.sh
@@ -159,6 +171,7 @@ jobs:
           path: |
             osea-translate
             osea-helgoland
+            osea-bathymetry
             osea-inspect
             band-input/
             runtime-debs/
@@ -216,6 +229,15 @@ jobs:
           pattern: band-[0-3]
           path: results
       - run: bash tools/native-runtime.sh bands
+      - run: |
+          source tools/ubuntu.sh
+          ubuntu_apt update -qq
+          ubuntu_apt install -y --no-install-recommends python3-gdal
+      - uses: actions/cache@v4
+        with:
+          path: cache/depth
+          key: europe-depth-${{ hashFiles('config/bathymetry.json', 'generator/hydro*.hpp', 'generator/bathymetry.cpp', 'tools/bathymetry.py', 'include/osea/hydro.hpp') }}
+          restore-keys: europe-depth-
       - run: bash tools/bands.sh compare
       - uses: actions/upload-artifact@v4
         with:
@@ -248,6 +270,15 @@ jobs:
           pattern: band-[0-3]
           path: results
       - run: bash tools/native-runtime.sh bands
+      - run: |
+          source tools/ubuntu.sh
+          ubuntu_apt update -qq
+          ubuntu_apt install -y --no-install-recommends python3-gdal
+      - uses: actions/cache@v4
+        with:
+          path: cache/depth
+          key: europe-depth-${{ hashFiles('config/bathymetry.json', 'generator/hydro*.hpp', 'generator/bathymetry.cpp', 'tools/bathymetry.py', 'include/osea/hydro.hpp') }}
+          restore-keys: europe-depth-
       - name: Verify coverage and publish the catalog last
         env:
           GH_TOKEN: ${{ github.token }}

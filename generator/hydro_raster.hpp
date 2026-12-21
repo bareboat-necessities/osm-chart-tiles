@@ -101,6 +101,37 @@ void extract(GDALRasterBand* band,const OGRGeometry& clip,const std::vector<int>
     }
 }
 
+// Vector inputs have already been transformed and indexed in WGS84.
+Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
+    Block block;
+    block.source=src.meta;
+    auto layer=src.input->GetLayerByName("contours");
+    check(layer);
+    const auto field=src.meta.at("vector").at("field").get<std::string>();
+    int column=layer->GetLayerDefn()->GetFieldIndex(field.c_str());
+    check(column>=0);
+    const auto levels=src.meta.at("bands").at(band-1).get<std::vector<int>>();
+    layer->SetSpatialFilter(const_cast<OGRGeometry*>(&clip));
+    CPLErrorReset();
+    for(auto&& row:*layer) {
+        if(!row->IsFieldSetAndNotNull(column)) continue;
+        std::string value=row->GetFieldAsString(column);
+        std::replace(value.begin(),value.end(),',','.');
+        size_t end=0;
+        double level=std::stod(value,&end)*src.meta.at("sign").get<double>();
+        check(end==value.size() && std::isfinite(level));
+        if(std::find(levels.begin(),levels.end(),level)==levels.end()) continue;
+        auto g=row->GetGeometryRef();
+        check(g && g->getDimension()==1);
+        Geometry cut(g->Intersection(&clip));
+        check(bool(cut));
+        append(block,*cut,{{"layer","DEPCNT"},{"VALDCO",std::to_string(int(level))},
+            {"SCAMIN",std::to_string(osea::bands.at(band-1).scale*2)}},false);
+    }
+    check(CPLGetLastErrorType()<CE_Failure);
+    return block;
+}
+
 // A common angular lattice and two pixels of halo keep sampling identical
 // either side of chart boundaries, even when the source CRS is projected.
 Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,const Json& config) {
@@ -122,16 +153,18 @@ Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,con
     const float factor=src.meta.at("sign").get<float>()*src.meta.value("metresPerUnit",1.f);
     const auto& nodata=src.meta.at("noData");
     const float sentinel=nodata.is_number()?nodata.get<float>():NAN;
+    bool valid=false;
     for(int i=0;i<n;i++) {
         check(raster->RasterIO(GF_Read,0,i,n,1,row.data(),n,1,GDT_Float32,0,0)==CE_None);
         for(auto& v:row) {
             if(v==missing || v==sentinel || !std::isfinite(v)) v=missing;
-            else v*=factor;
+            else { v*=factor; valid=true; }
         }
         check(raster->RasterIO(GF_Write,0,i,n,1,row.data(),n,1,GDT_Float32,0,0)==CE_None);
     }
     Block block;
     block.source=src.meta;
+    if(!valid) return block;
     auto levels=src.meta.at("bands").at(band-1).get<std::vector<int>>();
     for(bool areas:{true,false})
         if(config.at(areas?"areas":"contours")==true)

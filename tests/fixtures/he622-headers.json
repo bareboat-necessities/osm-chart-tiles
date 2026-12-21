@@ -1,0 +1,34 @@
+{
+  "PANGAEA.972152": {
+    "changes": "1 m contours, elevation negated, EPSG:32632 to WGS84 E7",
+    "datum": "MSL",
+    "doi": "https://doi.org/10.1594/PANGAEA.972152",
+    "factor": 1,
+    "kind": "interpolated",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "published": "2025-01-06",
+    "quality": "processed multibeam grid, 2 m, accuracy unknown",
+    "restrictions": "Historical grid-derived contours. Not for navigation.",
+    "sha256": "3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2",
+    "source": "Keller, Mohrmann, Stauffer and Baban (2025), PANGAEA.972152",
+    "survey": "HE622, 2023-06-06 to 2023-06-20",
+    "units": "m",
+    "url": "https://download.pangaea.de/dataset/972152/files/HE622_MBES_TiefeRinne_2m.tif"
+  },
+  "PANGAEA.972153": {
+    "changes": "1 m contours, elevation negated, EPSG:32632 to WGS84 E7, split at 8 E",
+    "datum": "MSL",
+    "doi": "https://doi.org/10.1594/PANGAEA.972153",
+    "factor": 1,
+    "kind": "interpolated",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "published": "2025",
+    "quality": "processed multibeam grid, 0.5 m, accuracy unknown",
+    "restrictions": "Historical grid-derived contours. Not for navigation.",
+    "sha256": "ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c",
+    "source": "Keller, Mohrmann, Stauffer and Baban (2025), PANGAEA.972153",
+    "survey": "HE622, 2023-06-14 to 2023-06-15",
+    "units": "m",
+    "url": "https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif"
+  }
+}

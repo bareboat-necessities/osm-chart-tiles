@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +16,7 @@ REGISTRY = ROOT / "config/bathymetry.json"
 
 
 def validate(path, record):
-    if record["hashDomain"] in ("zip","GMT classic NetCDF"):
+    if record["hashDomain"] in ("zip","GMT classic NetCDF","GeoTIFF"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
     else:
@@ -25,17 +26,30 @@ def validate(path, record):
         x, y, east, north = record["bounds"]
         width, height = ds.RasterXSize, ds.RasterYSize
         band = ds.GetRasterBand(1)
-        expected = (x, 1/240, 0, north+1/240, 0, -1/240)
-        if (width != (east-x)*240+1 or height != (north-y)*240+1 or
+        lat = record["hashDomain"] == "north-first LAT float32le"
+        if lat:
+            expected = (x, 1/960, 0, north, 0, -1/960)
+            if (width != round((east-x)*960) or height != round((north-y)*960) or
+                    ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
+                    ds.GetMetadataItem("NC_GLOBAL#grid_mapping_epsg_code") != "EPSG:4326" or
+                    band.GetMetadataItem("long_name") != "Elevation relative to Lowest Astronomical Tide datum" or
+                    band.GetUnitType() != "m" or
+                    any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
+                raise ValueError("Unexpected EMODnet grid or vertical reference")
+        elif record["hashDomain"] == "north-first elevation int16le":
+            expected = (x, 1/240, 0, north+1/240, 0, -1/240)
+            if (width != (east-x)*240+1 or height != (north-y)*240+1 or
                 ds.RasterCount != 1 or band.DataType != gdal.GDT_Int16 or
                 ds.GetMetadataItem("crs#epsg_code") != "EPSG:4326" or
                 band.GetMetadataItem("standard_name") != "height_above_mean_sea_level" or
                 band.GetUnitType() != "m" or band.GetNoDataValue() != -32767 or
                 any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
-            raise ValueError("Unexpected elevation grid")
+                raise ValueError("Unexpected elevation grid")
+        else:
+            raise ValueError("Unknown source hash domain")
         h = hashlib.sha256()
         for start in range(0, height, 64):
-            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<i2").tobytes())
+            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<f4" if lat else "<i2").tobytes())
         digest = h.hexdigest()
     if digest != record["sha256"]:
         raise ValueError(f"Unreviewed edition of {record['dataset']} ({digest})")
@@ -79,6 +93,12 @@ def acquire(cache, source, refresh):
         tmp.replace(path)
     else:
         validate(path,source)
+    if source["hashDomain"] == "north-first LAT float32le":
+        # The ERDDAP subset reports EPSG:4326 as a global attribute only.
+        from osgeo import gdal
+        vrt = path.with_suffix(".vrt")
+        gdal.Translate(str(vrt),str(path.resolve()),format="VRT",outputSRS="EPSG:4326")
+        return vrt
     if source["hashDomain"]=="GMT classic NetCDF":
         return gmt_grid(path,source)
     if "member" in source:
@@ -94,12 +114,33 @@ def acquire(cache, source, refresh):
     return path
 
 
-def main():
+def vector_grid(path, source, work):
+    # Rebuild from the verified archive. Never trust a cached derivative.
+    from osgeo import gdal
+    gdal.UseExceptions()
+    vector = source["vector"]
+    raw = str(path.resolve())
+    if "member" in vector:
+        raw = "/vsizip/{" + raw + "}/" + vector["member"]
+    out = work / (source["dataset"]+".gpkg")
+    ds = gdal.VectorTranslate(str(out), raw, format="GPKG",
+        layers=[vector["layer"]], layerName="contours", dstSRS="EPSG:4326",
+        selectFields=[vector["field"]], spatFilter=source["bounds"],
+        options=["-spat_srs","EPSG:4326","-nlt","PROMOTE_TO_MULTI"])
+    if not ds or ds.GetLayer(0).GetFeatureCount() == 0:
+        raise ValueError("No vector contours in reviewed footprint")
+    ds = None
+    return out
+
+
+def main(work):
     parser = argparse.ArgumentParser()
-    parser.add_argument("market",choices=("australia","japan"))
+    parser.add_argument("market",choices=("australia","japan","europe"))
     parser.add_argument("catalog",type=Path)
     parser.add_argument("--cache",type=Path,default=Path("cache/depth"))
     parser.add_argument("--exe",default="./osea-bathymetry")
+    parser.add_argument("--local-evaluation",action="store_true",
+                        help="Include research grids excluded by the publication verifier")
     parser.add_argument("--refresh",action="store_true")
     args = parser.parse_args()
     args.cache.mkdir(parents=True,exist_ok=True)
@@ -110,9 +151,14 @@ def main():
     spec = []
     for source in json.loads(REGISTRY.read_text()):
         if (source["region"]!=args.market or source["redistribution"]!="approved" or
+                (source.get("localOnly") and not args.local_evaluation) or
                 not enabled(source["switch"])):
             continue
+        if "vector" in source and not options["contours"]:
+            continue
         path = acquire(args.cache,source,args.refresh)
+        if "vector" in source:
+            path = vector_grid(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",
@@ -124,4 +170,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(tmp))

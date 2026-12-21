@@ -42,3 +42,43 @@ with tempfile.TemporaryDirectory() as d:
         obj.update(before)
     pack.write_bytes(b"test digesT")
     check(False)
+
+# The European raster path must neither displace the three HE622 cells
+# nor admit local-only sources even if their hashes are well formed.
+import copy
+survey = json.loads(Path("tests/fixtures/he622-headers.json").read_text())
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/"europe.json"
+    rows=runpy.run_path("tools/check-depth.py")["HE622"]
+    tiles=[dict(id=key,pack="a",depth=dict(source=value,datum="MSL",bytes=30,sha256=sha))
+           for key,value in rows.items()]
+    base=dict(tiles=tiles,assets={"a":{"band":4}},bands=[{},{},{},{"grid":0.25}],hydrography=survey)
+
+    def attempt(data,passes):
+        path.write_text(json.dumps(data))
+        try:
+            verify("europe",path)
+        except (ValueError,KeyError):
+            if passes:
+                raise
+        else:
+            if not passes:
+                raise AssertionError("European source policy bypass")
+
+    attempt(base,True)
+    for key in ("no-bergen","fi-syke","emodnet-stockholm"):
+        s=next(x for x in registry if x["dataset"]==key)
+        t=copy.deepcopy(base)
+        band=3 if s.get('localOnly') else 4
+        step=1.25 if band==3 else 0.25
+        x,y=[int((v//step)*step*1e7) for v in s["bounds"][:2]]
+        t["bands"][band-1]["grid"]=step
+        t["assets"]["b"]={"band":band}
+        t["hydrography"][key]=dict(s,processingSha256=sha)
+        t["tiles"].append(dict(id=f"b{band}_{x}_{y}.osea",pack="b",
+                            depth=dict(source=key,datum=s["datum"],bytes=64,sha256=sha)))
+        attempt(t,key!="emodnet-stockholm")
+        t["tiles"].pop(0)
+        attempt(t,False)
+    base["hydrography"]["PANGAEA.972152"]["datum"]="LAT"
+    attempt(base,False)

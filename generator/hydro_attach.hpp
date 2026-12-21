@@ -33,22 +33,25 @@ void save(const fs::path& path, const std::string& data) {
     check(bool(out));
 }
 using Layers = std::map<std::string,std::map<std::string,Block>>;
-void attach(const fs::path& index, const Layers& cells) {
+// Bound the lifetime of decoded geometry to one physical tile. The
+// catalog pointer is replaced only after every pack and row validates.
+template<class Produce>
+void attachTiles(const fs::path& index, Produce produce, size_t expected=0) {
     osea::Catalog::open(index);
     auto catalog=Json::parse(std::ifstream(index));
-    check(!catalog.contains("localEvaluation") && !catalog.contains("hydrography"));
+    check(!catalog.contains("localEvaluation") && (!expected || !catalog.contains("hydrography")));
     auto generation=catalog.at("generation");
     catalog.erase("generation");
     check(generation==digest(catalog.dump()+"\n"));
     const auto dir=index.parent_path();
     size_t found=0;
     for (auto& tile:catalog.at("tiles")) {
-        check(!tile.contains("depth"));
-        auto it=cells.find(tile.at("id").get<std::string>());
-        if (it==cells.end()) continue;
+        if (tile.contains("depth")) continue;
+        const auto& blocks=produce(tile.at("id").get<std::string>());
+        if (blocks.empty()) continue;
         Bytes pack;
         Json origins=Json::object();
-        for (const auto& [id,block]:it->second) {
+        for (const auto& [id,block]:blocks) {
             const auto bytes=encode(block);
             check(decode(bytes)==block);
             varint(pack,bytes.size());
@@ -73,7 +76,7 @@ void attach(const fs::path& index, const Layers& cells) {
         }
         ++found;
     }
-    check(found==cells.size());
+    check(found && (!expected || found==expected));
     catalog["generation"]=digest(catalog.dump()+"\n");
     const auto text=catalog.dump()+"\n";
     save(dir/(digest(text)+".catalog.json"),text);
@@ -81,5 +84,12 @@ void attach(const fs::path& index, const Layers& cells) {
     save(incoming,text);
     osea::Catalog::open(incoming);
     fs::rename(incoming,index);
+}
+void attach(const fs::path& index, const Layers& cells) {
+    const Layers::mapped_type empty;
+    attachTiles(index,[&](const std::string& id) -> const auto& {
+        auto it=cells.find(id);
+        return it==cells.end()?empty:it->second;
+    },cells.size());
 }
 }

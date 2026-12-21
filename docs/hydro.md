@@ -170,3 +170,5 @@ and run python3 tools/depth-rules.py before accepting a new edition.
 The build and consumer must pin the same public reader. Cache keys include
 the clipped footprint, source policy, processing code and GDAL release.
 Only trust caches from the corresponding protected workflow.
+
+See [European depth supplements](europe-bathymetry.md) for sources and validation limits.

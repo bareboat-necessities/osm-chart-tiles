@@ -49,4 +49,28 @@ int main() {
         for(auto& path:s.paths) for(auto v:path)
             check(v[0]<1400000 || v[0]>2800000);
     }
+
+    // Pre-generated contours use the same clipping and OH6 writer as DEMs.
+    auto driver=GetGDALDriverManager()->GetDriverByName("Memory");
+    if(!driver) driver=GetGDALDriverManager()->GetDriverByName("MEM");
+    Dataset vectors(driver->Create("",0,0,0,GDT_Unknown,nullptr));
+    auto layer=vectors->CreateLayer("contours",&srs,wkbLineString,nullptr);
+    OGRFieldDefn field("COTA",OFTString);
+    check(layer && layer->CreateField(&field)==OGRERR_NONE);
+    for(auto z:{"-40","-1,5","0"}) {
+        OGRFeature f(layer->GetLayerDefn());
+        f.SetField(0,z);
+        OGRLineString line;
+        line.addPoint(0.5,0.5);
+        line.addPoint(2.0,0.5);
+        check(f.SetGeometry(&line)==OGRERR_NONE && layer->CreateFeature(&f)==OGRERR_NONE);
+    }
+    meta["vector"]={{"field","COTA"}};
+    Source linesIn{std::move(vectors),meta,{0,0,2.5,2.5}};
+    auto west=isolines(linesIn,rectangle(left),3);
+    auto east=isolines(linesIn,rectangle(right),3);
+    check(west.shapes.size()==1 && east.shapes.size()==1 && west.points.empty());
+    check(west.shapes.at(0).attributes.at("VALDCO")=="40");
+    check(west.shapes[0].paths[0].back()==east.shapes[0].paths[0].front());
+    check(decode(encode(west))==west);
 }
