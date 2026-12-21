@@ -49,4 +49,26 @@ int main() {
         for(auto& path:s.paths) for(auto v:path)
             check(v[0]<1400000 || v[0]>2800000);
     }
+
+    // Project the same synthetic raster into Web Mercator. The small
+    // northing distortion stays below half a sample across this fixture.
+    OGRSpatialReference mercator;
+    check(mercator.importFromEPSG(3857)==OGRERR_NONE);
+    double metres=111319.49079327357;
+    for(auto& value:gt) value*=metres;
+    check(src.input->SetGeoTransform(gt)==CE_None && src.input->SetSpatialRef(&mercator)==CE_None);
+    check(encode(draw(left,true,true))==encode(a));
+    // Adjacent owners each produce their own portion of both isolines.
+    auto split=[&](Box owner) {
+        return window(src,left,rectangle(owner),3,Json{{"areas",true},{"contours",true}});
+    };
+    auto west=split({0,0,0.75,1.25}),east=split({0.75,0,1.25,1.25});
+    std::set<Vertex> westEnds,eastEnds;
+    for(auto* block:{&west,&east}) for(auto& shape:block->shapes)
+        for(auto& path:shape.paths) for(auto v:path) {
+            check(block==&west?v[0]<=7500000:v[0]>=7500000);
+            if(!shape.polygon && v[0]==7500000)
+                (block==&west?westEnds:eastEnds).insert(v);
+        }
+    check(westEnds.size()==2 && westEnds==eastEnds);
 }
