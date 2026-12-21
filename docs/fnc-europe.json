@@ -1,0 +1,274 @@
+{
+  "catalogBytes": 5677422,
+  "packBytes": 810590182,
+  "depthBytes": 62214657,
+  "complete": true,
+  "windows": {
+    "Cuxhaven": {
+      "west": 8.5,
+      "south": 53.75,
+      "fncBytes": 6839679,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 10223,
+        "areas": 730,
+        "contours": 1026,
+        "soundings": 5887,
+        "groups": 42
+      },
+      "depthBytes": 0,
+      "depthWithReach": 260941,
+      "geoBytes": 4079785,
+      "withReach": 7310597,
+      "containingPacks": 75861364
+    },
+    "Kiel": {
+      "west": 10,
+      "south": 54.25,
+      "fncBytes": 6787741,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 12122,
+        "areas": 691,
+        "contours": 1019,
+        "soundings": 3698,
+        "groups": 28
+      },
+      "depthBytes": 0,
+      "depthWithReach": 0,
+      "geoBytes": 4128748,
+      "withReach": 7372212,
+      "containingPacks": 75861364
+    },
+    "Rostock": {
+      "west": 12,
+      "south": 54,
+      "fncBytes": 5181664,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 8206,
+        "areas": 799,
+        "contours": 954,
+        "soundings": 3123,
+        "groups": 17
+      },
+      "depthBytes": 0,
+      "depthWithReach": 0,
+      "geoBytes": 3973597,
+      "withReach": 4869322,
+      "containingPacks": 75777858
+    },
+    "Helgoland": {
+      "west": 7.75,
+      "south": 54,
+      "fncBytes": 4080815,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 5627,
+        "areas": 530,
+        "contours": 872,
+        "soundings": 4115,
+        "groups": 18
+      },
+      "depthBytes": 260941,
+      "depthWithReach": 260941,
+      "geoBytes": 3972638,
+      "withReach": 5964195,
+      "containingPacks": 75861364
+    },
+    "Texel": {
+      "west": 4.75,
+      "south": 53,
+      "fncBytes": 23553736,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 11600,
+        "areas": 3590,
+        "contours": 3583,
+        "soundings": 86316,
+        "groups": 28
+      },
+      "depthBytes": 2131634,
+      "depthWithReach": 10479831,
+      "geoBytes": 4130087,
+      "withReach": 9818945,
+      "containingPacks": 74611364
+    },
+    "Zeeland": {
+      "west": 3.75,
+      "south": 51.5,
+      "fncBytes": 76465007,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 33812,
+        "areas": 11825,
+        "contours": 11849,
+        "soundings": 71156,
+        "groups": 67
+      },
+      "depthBytes": 5346340,
+      "depthWithReach": 34646508,
+      "geoBytes": 7128482,
+      "withReach": 20671694,
+      "containingPacks": 73301978
+    },
+    "Vlissingen": {
+      "west": 3.5,
+      "south": 51.25,
+      "fncBytes": 64702408,
+      "fncWindowPercent": 71.447,
+      "fncWholeChartCounts": {
+        "features": 33528,
+        "areas": 9054,
+        "contours": 9073,
+        "soundings": 69002,
+        "groups": 71
+      },
+      "depthBytes": 3421383,
+      "depthWithReach": 26527955,
+      "geoBytes": 4054081,
+      "withReach": 11111656,
+      "containingPacks": 73301978
+    },
+    "Harlingen": {
+      "west": 5.25,
+      "south": 53,
+      "fncBytes": 19585750,
+      "fncWindowPercent": 81.432,
+      "fncWholeChartCounts": {
+        "features": 10759,
+        "areas": 2960,
+        "contours": 2947,
+        "soundings": 60536,
+        "groups": 25
+      },
+      "depthBytes": 1674492,
+      "depthWithReach": 13392973,
+      "geoBytes": 5961691,
+      "withReach": 13795385,
+      "containingPacks": 75842766
+    },
+    "Amsterdam": {
+      "west": 4.5,
+      "south": 52.25,
+      "fncBytes": 0,
+      "fncWindowPercent": 0.0,
+      "fncWholeChartCounts": {},
+      "depthBytes": 0,
+      "depthWithReach": 2974330,
+      "geoBytes": 8920323,
+      "withReach": 32732808,
+      "containingPacks": 74611364
+    },
+    "Rotterdam": {
+      "west": 4,
+      "south": 51.75,
+      "fncBytes": 8864392,
+      "fncWindowPercent": 13.172,
+      "fncWholeChartCounts": {
+        "features": 6168,
+        "areas": 2498,
+        "contours": 2570,
+        "soundings": 7549,
+        "groups": 11
+      },
+      "depthBytes": 156749,
+      "depthWithReach": 23801650,
+      "geoBytes": 8047178,
+      "withReach": 21780380,
+      "containingPacks": 73301978
+    },
+    "GermanWadden": {
+      "west": 8.25,
+      "south": 54.5,
+      "fncBytes": 3817440,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 6717,
+        "areas": 515,
+        "contours": 874,
+        "soundings": 3689,
+        "groups": 21
+      },
+      "depthBytes": 0,
+      "depthWithReach": 260941,
+      "geoBytes": 3993335,
+      "withReach": 5414691,
+      "containingPacks": 75861364
+    },
+    "Elbe": {
+      "west": 8.25,
+      "south": 53.75,
+      "fncBytes": 5083584,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 8167,
+        "areas": 605,
+        "contours": 962,
+        "soundings": 6248,
+        "groups": 32
+      },
+      "depthBytes": 0,
+      "depthWithReach": 260941,
+      "geoBytes": 3930696,
+      "withReach": 6728006,
+      "containingPacks": 75861364
+    },
+    "DutchWadden": {
+      "west": 5,
+      "south": 53,
+      "fncBytes": 19026509,
+      "fncWindowPercent": 97.269,
+      "fncWholeChartCounts": {
+        "features": 8769,
+        "areas": 2590,
+        "contours": 2584,
+        "soundings": 64162,
+        "groups": 25
+      },
+      "depthBytes": 2218209,
+      "depthWithReach": 13419312,
+      "geoBytes": 5251684,
+      "withReach": 11228306,
+      "containingPacks": 75842766
+    },
+    "Baltic": {
+      "west": 11.75,
+      "south": 54,
+      "fncBytes": 2721400,
+      "fncWindowPercent": 100.0,
+      "fncWholeChartCounts": {
+        "features": 3938,
+        "areas": 273,
+        "contours": 318,
+        "soundings": 1610,
+        "groups": 13
+      },
+      "depthBytes": 0,
+      "depthWithReach": 0,
+      "geoBytes": 3658234,
+      "withReach": 5712203,
+      "containingPacks": 75777858
+    }
+  },
+  "de.zip": {
+    "archiveBytes": 71225907,
+    "rawBytes": 174248870,
+    "features": 164176,
+    "areas": 9661,
+    "contours": 16388,
+    "soundings": 70363,
+    "groups": 828,
+    "charts": 323
+  },
+  "nl.zip": {
+    "archiveBytes": 412258567,
+    "rawBytes": 708973888,
+    "features": 201011,
+    "areas": 65195,
+    "contours": 65081,
+    "soundings": 861179,
+    "groups": 514,
+    "charts": 81
+  }
+}

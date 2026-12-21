@@ -9,8 +9,8 @@ case "$market" in
     japan) label=Japanese; envelope='[120,15,165,60]'; baseline_grid=$envelope ;;
     *) echo "Unknown OSEA market" >&2; exit 1 ;;
 esac
-build_tag=tiles-$market-build-v5
-public_tag=tiles-$market-catalog-v5
+build_tag=tiles-$market-build-v6
+public_tag=tiles-$market-catalog-v6
 catalog_tag=$build_tag
 validate_index=validate
 chart_product() {
@@ -38,8 +38,15 @@ inventory() {
         jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"
     mv "$state/assets.tmp" "$state/assets/$tag"
 }
+release_notes() {
+    local notices
+    notices=$(cat "$(dirname "${BASH_SOURCE[0]}")/../OSEA-NOTICES.md") || return 1
+    [[ $notices == *"Not for navigation"* && $notices == *"PANGAEA.972153"* &&
+       $notices == *"opendatacommons.org/licenses/odbl/1-0/"* ]] || return 1
+    printf 'See the [regional catalog](https://github.com/%s/releases/tag/%s) for coverage and source dates.\n\n%s\n' "$repo" "$public_tag" "$notices"
+}
 open_release() {
-    local tag=$1 mode=$2 title id
+    local tag=$1 mode=$2 title id notes
     mkdir -p "$state/ids" "$state/assets"
     [[ ! -f $state/assets/$tag ]] || return 0
     if ! id=$(api "releases/tags/$tag" --jq .id); then
@@ -47,13 +54,14 @@ open_release() {
         case $tag in
             "$public_tag") title="$label chart catalog" ;;
             "$build_tag") title='Build inputs · European source index and preservation reports' ;;
-            "tiles-$market-v5-"*) title="$label scale bands · ${tag#tiles-$market-v5-} · 15° square from southwest corner" ;;
+            "tiles-$market-v6-"*) title="$label scale bands · ${tag#tiles-$market-v6-} · 15° square from southwest corner" ;;
             "$build_tag"-[ew]*) title="Build inputs · 15° longitude strip from ${tag#"$build_tag"-}" ;;
             *) return 1 ;;
         esac
+        notes=$(release_notes) || return 1
         id=$(api releases -X POST -f tag_name="$tag" -f name="$title" -f target_commitish="$GITHUB_SHA" \
             -F prerelease=true -f make_latest=false --jq .id \
-            -f body="Community data for evaluation only. Not for navigation. See the [catalog](https://github.com/$repo/releases/tag/$public_tag) for coverage. © OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright • OpenSeaMap • OSMSHP 2024.4 • NOAA NCEI ETOPO 2022.")
+            -f body="$notes")
     fi
     [[ $id =~ ^[0-9]+$ ]]
     echo "$id" > "$state/ids/$tag"
@@ -73,15 +81,20 @@ download_asset() {
 # or source index before any tag or filename is used in a path or API call.
 references() {
     "$exe" "$validate_index" "$1" || return 1
+    if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$1" || return 1; fi
     catalog_references "$1"
 }
 catalog_references() {
     local file=$1 sha
     sha=$(hash_file "$file")
     jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
+        . as $m |
         reduce (.assets | to_entries[]) as $a
           ({($catalog):{($sha+".catalog.json"):{sha256:$sha,bytes:$bytes}}};
-           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes}))' "$file"
+           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes})) |
+        reduce ($m.tiles[] | select(has("depth"))) as $t (.;
+          .[$m.assets[$t.pack].url | split("/")[-2]][$t.depth.sha256+".depth.pack"] =
+            ($t.depth | {sha256,bytes}))' "$file"
 }
 missing() {
     jq -r --arg tag "$1" --slurpfile remote "$state/assets/$1" '
@@ -156,7 +169,7 @@ check_bands() {
         ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
-        $next.format==5 and $next.schema==5 and $next.passagePolicy==2 and
+        ($next.localEvaluation != true) and $next.format==6 and $next.schema==6 and $next.passagePolicy==2 and
         $next.publicBounds == $envelope and $next.frontagePolicy == 2 and
         ($rows|length)==($next.tiles|length) and
         all($next.tiles[]; (.id | inside) and
@@ -202,7 +215,7 @@ check_bands() {
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
-# The coordinator and publisher must agree before the first v5 release.
+# The coordinator and publisher must agree before the first v6 release.
 frozen_coverage() {
     jq -e 'to_entries | [ .[] | (.key|tonumber) as $y | .value[] |
          range(.[0];.[1]+1) as $x | "\($x*2500000)_\($y*2500000).osea" ] |
@@ -257,14 +270,42 @@ unchanged_bands() {
 # reader's band table. Only new candidates go through the current decoder.
 public_assets() {
     local active=$1
-    # Never use unchecked strings as release tags or file paths. Only v5
+    # Only the pinned, independently generated HE622 derivative has a
+    # public release path. Dropping a private marker cannot authorize RWS.
+    jq -e --arg market "$market" '
+        . as $m | [.tiles[] | select(has("depth"))] as $layers |
+        if ($layers|length)==0 then (has("hydrography")|not)
+        else
+          {"b4_77500000_540000000.osea":"PANGAEA.972152",
+           "b4_77500000_550000000.osea":"PANGAEA.972153",
+           "b4_80000000_550000000.osea":"PANGAEA.972153"} as $expected |
+          {"PANGAEA.972152":"3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2",
+           "PANGAEA.972153":"ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c"} as $inputs |
+          $market=="europe" and ($layers|map(.id)|sort)==($expected|keys) and
+          ($m.hydrography|keys)==($inputs|keys) and
+          all($inputs|keys[]; . as $id | $m.hydrography[$id] |
+             .source==("Keller, Mohrmann, Stauffer and Baban (2025), "+$id) and
+             (.changes|contains("1 m contours")) and (.survey|startswith("HE622, 2023-")) and
+             .sha256==$inputs[$id] and .license=="https://creativecommons.org/licenses/by/4.0/" and
+             .datum=="MSL" and .kind=="interpolated" and
+             .doi==("https://doi.org/10.1594/"+$id) and
+             (.restrictions|contains("Not for navigation"))) and
+          all($layers[]; . as $tile |
+             $m.assets[$tile.pack].band==4 and (.depth |
+                .source==$expected[$tile.id] and .datum=="MSL" and
+                (.sha256|test("^[a-f0-9]{64}$")) and
+                (.bytes|type=="number" and .==floor and .>0 and .<=4194304)))
+        end' "$active" >/dev/null || return 1
+    # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
-        .format==5 and .schema==5 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
+        (.profile | contains("Not for navigation")) and
+        (.attribution | contains("© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright")) and
+        (.localEvaluation != true) and .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
-            ($tag | test("^tiles-"+$market+"-v5-[ns][0-9]+-[ew][0-9]+$")) and
+            ($tag | test("^tiles-"+$market+"-v6-[ns][0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
 }
 # Country workflows assemble the entire snapshot without retaining regional
@@ -467,8 +508,11 @@ install_tiles() {
     mkdir -p "$root"
     fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
     "$exe" "$validate_index" "$root/incoming.json" || return 1
-    jq -r --arg mode "$mode" '.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack"))) |
-        [.key,.value.url,.value.sha256]|@tsv' "$root/incoming.json" > "$root/incoming.tsv" || return 1
+    if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$root/incoming.json" || return 1; fi
+    jq -r --arg mode "$mode" '. as $m | (.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack")))|[.key,.value.url,.value.sha256]),
+        (.tiles[]|select(has("depth"))| (.depth.sha256+".depth.pack") as $key |
+          [$key,($m.assets[.pack].url|sub("[^/]+$";$key)),.depth.sha256]) | @tsv' \
+        "$root/incoming.json" > "$root/incoming.tsv" || return 1
     while IFS=$'\t' read -r key url h; do
         fetch "$url" "$root/$key" "$h" 134217728 || return 1
         [[ $(hash_file "$root/$key") == "$h" ]] || return 1

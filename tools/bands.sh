@@ -32,6 +32,7 @@ compile)
     source tools/ubuntu.sh
     ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
     bash tools/native-build.sh
+    install -m755 build/generator/osea-helgoland .
     mkdir runtime-debs
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
     ;;
@@ -40,7 +41,7 @@ plan)
     if ! open_release "$catalog_tag" read ||
        ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]]; then
-            echo "Waiting for the first v5 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the first v6 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -53,7 +54,7 @@ plan)
        jq -e '.progress.complete == false' "$input" >/dev/null; then
         frozen_coverage > "$state/required.json"
         if ! check_coverage "$state/required.json" "$input" 2>/dev/null; then
-            echo "Waiting for the remaining v5 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the remaining v6 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -115,6 +116,15 @@ compare|publish)
     for ((i=0; i<parts; ++i)); do indexes+=("results/band-$i/catalog.json"); done
     "$exe" join-bands "$input" charts "${indexes[@]}"
     next=charts/catalog.json
+    # Fail before moving any production pointer if the source disappears
+    # or changes. The pinned converter rejects every other source file.
+    fetch https://download.pangaea.de/dataset/972152/files/HE622_MBES_TiefeRinne_2m.tif \
+        "$state/HE622.tif" 3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2 4538912
+    fetch https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif \
+        "$state/Sylt.tif" ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c 56227292
+    chmod +x ./osea-helgoland
+    ./osea-helgoland "$state/HE622.tif" --attach "$next" "$state/Sylt.tif"
+    public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     # Charge each immutable pack once, including its unused intervals.
@@ -130,7 +140,7 @@ compare|publish)
         tee -a "$GITHUB_STEP_SUMMARY"
     bash tools/coverage-report.sh "$next" > charts/validation.json
     {
-        echo "### Public v5 validation"
+        echo "### Public v6 validation"
         echo '```json'
         cat charts/validation.json
         echo '```'

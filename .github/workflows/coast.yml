@@ -17,6 +17,11 @@ on:
       - generator/**
       - '!generator/packs.cpp'
       - '!generator/bands.cpp'
+      - '!generator/helgoland.cpp'
+      - '!generator/hydro.cpp'
+      - '!generator/hydro_tiles.cpp'
+      - '!generator/sylt.cpp'
+      - '!generator/bsh_benchmark.cpp'
       # Source verification runs in the regional workers. A reader fix
       # must retry failed cells before rebuilding the public bands.
       - include/osea/reader.hpp

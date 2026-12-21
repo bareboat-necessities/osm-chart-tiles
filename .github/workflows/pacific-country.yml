@@ -39,7 +39,10 @@ jobs:
           retention-days: 7
           overwrite: true
   route:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.body, '[pacific-preview]'))
     needs: plan
     permissions:
       actions: read
@@ -182,3 +185,48 @@ jobs:
         with:
           name: ${{ inputs.country }}-validation
           path: validation.json
+
+  candidate:
+    needs: build
+    # The default success() check also fails on a skipped retry further up the
+    # chain, so require the build's own result instead.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.country }}-plan
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ inputs.country }}-cells-*
+          merge-multiple: true
+          path: out
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            cache/shp
+            cache/cat.xml
+          key: coast-surface-${{ hashFiles('config/basemap.json') }}
+      - run: |
+          bash tools/native-runtime.sh
+          chmod +x public-inspect
+          bash tools/check-native.sh ./public-inspect
+      - run: bash tools/pacific.sh "$COUNTRY" candidate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.country }}-candidate
+          path: |
+            charts/catalog.json
+            charts/*.pack
+            validation.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7

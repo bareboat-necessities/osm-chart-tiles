@@ -140,7 +140,7 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
   .coveragePolicy==3 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
-expect '.format==5 and .schema==5 and all(.assets[]; .url|contains("tiles-europe-v5-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
+expect '.format==6 and .schema==6 and all(.assets[]; .url|contains("tiles-europe-v6-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
@@ -173,6 +173,20 @@ done
 source tools/release.sh
 source tests/mock-releases.sh
 chart_product
+public_assets "$index"
+notes=$(release_notes)
+for term in 'creativecommons.org/licenses/by/4.0/' 'PANGAEA.972152' 'PANGAEA.972153' 'Not for navigation' 'ODbL'; do
+    [[ $notes == *"$term"* ]]
+done
+for field in profile attribution; do
+    jq --arg key "$field" '.[$key]=""' "$index" > "$root/no-notice.json"
+    reject public_assets "$root/no-notice.json"
+done
+jq '.localEvaluation=true' "$index" > "$root/private.json"
+reject public_assets "$root/private.json"
+jq '.tiles[-1].depth={source:"RWS",datum:"LAT",bytes:20,sha256:.tiles[-1].sha256}' "$index" > "$root/no-license.json"
+reject public_assets "$root/no-license.json"
+reject references "$root/no-license.json"
 echo '{"208":[[16,17]]}' > "$OSEA_CONFIG/coverage.json"
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"

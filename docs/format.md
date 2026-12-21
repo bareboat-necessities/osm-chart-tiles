@@ -1,6 +1,6 @@
-# OSEA 5 scale charts
+# OSEA 6 scale charts
 
-Public catalogs use `tiles-<region>-catalog-v5/catalog.json` for `europe`, `australia` and `japan`. Australia and Japan require a v5 reader that recognizes their separate pack namespaces. Europe-only builds reject those catalogs. If rolling back the reader, deselect the Pacific catalogs first. Both `format` and `schema` must equal 5. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
+Public catalogs use `tiles-<region>-catalog-v6/catalog.json` for `europe`, `australia` and `japan`. Australia and Japan require a v6 reader that recognizes their separate pack namespaces. Europe-only builds reject those catalogs. If rolling back the reader, deselect the Pacific catalogs first. Both `format` and `schema` must equal 6. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
 
 ## Physical charts and views
 
@@ -17,7 +17,7 @@ The grids exclude their north and east edges. Europe covers `[-45,15,75,75]`, Au
 
 ## Public header and directory
 
-The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 5, a bit mask with bit `band−1` for each supplied view and bit 8 for shared surface references, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
+The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 6, a bit mask with bit `band−1` for each supplied view and bit 8 for shared surface references, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
 
 | Byte | Field |
 |---|---|
@@ -28,7 +28,7 @@ The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 5, a bit mask
 | 36, 40 | Compressed and decoded sizes of the core stream |
 | 44 | Original local SCAMIN, otherwise the effective SCAMIN for broad charts |
 
-Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[5, strings, rows, approachMask]`. Supplementary inspection data are `[5, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
+Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[6, strings, rows, approachMask]`. Supplementary inspection data are `[6, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
 
 The [vocabulary](../include/osea/vocabulary.hpp) assigns explicit unsigned IDs per domain. IDs are append-only. Encode a known symbol as a positive CBOR integer. For an unlisted spelling use `[0, index]` where the index identifies a string in this frame, starting at zero. Bare zero, invalid indices, unknown positive IDs, duplicate keys after expansion and duplicate numeric assignments are errors. The wire encoding is independent of the C++ enum layout. CBOR uses the shortest available unsigned integer encoding.
 
@@ -68,9 +68,9 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Geographic releases
 
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v5-n45-w15`. Use `tiles-australia-v5-s45-e150` for Sydney and `tiles-japan-v5-n30-e135` for Tokyo. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v6-n45-w15`. Use `tiles-australia-v6-s45-e150` for Sydney and `tiles-japan-v6-n30-e135` for Tokyo. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
 
-The generator reads its separate working index from `tiles-europe-build-v5/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v5-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v5-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
+The generator reads its separate working index from `tiles-europe-build-v6/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v6-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v6-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 
 ### Reuse across releases
 
