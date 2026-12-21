@@ -11,10 +11,13 @@ on:
       attempt:
         type: number
         required: true
+      final_attempt:
+        type: boolean
+        default: false
     outputs:
       retry:
         description: Extracts that could not be downloaded on this attempt
-        value: ${{ jobs.collect.outputs.retry || '[]' }}
+        value: ${{ jobs.collect.outputs.retry }}
 permissions:
   contents: read
   actions: read
@@ -28,6 +31,8 @@ jobs:
     timeout-minutes: 100
     strategy:
       fail-fast: false
+      # Limit simultaneous requests to the same extract server per country.
+      max-parallel: 4
       matrix:
         source: ${{ fromJSON(inputs.sources) }}
     env:
@@ -40,11 +45,14 @@ jobs:
         with:
           name: ${{ inputs.country }}-plan
       - run: bash tools/native-runtime.sh
-      # A mirror can refuse one runner for hours while it serves others, so
-      # the first two attempts hand a failed download to a fresh runner.
+      # A refused runner can stay unreachable throughout the retry window.
+      # Hand off just the missing extracts early. Keep the full final retry
+      # budget and the normal transfer timeout for large, healthy downloads.
       - name: Download the assigned extract
         id: download
-        continue-on-error: ${{ inputs.attempt < 3 }}
+        continue-on-error: ${{ !inputs.final_attempt }}
+        env:
+          OSEA_FETCH_WINDOW: ${{ inputs.final_attempt && '900' || '120' }}
         run: bash tools/pacific.sh "$COUNTRY" download "$SOURCE"
       - name: Schedule a failed download on a fresh runner
         if: steps.download.outcome == 'failure'
@@ -72,7 +80,7 @@ jobs:
           if-no-files-found: error
   collect:
     needs: source
-    if: inputs.attempt < 3
+    if: ${{ !inputs.final_attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
