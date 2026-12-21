@@ -28,12 +28,12 @@ An isolated test used the planned European grid with placeholder geography refer
 
 ## Depth-only benchmark
 
-The grid test used real elevation inputs, warm input downloads, an empty processed block cache and the planned 10,244 physical owners. All three HE622 cells were preserved. The first standard run took 72.1 seconds. Reusing 471 cached blocks took 17.8 seconds and reproduced the catalog byte for byte. Timings are for a Linux amd64 development build before adding the local-evaluation marker. BBN's isolated depth importer decoded all the following features, including HE622. The importer test rejected any invocation of point sounding normalization.
+The grid test used real elevation inputs, warm input downloads, an empty processed block cache and the planned 10,244 physical owners. All three HE622 cells were preserved. The first standard run took 80.5 seconds. Reusing 471 cached blocks took 21.2 seconds and reproduced the catalog byte for byte. Timings are for a Linux amd64 development build with separate standard and evaluation catalogs sharing a cache. The POSIX generator locks shared cache and output directories to prevent simultaneous writes. BBN's isolated depth importer decoded all the following features, including HE622. The importer test rejected any invocation of point sounding normalization.
 
 | Inputs | Physical supplements | Pack bytes | Contours | Depth areas |
 | --- | ---: | ---: | ---: | ---: |
-| Standard | 370 | 13,728,480 | 89,180 | 65,672 |
-| Including local EMODnet | 439 | 15,632,386 | 102,064 | 73,035 |
+| Standard | 370 | 13,728,768 | 89,180 | 65,672 |
+| Including local EMODnet | 439 | 15,632,706 | 102,064 | 73,035 |
 
 These totals exclude geography, catalog, storage overhead, preparation and rendering. GDAL reported invalid intermediate rings around several islands. The repaired blocks passed the Pacific topology validator. Visual verification is still required.
 
@@ -47,4 +47,4 @@ The [FNC download page](https://freenauticalchart.net/download/) offered DE and 
 | Rostock | 5,181,664 | 799 | 954 | 3,123 |
 | Rügen | 4,341,022 | 383 | 488 | 2,181 |
 
-All three windows intersect the same 8,446-byte OSEA overview supplement. OSEA adds no surveyed soundings there. FNC has much richer detail. These byte counts cannot be compared as equivalent content. Bergen and Venice had no intersecting charts from this archive. No equivalent Scandinavian or Mediterranean FNC archive was identified.
+All three windows intersect the same 8,447-byte OSEA overview supplement. OSEA adds no surveyed soundings there. FNC has much richer detail. These byte counts cannot be compared as equivalent content. Bergen and Venice had no intersecting charts from this archive. No equivalent Scandinavian or Mediterranean FNC archive was identified.

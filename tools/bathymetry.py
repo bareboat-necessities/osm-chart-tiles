@@ -3,6 +3,7 @@ so hash the elevation plane in north-first little-endian order after checking
 its spatial reference, sign, units and grid alignment.
 """
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import os
@@ -144,6 +145,20 @@ def main(work):
     parser.add_argument("--refresh",action="store_true")
     args = parser.parse_args()
     args.cache.mkdir(parents=True,exist_ok=True)
+    # Both evaluation and release jobs can target the same directory. Guard
+    # shared VRTs, block staging and catalog replacement on POSIX workers.
+    with ExitStack() as locks:
+        if os.name == "posix":
+            import fcntl
+            directories = {args.cache.resolve(), args.catalog.resolve().parent}
+            for directory in sorted(directories):
+                fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                locks.callback(os.close, fd)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+        generate(args, work)
+
+
+def generate(args, work):
     enabled = lambda key: os.environ.get("OSEA_ENABLE_"+key,"ON")=="ON"
     options = {name:enabled("DEPTH_"+name.upper()) for name in ("contours","areas")}
     if not enabled("BATHYMETRY") or not any(options.values()):

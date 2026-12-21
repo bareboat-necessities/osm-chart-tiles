@@ -82,3 +82,43 @@ with tempfile.TemporaryDirectory() as d:
         attempt(t,False)
     base["hydrography"]["PANGAEA.972152"]["datum"]="LAT"
     attempt(base,False)
+
+# A second job must not observe shared staging files mid-write. Verify
+# acquisition order independence (same path twice) and release on failure.
+import os
+if os.name == "posix":
+    import fcntl
+    import sys
+    from unittest.mock import patch
+
+    main = runpy.run_path("tools/bathymetry.py")["main"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for directory in (root/"blocks", root):
+            def probe(args, work):
+                for folder in {args.cache, args.catalog.parent}:
+                    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            continue
+                        raise AssertionError("Unprotected depth staging directory")
+                    finally:
+                        os.close(fd)
+                raise RuntimeError("Simulated interrupted job")
+
+            argv = ["bathymetry.py", "europe", str(root/"test.json"), "--cache", str(directory)]
+            with patch.object(sys, "argv", argv), patch.dict(main.__globals__, generate=probe):
+                try:
+                    main(root)
+                except RuntimeError as exc:
+                    assert str(exc) == "Simulated interrupted job"
+                else:
+                    raise AssertionError("Depth generation did not run")
+            for folder in {root, directory}:
+                fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                finally:
+                    os.close(fd)
