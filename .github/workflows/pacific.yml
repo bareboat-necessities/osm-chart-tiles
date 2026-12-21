@@ -1,17 +1,34 @@
 name: Pacific OSEA charts
 on:
   workflow_dispatch:
+    inputs:
+      refresh_depth:
+        type: boolean
+        description: Refresh pinned bathymetry inputs
+        default: false
   push:
     branches: [main]
     paths:
       - .github/workflows/pacific*.yml
       - tools/pacific.sh
+      - tools/*depth*.py
+      - tools/bathymetry.py
+      - config/bathymetry.json
+      - generator/bathymetry.cpp
+      - generator/hydro_attach.hpp
+      - generator/hydro_raster.hpp
       - config/australia/**
       - config/japan/**
   pull_request:
     paths:
       - .github/workflows/pacific*.yml
       - tools/pacific.sh
+      - tools/*depth*.py
+      - tools/bathymetry.py
+      - config/bathymetry.json
+      - generator/bathymetry.cpp
+      - generator/hydro_attach.hpp
+      - generator/hydro_raster.hpp
       - config/australia/**
       - config/japan/**
   schedule:

@@ -270,6 +270,9 @@ unchanged_bands() {
 # reader's band table. Only new candidates go through the current decoder.
 public_assets() {
     local active=$1
+    if [[ $market != europe ]]; then
+        python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" "$market" "$active" || return 1
+    else
     # Only the pinned, independently generated HE622 derivative has a
     # public release path. Dropping a private marker cannot authorize RWS.
     jq -e --arg market "$market" '
@@ -296,6 +299,7 @@ public_assets() {
                 (.sha256|test("^[a-f0-9]{64}$")) and
                 (.bytes|type=="number" and .==floor and .>0 and .<=4194304)))
         end' "$active" >/dev/null || return 1
+    fi
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '

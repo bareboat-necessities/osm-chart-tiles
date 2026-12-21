@@ -138,3 +138,35 @@ The mixed-directory check produced 26 evaluation packs when enabled. The added e
 Keller, Mareike, Jochen Mohrmann, Julian B Stauffer and Sophie Baban (2025). [HE622 Sylt multibeam bathymetry](https://doi.org/10.1594/PANGAEA.972153). PANGAEA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Acquired 2026-12-21, 56,227,292 bytes, SHA-256 ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c. The June 14–15, 2023 grid has 0.5 m spacing. The same projection, sign conversion, 1 m contour interval and historical MSL restrictions as Helgoland apply. No current corrections or accuracy claim. Unsuitable for navigation.
 
 Splitting paths at 8°E produced 93,165 paths across two cells. Grouping nearby paths by depth kept every decoded coordinate and attribute, with 32 matching depth/latitude pairs at the seam and zero unmatched endpoints. The Sylt payload fell from 2,236,117 to 2,040,219 bytes and 1,624 groups. The point option has no effect on these contours.
+
+## Pacific raster build
+
+From the repository root, after the normal geography build, run
+
+```sh
+cmake -S . -B build -DOSEA_GENERATOR=ON
+cmake --build build --target osea-bathymetry
+/usr/bin/python3 tools/bathymetry.py japan charts/catalog.json --exe build/generator/osea-bathymetry
+python3 tools/check-depth.py japan charts/catalog.json --files
+```
+
+Use australia for the other market. Start with a clean geographic catalog.
+Acquisition requires curl, Python 3.11+, NumPy and GDAL Python bindings.
+Use --cache to select local storage and --refresh to ignore cached inputs
+and derived blocks. Never check raw files into Git. Source order determines
+ownership within each band. The first reviewed footprint owns its overlap.
+Interior NoData remains unknown. The sampler uses an aligned halo, nearest
+neighbors and per-source levels. The GDAL line and polygon passes feed
+the same OH6 reversible edges and Zstandard stream. No points are generated.
+No vector shoreline mask or TID-based local confidence is applied yet.
+Small islands and mixed-source seams need visual review before release.
+
+Set any of OSEA_ENABLE_BATHYMETRY, OSEA_ENABLE_DEPTH_CONTOURS,
+OSEA_ENABLE_DEPTH_AREAS, OSEA_ENABLE_AU_AUSBATHYTOPO,
+OSEA_ENABLE_JP_GTTM or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
+environment to omit it. Unreviewed products have no switch. A changed
+checksum fails acquisition. Review metadata and rights, update the inventory
+and run python3 tools/depth-rules.py before accepting a new edition.
+The build and consumer must pin the same public reader. Cache keys include
+the clipped footprint, source policy, processing code and GDAL release.
+Only trust caches from the corresponding protected workflow.

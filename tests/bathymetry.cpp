@@ -1,0 +1,46 @@
+#include "../generator/hydro_raster.hpp"
+#include <set>
+
+int main() {
+    GDALAllRegister();
+    constexpr int n=600;
+    Dataset input(GetGDALDriverManager()->GetDriverByName("MEM")->Create("",n,n,1,GDT_Float32,nullptr));
+    OGRSpatialReference srs;
+    check(srs.importFromEPSG(4326)==OGRERR_NONE);
+    srs.SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
+    double gt[]{0,1./240,0,2.5,0,-1./240};
+    check(input->SetGeoTransform(gt)==CE_None && input->SetSpatialRef(&srs)==CE_None);
+    auto band=input->GetRasterBand(1);
+    check(band->SetNoDataValue(-99999)==CE_None);
+    std::vector<float> data(n*n);
+    for(int y=0;y<n;++y) for(int x=0;x<n;++x)
+        data[y*n+x]=(x>30 && x<70 && y>350 && y<570) ? -99999.f : -float(y*10);
+    check(band->RasterIO(GF_Write,0,0,n,n,data.data(),n,n,GDT_Float32,0,0)==CE_None);
+    Json meta={{"source","test"},{"survey","synthetic"},{"units","m"},{"datum","test datum"},
+               {"kind","modeled"},{"quality","fixture"},{"restrictions","test only"},{"factor",1},
+               {"sign",-1},{"metresPerUnit",0.01},{"noData",-99999},{"bands",Json::array({{}, {}, {40,50}})}};
+    Source src{std::move(input),meta,{0,0,2.5,2.5}};
+    Box left{0,0,1.25,1.25},right{1.25,0,2.5,1.25};
+    auto draw=[&](Box b,bool areas,bool lines) {
+        return window(src,b,rectangle(b),3,Json{{"areas",areas},{"contours",lines}});
+    };
+    auto a=draw(left,true,true);
+    check(a.points.empty() && a.source.at("datum")=="test datum");
+    check(decode(encode(a))==a && encode(a)==encode(draw(left,true,true)));
+    auto seams=[](const Block& b) {
+        std::set<Vertex> nodes;
+        for(auto& s:b.shapes) if(!s.polygon) for(auto& p:s.paths)
+            for(auto v:p) if(v[0]==12500000) nodes.insert(v);
+        return nodes;
+    };
+    check(seams(a).size()==2 && seams(a)==seams(draw(right,false,true)));
+    auto polygons=draw(left,true,false),lines=draw(left,false,true);
+    check(!polygons.shapes.empty() && lines.shapes.size()>=4);
+    check(a.shapes.size()==polygons.shapes.size()+lines.shapes.size());
+    for(auto& s:polygons.shapes) check(s.polygon);
+    for(auto& s:lines.shapes) {
+        check(!s.polygon);
+        for(auto& path:s.paths) for(auto v:path)
+            check(v[0]<1400000 || v[0]>2800000);
+    }
+}

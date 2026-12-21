@@ -44,3 +44,24 @@ build/generator/osea-bsh-benchmark /path/to/local/archive
 | Rostock DE5OSROS | 1,022 | 8,741 | 149 | 280 | 61,026 |
 
 Point blocks averaged 8.59 bytes, above the target. Total topology cost was 308,730 bytes for 236,322 input vertices after consecutive duplicate removal. This experiment does not establish usable depth coverage.
+
+## Pacific review
+
+The publication allowlist is [bathymetry.json](../config/bathymetry.json).
+Approved here means permission to redistribute an independently generated
+evaluation layer with [notices](../OSEA-NOTICES.md). It says nothing about
+navigation, the accuracy of a depth, or the rights to the inputs of a
+compilation if obtained separately. The generator samples no OSM geometry
+when creating the standalone depth database. It uses only the geographic
+tile grid and clips independent rasters. Distribute the separate licenses
+and the ODbL geographic database together. Reassess rights before introducing
+cross-database feature edits.
+
+| Source | Decision and limits |
+| --- | --- |
+| [GA national](https://ecat.ga.gov.au/geonetwork/srv/api/records/7ff1f558-8ef4-427b-9696-007b76aab2c6) and [Perth](https://ecat.ga.gov.au/geonetwork/srv/api/records/61a348f7-077f-476a-b8a2-b8e3feb2a304) | Use the CC BY 4.0 2026 MSL compilation members. No standalone AHO data or TID-derived claims of direct observation. National inputs include coarse infill. Perth only covers approximately 110–116 E and 28–34 S. |
+| [GBR](https://ecat.ga.gov.au/geonetwork/srv/api/records/0f4e635c-81ec-46d0-9c99-65e5fe0b8c01) | The 2017 record links to four overlapping November 2020 grids with approximate MSL. CC BY 4.0 is listed. Hold until member hashes, AHO notices and overlap masks are checked. |
+| [Peterborough to Port Fairy](https://ecat.ga.gov.au/geonetwork/srv/api/records/03bd98e0-ea5f-4071-bb4a-d87ec9232d5e) | CC BY 4.0 survey from 2018. Outside the priority Port Phillip area. No blanket clearance for the AusSeabed inventory. |
+| [NIED](https://kiyuu.bosai.go.jp/GtTM/) | Use CC BY 4.0 TwDB extracts of the Japan model. The [construction notes](https://kiyuu.bosai.go.jp/GtTM/GtTM作成手順.pdf) describe JGD2000, mixed 2005 and 2012 products, GEBCO 2019 infill and about 5 km of blending. Native vertical reference is unresolved. Suppress harbor detail and retain the source reference. |
+| Original Cabinet Office grids, [J-EGG500](https://www.jodc.go.jp/data_set/jodc/jegg_intro.html), JAMSTEC and local surveys | No independently verified license, datum and improved footprint combination for a specific release. J-EGG500 is also smoothed at 500 m. No rights inferred from NIED's license. |
+| [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) | Public domain under the published terms. Use in evaluation only. Honor the [disclaimer](https://www.gebco.net/disclaimer). The nominal 15 arc-second spacing is no guarantee of accuracy. |

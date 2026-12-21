@@ -17,6 +17,9 @@ on:
       - generator/**
       - '!generator/packs.cpp'
       - '!generator/bands.cpp'
+      - '!generator/bathymetry.cpp'
+      - '!generator/hydro_attach.hpp'
+      - '!generator/hydro_raster.hpp'
       - '!generator/helgoland.cpp'
       - '!generator/hydro.cpp'
       - '!generator/hydro_tiles.cpp'
