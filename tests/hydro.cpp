@@ -13,6 +13,32 @@ int main() {
         try { f(); } catch (const std::exception&) { return; }
         throw std::runtime_error("Malformed input accepted");
     };
+    auto runs=b;
+    auto path=Path{{1,2},{7,8},{13,14},{27,30}};
+    runs.shapes.push_back({Json::object(),{path,path},false});
+    std::reverse(path.begin(),path.end());
+    runs.shapes.push_back({Json::object(),{path,path},false});
+    check(decode(encode(runs))==runs);
+    // Replace the first edge definition with a continuation. Recompress
+    // with a valid checksum so the topology decoder sees the bad code.
+    auto invalid=b;
+    invalid.shapes={Shape{Json::object(),{{{1,1},{2,2}}},false}};
+    auto compressed=encode(invalid);
+    Bytes raw(ZSTD_getFrameContentSize(compressed.data(),compressed.size()));
+    check(ZSTD_decompress(raw.data(),raw.size(),compressed.data(),compressed.size())==raw.size());
+    check(raw.at(raw.size()-3)==0);
+    for (auto code : {1,2,3}) {
+        raw[raw.size()-3]=code;
+        Bytes bad(ZSTD_compressBound(raw.size()));
+        auto ctx=ZSTD_createCCtx();
+        check(ctx!=nullptr);
+        ZSTD_CCtx_setParameter(ctx,ZSTD_c_checksumFlag,1);
+        auto size=ZSTD_compress2(ctx,bad.data(),bad.size(),raw.data(),raw.size());
+        ZSTD_freeCCtx(ctx);
+        check(!ZSTD_isError(size));
+        bad.resize(size);
+        reject([&]{decode(bad);});
+    }
     data.back()^=1;
     reject([&]{decode(data);});
     data.pop_back();

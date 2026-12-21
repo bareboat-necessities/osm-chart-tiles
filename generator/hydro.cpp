@@ -80,8 +80,10 @@ int main(int argc,char** argv) try {
             return data.size();
         };
         std::map<std::string,Block> groups;
-        Block topology;
-        topology.source=source;
+        // Bucket complete paths, never split or simplify features for compression.
+        // Nearby contours can then share directed edges with area rings.
+        struct Group { Block block; std::size_t vertices{}; };
+        std::map<Vertex,Group> topology;
         for (auto layer : {"SOUNDG","DEPARE","DEPCNT","DRGARE","M_QUAL","M_SREL","M_COVR","UNSARE"}) {
             auto l=ds->GetLayerByName(layer);
             if (!l) continue;
@@ -99,17 +101,30 @@ int main(int argc,char** argv) try {
                     for (auto p : *mp)
                         block.points.push_back({scaled(p->getX(),10000000),scaled(p->getY(),10000000),scaled(p->getZ(),factor)});
                 } else {
-                    shape(topology,*g,attrs);
+                    Block featureShapes;
+                    shape(featureShapes,*g,attrs);
                     areas+=attrs["layer"]=="DEPARE";
                     contours+=attrs["layer"]=="DEPCNT";
-                    if (topology.shapes.size()>=256) {
-                        geometry+=save(topology);
-                        topology.shapes.clear();
+                    for (auto& featureShape : featureShapes.shapes) {
+                        check(!featureShape.paths.empty() && !featureShape.paths.front().empty());
+                        auto [x,y]=featureShape.paths.front().front();
+                        auto& group=topology[{x/500000,y/500000}];
+                        auto& block=group.block;
+                        size_t vertices=0;
+                        for (const auto& ring : featureShape.paths) vertices+=ring.size();
+                        if (!block.shapes.empty() && (group.vertices+vertices>250000 || block.shapes.size()>=8192)) {
+                            geometry+=save(block);
+                            block.shapes.clear();
+                            group.vertices=0;
+                        }
+                        if (block.shapes.empty()) block.source=source;
+                        block.shapes.push_back(std::move(featureShape));
+                        group.vertices+=vertices;
                     }
                 }
             }
         }
-        if (!topology.shapes.empty()) geometry+=save(topology);
+        for (auto& [key,group] : topology) geometry+=save(group.block);
         for (auto& [key,block] : groups) {
             original+=encode(block).size();
             std::sort(block.points.begin(),block.points.end(),[](auto a,auto b){

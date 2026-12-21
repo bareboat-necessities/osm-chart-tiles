@@ -1,7 +1,7 @@
 {
-  "catalogBytes": 289317,
+  "catalogBytes": 289315,
   "packBytes": 50229414,
-  "depthBytes": 84958097,
+  "depthBytes": 51299490,
   "complete": false,
   "windows": {
     "Cuxhaven": {
@@ -88,8 +88,8 @@
         "soundings": 86316,
         "groups": 28
       },
-      "depthBytes": 3244785,
-      "depthWithReach": 16118066,
+      "depthBytes": 2131634,
+      "depthWithReach": 10479831,
       "geoBytes": 1886332,
       "withReach": 5296975,
       "containingPacks": 16337789
@@ -106,8 +106,8 @@
         "soundings": 71156,
         "groups": 67
       },
-      "depthBytes": 9325092,
-      "depthWithReach": 58841792,
+      "depthBytes": 5346340,
+      "depthWithReach": 34587000,
       "geoBytes": 4049754,
       "withReach": 16923286,
       "containingPacks": 38707847
@@ -124,8 +124,8 @@
         "soundings": 69002,
         "groups": 71
       },
-      "depthBytes": 5820002,
-      "depthWithReach": 44716397,
+      "depthBytes": 3421383,
+      "depthWithReach": 26475852,
       "geoBytes": 1765578,
       "withReach": 6814205,
       "containingPacks": 38707847
@@ -142,8 +142,8 @@
         "soundings": 60536,
         "groups": 25
       },
-      "depthBytes": 2540825,
-      "depthWithReach": 18679973,
+      "depthBytes": 1674492,
+      "depthWithReach": 12026907,
       "geoBytes": 1803508,
       "withReach": 8266818,
       "containingPacks": 16337789
@@ -155,7 +155,7 @@
       "fncWindowPercent": 0.0,
       "fncWholeChartCounts": {},
       "depthBytes": 0,
-      "depthWithReach": 4865311,
+      "depthWithReach": 2974330,
       "geoBytes": 5841595,
       "withReach": 26860128,
       "containingPacks": 38707847
@@ -172,8 +172,8 @@
         "soundings": 7549,
         "groups": 11
       },
-      "depthBytes": 255117,
-      "depthWithReach": 40145036,
+      "depthBytes": 156749,
+      "depthWithReach": 23801650,
       "geoBytes": 4968450,
       "withReach": 18654730,
       "containingPacks": 38707847
@@ -226,8 +226,8 @@
         "soundings": 64162,
         "groups": 25
       },
-      "depthBytes": 3530830,
-      "depthWithReach": 20775372,
+      "depthBytes": 2218209,
+      "depthWithReach": 13419312,
       "geoBytes": 1093501,
       "withReach": 6706336,
       "containingPacks": 16337789
