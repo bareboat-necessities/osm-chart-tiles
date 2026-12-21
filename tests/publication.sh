@@ -382,3 +382,16 @@ reject check_country_dates "$root/jan" "$root/floor"
     listing japan-retry-1-tohoku
     reject retries '["tohoku"]' 2
 )
+# The producer plan records the generator code. A code change gives a new
+# plan identity, and a resume keeps the producer's own.
+(
+    export OSEA_CONFIG=$PWD/config
+    one=$(printf '%064d' 1) two=$(printf '%064d' 2)
+    OSEA_GENERATOR_SHA256=$one env -u GITHUB_OUTPUT "$exe" plan "$root/code1" "$root/code1-regions" >/dev/null
+    OSEA_GENERATOR_SHA256=$two env -u GITHUB_OUTPUT "$exe" plan "$root/code2" "$root/code2-regions" >/dev/null
+    jq -e --arg c "$one" '.generatorSha256==$c' "$root/code1-regions" >/dev/null
+    [[ $(hash_file "$root/code1-regions") != $(hash_file "$root/code2-regions") ]]
+    "$exe" regions "$root/code1" "$root/resumed" >/dev/null
+    cmp "$root/code1-regions" "$root/resumed"
+    reject env -u GITHUB_OUTPUT OSEA_GENERATOR_SHA256=bad "$exe" plan "$root/bad" "$root/bad-regions"
+)
