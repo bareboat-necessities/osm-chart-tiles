@@ -49,6 +49,10 @@ void append(const OGRGeometry& g,const Shape& source,Block& out) {
     } else path(dynamic_cast<const OGRLineString&>(g));
 }
 void split(const Shape& s,std::map<Key,Block>& parts,const std::set<Key>& wanted) {
+    if (!s.polygon && s.paths.size()>1) {
+        for(const auto& path:s.paths) split(Shape{s.attributes,{path},false},parts,wanted);
+        return;
+    }
     OGRPolygon area;
     OGRLineString line;
     for (auto& path : s.paths) {

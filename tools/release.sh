@@ -268,19 +268,23 @@ public_assets() {
         . as $m | [.tiles[] | select(has("depth"))] as $layers |
         if ($layers|length)==0 then (has("hydrography")|not)
         else
-          $market=="europe" and ($layers|length)==1 and
-          ($m.hydrography|keys)==["PANGAEA.972152"] and
-          ($m.hydrography["PANGAEA.972152"] |
-             .sha256=="3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2" and
-             .license=="https://creativecommons.org/licenses/by/4.0/" and
+          {"b4_77500000_540000000.osea":"PANGAEA.972152",
+           "b4_77500000_550000000.osea":"PANGAEA.972153",
+           "b4_80000000_550000000.osea":"PANGAEA.972153"} as $expected |
+          {"PANGAEA.972152":"3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2",
+           "PANGAEA.972153":"ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c"} as $inputs |
+          $market=="europe" and ($layers|map(.id)|sort)==($expected|keys) and
+          ($m.hydrography|keys)==($inputs|keys) and
+          all($inputs|keys[]; . as $id | $m.hydrography[$id] |
+             .sha256==$inputs[$id] and .license=="https://creativecommons.org/licenses/by/4.0/" and
              .datum=="MSL" and .kind=="interpolated" and
-             .doi=="https://doi.org/10.1594/PANGAEA.972152" and
+             .doi==("https://doi.org/10.1594/"+$id) and
              (.restrictions|contains("Not for navigation"))) and
-          ($layers[0] | .id=="b4_77500000_540000000.osea" and .pack as $p |
-             $m.assets[$p].band==4 and (.depth |
-                .source=="PANGAEA.972152" and .datum=="MSL" and
+          all($layers[]; . as $tile |
+             $m.assets[$tile.pack].band==4 and (.depth |
+                .source==$expected[$tile.id] and .datum=="MSL" and
                 (.sha256|test("^[a-f0-9]{64}$")) and
-                (.bytes|type=="number" and .==floor and .>0 and .<=1048576)))
+                (.bytes|type=="number" and .==floor and .>0 and .<=4194304)))
         end' "$active" >/dev/null || return 1
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.

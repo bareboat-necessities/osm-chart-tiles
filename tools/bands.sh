@@ -120,8 +120,10 @@ compare|publish)
     # or changes. The pinned converter rejects every other source file.
     fetch https://download.pangaea.de/dataset/972152/files/HE622_MBES_TiefeRinne_2m.tif \
         "$state/HE622.tif" 3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2 4538912
+    fetch https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif \
+        "$state/Sylt.tif" ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c 56227292
     chmod +x ./osea-helgoland
-    ./osea-helgoland "$state/HE622.tif" --attach "$next"
+    ./osea-helgoland "$state/HE622.tif" --attach "$next" "$state/Sylt.tif"
     public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"

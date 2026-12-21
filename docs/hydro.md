@@ -45,18 +45,20 @@ The [four-part native build](https://github.com/bareboat-necessities/osm-chart-t
 | --- | ---: | ---: | ---: | ---: |
 | Prior public baseline | 810,586,629 | 5,670,416 | 0 | 816,257,045 |
 | v6 geography | 810,590,182 | 5,670,416 | 0 | 816,260,598 |
-| v6 with HE622 | 810,590,182 | 5,671,255 | 260,941 | 816,522,378 |
-| Private evaluation with HE622 and RWS | 810,590,182 | 5,676,452 | 60,174,438 | 876,441,072 |
+| v6 with Helgoland only | 810,590,182 | 5,671,255 | 260,941 | 816,522,378 |
+| v6 with Helgoland and Sylt contours | 810,590,182 | 5,672,225 | 2,301,160 | 818,563,567 |
+| Private evaluation with both grids and RWS | 810,590,182 | 5,677,422 | 62,214,657 | 878,482,261 |
 
-[Full-footprint FNC comparisons](fnc-europe.json) supersede the smaller geography experiment below. The full set contained 10,244 physical tiles, 19,281 logical views and 105 geographic packs. Only 39 physical cells had private supplements. The `complete` flag covers geography only. Different source content precludes inferring an equivalent-coverage compression ratio.
+[Full-footprint FNC comparisons](fnc-europe.json) supersede the smaller geography experiment below. The full set contained 10,244 physical tiles, 19,281 logical views and 105 geographic packs. The private run contained 38 RWS and three HE622 supplemental cells. The `complete` flag covers geography only. Different source content precludes inferring an equivalent-coverage compression ratio.
 
-The European join verifies the HE622 source digest, produces the contour pack and adds its reference to the Harbor/Approach physical cell. The writer includes the new immutable object in its verified release inventory before moving the catalog pointer. All other hydrographic references are rejected. The public attachment command takes a clean catalog and a pinned raster, never a user-supplied depth pack.
+The European join verifies both HE622 source digests, produces three contour packs and adds their references to the shared Harbor/Approach cells. The writer includes the new immutable objects in its verified release inventory before moving the catalog pointer. All other hydrographic references are rejected. The public attachment command takes a clean catalog and two pinned rasters, never a user-supplied depth pack.
 
 ```sh
-build/generator/osea-helgoland he622.tif --attach charts/catalog.json
+curl -fL https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif -o Sylt.tif
+build/generator/osea-helgoland he622.tif --attach charts/catalog.json Sylt.tif
 ```
 
-For a private RWS experiment using a separate fresh directory of normalized Dutch blocks, keep the geographic packs and HE622 pack beside the public catalog. Use the following command to generate a private index and depth files without copying the geographic packs. Keep public inputs unchanged. To test in a separate offline cache, use the private catalog and both sets of immutable packs.
+For a private RWS experiment using a separate fresh directory of normalized Dutch blocks, keep the geographic packs and HE622 packs beside the public catalog. Use the following command to generate a private index and depth files without copying the geographic packs. Keep public inputs unchanged. To test in a separate offline cache, use the private catalog and both sets of immutable packs.
 
 ```sh
 build/generator/osea-hydro-tiles normalized-rws charts/catalog.json private-depth --supplements-only
@@ -130,3 +132,9 @@ The pinned 2016 single-beam survey is historical. Survey day, source, restrictio
 Reconfigure with `-DOSEA_GERMAN_SOUNDINGS=OFF`, rebuild and run the packer into a new directory to omit the point source. Changing this option has no effect on public geographic generation, published historic releases or point soundings in other countries.
 
 The mixed-directory check produced 26 evaluation packs when enabled. The added eastern Sylt pack held 480,641 observations in 1,516,051 bytes. Disabling the option on the same inputs produced 25 packs and a catalog byte-identical to the run without any Sylt input.
+
+## Sylt contour coverage
+
+Keller, Mareike, Jochen Mohrmann, Julian B Stauffer and Sophie Baban (2025). [HE622 Sylt multibeam bathymetry](https://doi.org/10.1594/PANGAEA.972153). PANGAEA, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Acquired 2026-12-21, 56,227,292 bytes, SHA-256 ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c. The June 14–15, 2023 grid has 0.5 m spacing. The same projection, sign conversion, 1 m contour interval and historical MSL restrictions as Helgoland apply. No current corrections or accuracy claim. Unsuitable for navigation.
+
+Splitting paths at 8°E produced 93,165 paths across two cells. Grouping nearby paths by depth kept every decoded coordinate and attribute, with 32 matching depth/latitude pairs at the seam and zero unmatched endpoints. The Sylt payload fell from 2,236,117 to 2,040,219 bytes and 1,624 groups. The point option has no effect on these contours.
