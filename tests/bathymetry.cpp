@@ -30,7 +30,12 @@ int main() {
     auto draw=[&](Box b,bool areas,bool lines) {
         return window(src,b,rectangle(b),3,Json{{"areas",areas},{"contours",lines}});
     };
-    auto a=draw(left,true,true);
+    Geometry owned;
+    auto a=window(src,left,rectangle(left),3,Json{{"areas",true},{"contours",true}},&owned);
+    OGRPoint hole(0.2,0.5), validSample(0.5,0.5);
+    check(owned && !owned->Intersects(&hole) && owned->Contains(&validSample));
+    Geometry fallback(rectangle(left).Difference(owned.get()));
+    check(fallback && fallback->Contains(&hole) && !fallback->Intersects(&validSample));
     check(a.points.empty() && a.source.at("datum")=="test datum");
     check(decode(encode(a))==a && encode(a)==encode(draw(left,true,true)));
     // A valid geographic catalog cannot vouch for the contents of the

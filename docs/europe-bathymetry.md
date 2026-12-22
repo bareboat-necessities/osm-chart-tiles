@@ -12,6 +12,7 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 
 | Source | Scope and limitations |
 | --- | --- |
+| BSH North Sea and Baltic 50 m | Coastal contours at 5, 10, 20, 30 and 50 m. Shared Approach and Harbor geometry starts at 2 m. BSH heights are negated in DHHN2016 without tide correction. The North Sea sentinel is -99999. Baltic zero padding is conservatively excluded. Only sampled pixels take precedence over EMODnet. HE622 attachments and the Fehmarn strip retain priority. Disable both grids with `OSEA_ENABLE_DE_BSH=OFF`. |
 | GEBCO | Regional overview and general context only. |
 | Kartverket | Nine selected 50 m grid windows in Norway. Exclude voids and land. Treat vertical reference as unverified. |
 | Syke | Inland isolines in the Saimaa window only where detail cells survive the standard geography filter. This does not add coastal coverage. |

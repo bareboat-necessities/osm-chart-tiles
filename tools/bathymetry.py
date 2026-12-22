@@ -161,7 +161,7 @@ def fetch_window(source, path):
         ds = None
 
 
-def acquire(cache, source, refresh):
+def acquire(cache, source, refresh, archives=None):
     # Some providers replace the raster at a stable URL. A restored cache
     # can contain earlier editions. Never select one by dataset name alone.
     if source.get("rollingUrl"):
@@ -174,7 +174,12 @@ def acquire(cache, source, refresh):
             if hashlib.file_digest(f,"sha256").hexdigest()==source["rasterSha256"]:
                 return raster
         raise ValueError("Corrupt cached GeoTIFF")
-    if refresh or not path.exists():
+    # Several reviewed rasters may share one archive. Only reuse a file
+    # verified during this locked acquisition, including on forced refresh.
+    shared = archives is not None and "member" in source
+    if shared and source["sha256"] in archives:
+        path = archives[source["sha256"]]
+    elif refresh or not path.exists():
         tmp = path.with_suffix(".incoming")
         print(f"Fetching {source['dataset']}", flush=True)
         # Use the same HTTPS, bounded retry and low-speed controls as the
@@ -207,7 +212,10 @@ def acquire(cache, source, refresh):
             if hashlib.file_digest(f,"sha256").hexdigest()!=source["rasterSha256"]:
                 raise ValueError("Unexpected GeoTIFF member")
         raster.with_suffix(".partial").replace(raster)
-        path.unlink()
+        if shared:
+            archives[source["sha256"]] = path
+        else:
+            path.unlink()
         return raster
     return path
 
@@ -240,11 +248,14 @@ def acquire_sources(cache, sources, refresh):
     with ThreadPoolExecutor(max_workers=3) as pool:
         pending = {s["dataset"]: pool.submit(acquire, cache, s, refresh)
                    for s in sources if s["hashDomain"] == "GMT classic NetCDF"}
+        archives = {}
         for source in sources:
             key = source["dataset"]
-            path = pending[key].result() if key in pending else acquire(cache, source, refresh)
+            path = pending[key].result() if key in pending else acquire(cache, source, refresh, archives)
             print(f"Verified {key}", flush=True)
             yield source, path
+        for archive in archives.values():
+            archive.unlink()
 
 
 def main(work):
@@ -256,6 +267,8 @@ def main(work):
     parser.add_argument("--local-evaluation",action="store_true",
                         help="Include research grids excluded by the publication verifier")
     parser.add_argument("--refresh",action="store_true")
+    parser.add_argument("--update-models",action="store_true",
+                        help="Add missing groups and recompute overlapping modeled attachments")
     args = parser.parse_args()
     args.cache.mkdir(parents=True,exist_ok=True)
     # Both evaluation and release jobs can target the same directory. Guard
@@ -271,6 +284,40 @@ def main(work):
         generate(args, work)
 
 
+def affected_sources(sources, catalog):
+    """Follow physical tile co-ownership when introducing a new masked grid."""
+    headers = catalog.get("hydrography", {})
+    selected = {s["dataset"] for s in sources if s["dataset"] not in headers}
+    masks = [s for s in sources if s["dataset"] in selected and s.get("validFootprint")]
+    groups = []
+    for tile in catalog["tiles"]:
+        depth = tile.get("depth")
+        if not depth:
+            continue
+        ids = set(depth["sources"]) if "sources" in depth else {depth["source"]}
+        if any(headers[key].get("kind") != "modeled" for key in ids):
+            continue
+        groups.append(ids)
+        band = catalog["assets"][tile["pack"]]["band"]
+        step = catalog["bands"][band-1]["grid"]
+        _, x, y = tile["id"].removesuffix(".osea").split("_")
+        x, y = int(x)/1e7, int(y)/1e7
+        for source in masks:
+            w,s,e,n = source["bounds"]
+            if source["bands"][band-1] and x<e and y<n and x+step>w and y+step>s:
+                selected.update(ids)
+    while True:
+        size = len(selected)
+        for ids in groups:
+            if ids & selected:
+                selected.update(ids)
+        if len(selected) == size:
+            break
+    if selected - {s["dataset"] for s in sources}:
+        raise ValueError("Missing or disabled model co-owner")
+    return [s for s in sources if s["dataset"] in selected], sorted(selected & headers.keys())
+
+
 def generate(args, work):
     enabled = lambda key: os.environ.get("OSEA_ENABLE_"+key,"ON")=="ON"
     options = {name:enabled("DEPTH_"+name.upper()) for name in ("contours","areas")}
@@ -283,6 +330,9 @@ def generate(args, work):
                and (not s.get("localOnly") or args.local_evaluation)
                and ("vector" not in s or options["contours"])
                and enabled(s["switch"])]
+    rebuild = []
+    if getattr(args,"update_models",False):
+        sources, rebuild = affected_sources(sources, json.loads(args.catalog.read_text()))
     for source, path in acquire_sources(args.cache, sources, args.refresh):
         if "vector" in source:
             path = vector_grid(path,source,work)
@@ -294,7 +344,7 @@ def generate(args, work):
             "generator/hydro_attach.hpp","generator/hydro_raster.hpp","generator/hydro_topology.hpp","include/osea/hydro.hpp","tools/bathymetry.py"))).hexdigest()
         spec.append({"path":str(path),"metadata":source})
     if spec:
-        subprocess.run([args.exe,str(args.catalog)],input=json.dumps(dict(options,sources=spec,cache=str(args.cache/"blocks"),refresh=args.refresh)),
+        subprocess.run([args.exe,str(args.catalog)],input=json.dumps(dict(options,sources=spec,rebuild=rebuild,cache=str(args.cache/"blocks"),refresh=args.refresh)),
                        text=True,check=True)
 
 

@@ -1,6 +1,6 @@
 # OSEA 6 hydrographic experiments
 
-Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). All RWS, archived BSH and Sylt point experiments remain separate from publication.
+Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). Mixed-source RWS Inland ENC, archived BSH nautical vectors and Sylt point experiments remain separate from publication.
 
 ## Reproduce
 
@@ -35,7 +35,7 @@ The original DSID, sounding datum code, depth multiplier, group attributes and s
 
 ## Source restrictions
 
-The [source review](hydro-rights.md) distinguishes the EU Inland ENC open-data requirement from rights to every integrated feature and separates BSH nautical vectors from its INSPIRE grids. Do not redistribute the RWS evaluation inputs or derived blocks. No generalized terrain is converted to soundings.
+The [source review](hydro-rights.md) distinguishes the EU Inland ENC open-data requirement from rights to every integrated feature and separates BSH nautical vectors from its INSPIRE grids. Do not redistribute mixed-source RWS Inland ENC inputs or derived blocks. The separately licensed BSH 50 m grids supply modeled DHHN2016 contours and areas in German waters. No generalized terrain is converted to soundings.
 
 ## Complete European geography candidate
 

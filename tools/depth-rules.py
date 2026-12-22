@@ -8,7 +8,10 @@ for s in json.loads(Path('config/bathymetry.json').read_text()):
     if s['redistribution'] != 'approved':
         continue
     mask = sum(1 << i for i,levels in enumerate(s['bands']) if levels)
-    rules.append('    {' + ','.join(map(json.dumps,[s['dataset'],s['datum'],mask,s['region'],s['sha256']])) + '},')
+    fields = [s['dataset'],s['datum'],mask,s['region'],s['sha256']]
+    if 'rasterSha256' in s:
+        fields.append(s['rasterSha256'])
+    rules.append('    {' + ','.join(map(json.dumps,fields)) + '},')
 path = Path('src/reader.cpp')
 text = path.read_text()
 start = text.index('\n',text.index('// BEGIN generated bathymetry rules'))

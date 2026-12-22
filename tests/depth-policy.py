@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as d:
                 raise AssertionError("European source policy bypass")
 
     attempt(base,True)
-    for key in ("nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
+    for key in ("de-bsh-north-50m","de-bsh-baltic-50m","nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
         s=next(x for x in registry if x["dataset"]==key)
         t=copy.deepcopy(base)
         band=4
@@ -166,6 +166,10 @@ with tempfile.TemporaryDirectory() as tmp:
                         and s["redistribution"]=="approved" and not s.get("localOnly")}
     assert "fi-syke" in standard and "no-oslo" in standard
     assert "emodnet-stockholm" in standard and "es-socib-cala-millor" in standard
+    bsh = [s for s in registry if s["switch"]=="DE_BSH"]
+    assert len(bsh)==2 and len({s["rasterSha256"] for s in bsh})==2
+    assert all(s["validFootprint"] and s["datum"]=="DHHN2016 (EPSG:7837)" for s in bsh)
+    assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
     grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
     assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
     assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
@@ -175,7 +179,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for other in grids[:i]:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
-    assert queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
                   OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
@@ -341,3 +345,47 @@ with patch.dict(sys.modules, {"osgeo":osgeo}):
             assert marker is None or marker == marker
         else:
             assert marker != marker
+
+# The two grids share a single download but have independent member hashes.
+import zipfile
+with tempfile.TemporaryDirectory() as d:
+    cache = Path(d)
+    archive = cache / "fixture.zip"
+    with zipfile.ZipFile(archive,"w") as z:
+        for record in bsh:
+            z.writestr(record["member"],record["dataset"].encode())
+    raw = archive.read_bytes()
+    specs = [dict(s,sha256=hashlib.sha256(raw).hexdigest(),
+                  rasterSha256=hashlib.sha256(s["dataset"].encode()).hexdigest()) for s in bsh]
+    with patch("subprocess.run",side_effect=lambda cmd,**kw: Path(cmd[-1]).write_bytes(raw)) as fetch:
+        results = list(acquire_sources(cache,specs,True))
+        assert fetch.call_count==1
+        assert all(p.read_text()==s["dataset"] for s,p in results)
+        assert list(acquire_sources(cache,specs,False))==results and fetch.call_count==1
+        results[-1][1].write_bytes(b"changed")
+        try:
+            list(acquire_sources(cache,specs,False))
+        except ValueError as error:
+            assert "Corrupt cached GeoTIFF" in str(error)
+        else:
+            raise AssertionError("Accepted changed archive member")
+
+# Adding a masked grid must reclip the existing mosaic even when a third
+# dataset only shares a tile outside the mask. Keep survey tiles intact.
+affected = generate.__globals__["affected_sources"]
+sources = [dict(dataset=k) for k in ("fine","lat","strip","distant")]
+sources[0].update(validFootprint=True,bounds=[0,0,0.25,0.25],bands=[[],[],[],[5]])
+headers = {k:dict(kind="modeled") for k in ("lat","strip","distant")}
+headers["survey"] = dict(kind="survey")
+live = dict(hydrography=headers,assets={"a":{"band":4}},bands=[{},{},{},{"grid":0.25}],
+            tiles=[dict(id="b4_0_0.osea",pack="a",depth=dict(source="lat")),
+                   dict(id="b4_2500000_0.osea",pack="a",depth=dict(sources={"lat":"LAT","strip":"MSL"})),
+                   dict(id="b4_5000000_0.osea",pack="a",depth=dict(source="distant")),
+                   dict(id="b4_0_2500000.osea",pack="a",depth=dict(source="survey"))])
+assert affected(sources,live)==(sources[:3],["lat","strip"])
+try:
+    affected(sources[:2],live)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Incomplete set of model inputs")
