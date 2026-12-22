@@ -54,6 +54,20 @@ def validate(path, record):
                     record["noData"] != "NaN" or nodata is None or not math.isnan(nodata) or
                     any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
                 raise ValueError("Unexpected EMODnet grid, vertical reference or missing-data marker")
+        elif record["hashDomain"] == "north-first GtTM float32le":
+            from osgeo import osr
+            step=1/1800
+            expected=(x-step/2,step,0,north+step/2,0,-step)
+            sr=osr.SpatialReference()
+            sr.ImportFromEPSG(4612)
+            sr.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            nodata=band.GetNoDataValue()
+            if (width != round((east-x)*1800)+1 or height != round((north-y)*1800)+1 or
+                    ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
+                    not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(sr) or
+                    nodata is None or not math.isnan(nodata) or
+                    any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
+                raise ValueError("Unexpected native WholeJapan grid")
         elif record["hashDomain"] == "north-first elevation int16le":
             expected = (x, 1/240, 0, north+1/240, 0, -1/240)
             if (width != (east-x)*240+1 or height != (north-y)*240+1 or
@@ -161,6 +175,52 @@ def fetch_window(source, path):
         ds = None
 
 
+def whole_japan_window(source, path):
+    """Pin a bounded native grid window instead of downloading the 5.7GB HDF5."""
+    from osgeo import gdal, osr
+    import numpy as np
+    gdal.UseExceptions()
+    if source["url"] != "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd":
+        raise ValueError("Unexpected WholeJapan input URL")
+    w,s,e,n=source["bounds"]
+    if not (117<=w<e<=155 and 20<=s<n<=49):
+        raise ValueError("Invalid WholeJapan window")
+    coords=[(v-origin)*1800 for v,origin in zip((w,s,e,n),(117,20,117,20))]
+    if any(abs(c-round(c))>1e-7 for c in coords):
+        raise ValueError("Window not aligned with source nodes")
+    x0,y0,x1,y1=map(round,coords)
+    width,height=x1-x0+1,y1-y0+1
+    if width*height>25000000:
+        raise ValueError("WholeJapan sample limit exceeded")
+    def open_var(name):
+        return gdal.Open('HDF5:"/vsicurl/'+source["url"]+'"://'+name)
+    with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
+                              "GDAL_HTTP_TIMEOUT":"90","GDAL_HTTP_MAX_RETRY":"2"}):
+        x,y=open_var("x").ReadAsArray()[0],open_var("y").ReadAsArray()[0]
+        if (x.shape!=(68401,) or y.shape!=(52201,) or
+                not np.allclose(x,117+np.arange(68401)/1800,rtol=0,atol=1e-8) or
+                not np.allclose(y,20+np.arange(52201)/1800,rtol=0,atol=1e-8)):
+            raise ValueError("WholeJapan axes changed")
+        z=open_var("z")
+        if ((z.RasterXSize,z.RasterYSize)!=(68401,52201) or z.RasterCount!=1 or
+                z.GetRasterBand(1).DataType!=gdal.GDT_Float32 or
+                not math.isnan(z.GetRasterBand(1).GetNoDataValue())):
+            raise ValueError("WholeJapan elevation layout changed")
+        values=z.ReadAsArray(x0,y0,width,height)[::-1]
+    ds=gdal.GetDriverByName("GTiff").Create(str(path),width,height,1,gdal.GDT_Float32,
+                                            options=["TILED=YES","COMPRESS=DEFLATE"])
+    sr=osr.SpatialReference()
+    sr.ImportFromEPSG(4612)
+    ds.SetSpatialRef(sr)
+    step=1/1800
+    ds.SetGeoTransform((w-step/2,step,0,n+step/2,0,-step))
+    rb=ds.GetRasterBand(1)
+    rb.SetNoDataValue(float("nan"))
+    rb.WriteArray(values)
+    rb=None
+    ds=None
+
+
 def acquire(cache, source, refresh, archives=None):
     # Some providers replace the raster at a stable URL. A restored cache
     # can contain earlier editions. Never select one by dataset name alone.
@@ -186,6 +246,8 @@ def acquire(cache, source, refresh, archives=None):
         # geography inputs. Validate the canonical plane for dynamic NetCDF.
         if "projectedWindow" in source:
             fetch_window(source, tmp)
+        elif source.get("wholeJapanWindow"):
+            whole_japan_window(source,tmp)
         else:
             subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
                             source["url"], str(tmp)], check=True)

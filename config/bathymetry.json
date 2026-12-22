@@ -204,6 +204,185 @@
     "detailDensity": 1800
   },
   {
+    "dataset": "gttm-okinawa-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered Okinawa window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      127,
+      26,
+      128,
+      27
+    ],
+    "sha256": "2c90051d102a5fde85c79c4780bf7c49260ec2fc5ca800e8ada684e86a9e050d",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "au-sydney-harbour-2004",
+    "region": "australia",
+    "source": "Commonwealth of Australia (Geoscience Australia) 2026 / AusSeabed",
+    "edition": "2004 survey; 2026-05 reprocessing",
+    "survey": "2004-10-05 to 2004-10-08 multibeam",
+    "datum": "EGM2008",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 m delivered grid derived from historical survey, resampled for display, unknown subsequent seabed changes",
+    "noData": 3.4028234663852886e+38,
+    "sign": -1,
+    "bounds": [
+      151.1795,
+      -33.865,
+      151.2745,
+      -33.825
+    ],
+    "sha256": "1fae1314cfdecc1e32c5cb0e1c79346773b6b62f234f01166f4ba7af6e14760b",
+    "hashDomain": "zip",
+    "url": "https://files.ausseabed.gov.au/survey/20040038S-SydneyHarbour-Bathymetry-2m-2004.zip",
+    "doi": "https://ecat.ga.gov.au/geonetwork/srv/api/records/a4aa1912-3bb2-4aa4-9940-315edb773630",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation. Historical modeled depths from a survey-derived DEM.",
+    "changes": "Masked and clipped to reviewed geographic footprint; negated elevations, resampled on shared WGS84 lattice; preserve EGM2008",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "member": "20040038S_SydneyHarbour_Bathymetry_EPSG4326_EGM2008_SJ56_Depth_2m_2004_20260520.tiff",
+    "rasterSha256": "17baa4320bd960b220bbfb1884796fbfe2185446cfe0d1d6df193abbead9fca8",
+    "resolutionMetres": 2,
+    "detailDensity": 6000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "au-sydney-harbour-1997",
+    "region": "australia",
+    "source": "Commonwealth of Australia (Geoscience Australia) 2026 / AusSeabed",
+    "edition": "1997 survey; 2026-05 reprocessing",
+    "survey": "1997-11-18 to 1997-11-27 multibeam",
+    "datum": "EGM2008",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "16 m delivered grid derived from historical survey, resampled for display, unknown subsequent seabed changes",
+    "noData": 3.4028234663852886e+38,
+    "sign": -1,
+    "bounds": [
+      151.0045,
+      -33.875,
+      151.3095,
+      -33.79
+    ],
+    "sha256": "7208659232edf763c6cf5598ad8b1f1dcc809a60ff793c442be52ba802bcd6ab",
+    "hashDomain": "zip",
+    "url": "https://files.ausseabed.gov.au/survey/19970009S-SydneyHarbour-Bathymetry-16m-1997.zip",
+    "doi": "https://ecat.ga.gov.au/geonetwork/srv/api/records/e6ebf307-7bba-4310-85af-52b365b94868",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation. Historical modeled depths from a survey-derived DEM.",
+    "changes": "Masked and clipped to reviewed geographic footprint; negated elevations, resampled on shared WGS84 lattice; preserve EGM2008",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "member": "19970009S_SydneyHarbour_Bathymetry_EPSG4326_EGM2008_SJ56_Depth_16m_1997_20260519.tiff",
+    "rasterSha256": "1e26482962dd6accad7d496f3738c7fb5f68bd6afe56031b01d10899e99ed297",
+    "resolutionMetres": 16,
+    "detailDensity": 6000,
+    "validFootprint": true
+  },
+  {
     "dataset": "au-peterborough-port-fairy-2018",
     "region": "australia",
     "source": "Deakin University Marine Mapping Lab / Geoscience Australia / AusSeabed",

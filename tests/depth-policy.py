@@ -435,3 +435,37 @@ with tempfile.TemporaryDirectory() as d:
         pass
     else:
         raise AssertionError("Invalid XYZ lattice accepted")
+
+# The WholeJapan window digest is over the native north-first plane. Both
+# the horizontal CRS and node registration are part of its trust boundary.
+from osgeo import osr
+import numpy as np
+validate = generate.__globals__["validate"]
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/"gttm.tif"
+    step=1/1800
+    pixels=np.array([[5,6],[8,np.nan]],dtype="<f4")
+    source={"bounds":[127,26,127+step,26+step],
+            "hashDomain":"north-first GtTM float32le",
+            "sha256":hashlib.sha256(pixels.tobytes()).hexdigest(),
+            "dataset":"gttm-test"}
+    def write_grid(shift):
+        ds=gdal.GetDriverByName("GTiff").Create(str(path),2,2,1,gdal.GDT_Float32)
+        sr=osr.SpatialReference()
+        sr.ImportFromEPSG(4612)
+        ds.SetSpatialRef(sr)
+        ds.SetGeoTransform((127-step/2+shift,step,0,26+step*1.5,0,-step))
+        band=ds.GetRasterBand(1)
+        band.SetNoDataValue(float("nan"))
+        band.WriteArray(pixels)
+        band=None
+        ds=None
+    write_grid(0)
+    validate(path,source)
+    write_grid(step)
+    try:
+        validate(path,source)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("WholeJapan node registration not validated")
