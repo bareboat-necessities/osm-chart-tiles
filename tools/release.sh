@@ -378,7 +378,7 @@ reserve() {
         jq -r --arg tag "$tag" --slurpfile next "$state/next" --slurpfile live "$state/live" '
             (($live[0][$tag]//{}) + $next[0][$tag]) as $keep |
             to_entries | sort_by(.value.id)[] |
-            select(.key | test("^[a-f0-9]{64}\\.(pack|catalog\\.json|preservation\\.json|osm\\.pbf|preview\\.png|measurements\\.json)$")) |
+            select(.key | test("^[a-f0-9]{64}\\.(pack|depth\\.pack|catalog\\.json|preservation\\.json|osm\\.pbf|preview\\.png|measurements\\.json)$")) |
             select($keep[.key]==null) | .value.id' "$state/assets/$tag" > "$state/retire"
         while read -r id; do
             api "releases/assets/$id" --method DELETE
