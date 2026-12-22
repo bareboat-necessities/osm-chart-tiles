@@ -1,6 +1,6 @@
 # OSEA 6 hydrographic experiments
 
-Evaluation only. The geographic base treats water as unsurveyed. Only the pinned HE622 historical MSL contours are eligible for the European public supplement. See the [source rights review](hydro-rights.md). All RWS, archived BSH and Sylt point experiments remain separate from publication.
+Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). All RWS, archived BSH and Sylt point experiments remain separate from publication.
 
 ## Reproduce
 
@@ -51,7 +51,7 @@ The [four-part native build](https://github.com/bareboat-necessities/osm-chart-t
 
 [Full-footprint FNC comparisons](fnc-europe.json) supersede the smaller geography experiment below. The full set contained 10,244 physical tiles, 19,281 logical views and 105 geographic packs. The private run contained 38 RWS and three HE622 supplemental cells. The `complete` flag covers geography only. Different source content precludes inferring an equivalent-coverage compression ratio.
 
-The European join verifies both HE622 source digests, produces three contour packs and adds their references to the shared Harbor/Approach cells. The writer includes the new immutable objects in its verified release inventory before moving the catalog pointer. All other hydrographic references are rejected. The public attachment command takes a clean catalog and two pinned rasters, never a user-supplied depth pack.
+The European join verifies both HE622 source digests, produces three contour packs and adds their references to the shared Harbor/Approach cells. The writer includes the new immutable objects in its verified release inventory before moving the catalog pointer. The separate modeled-depth join accepts only the approved European registry entries within their configured footprints; unreviewed, local-only and restricted references are rejected. The historical-survey attachment command takes a clean catalog and two pinned rasters, never a user-supplied depth pack.
 
 ```sh
 curl -fL https://download.pangaea.de/dataset/972153/files/HE622_MBES_Sylt_50cm.tif -o Sylt.tif

@@ -232,3 +232,33 @@ with tempfile.TemporaryDirectory() as d:
             assert "Unreviewed edition" in str(error)
         else:
             raise AssertionError("Accepted a changed grid")
+
+# The canonical LAT sample-plane hash does not cover GDAL's NoData metadata.
+# Simulate identical samples with changed or missing NoData, which must fail
+# before any unreviewed mask can reach reprojection.
+import sys
+from types import ModuleType
+validate = runpy.run_path("tools/bathymetry.py")["validate"]
+record = next(s for s in registry if s["dataset"] == "emodnet-stockholm").copy()
+record.update(bounds=[0,0,1/960,1/960],sha256=hashlib.sha256(b"sample").hexdigest())
+gdal = Mock(GDT_Float32=6)
+ds = gdal.Open.return_value
+ds.RasterXSize = ds.RasterYSize = ds.RasterCount = 1
+ds.GetMetadataItem.return_value = "EPSG:4326"
+ds.GetGeoTransform.return_value = (0,1/960,0,1/960,0,-1/960)
+band = ds.GetRasterBand.return_value
+band.DataType = gdal.GDT_Float32
+band.GetMetadataItem.return_value = "Elevation relative to Lowest Astronomical Tide datum"
+band.GetUnitType.return_value = "m"
+band.ReadAsArray.return_value.astype.return_value.tobytes.return_value = b"sample"
+osgeo = ModuleType("osgeo")
+osgeo.gdal = gdal
+with patch.dict(sys.modules, {"osgeo":osgeo}):
+    for marker in (float("nan"), None, -9999.0, 0.0):
+        band.GetNoDataValue.return_value = marker
+        try:
+            validate(Path("unused.nc"),record)
+        except ValueError:
+            assert marker is None or marker == marker
+        else:
+            assert marker != marker
