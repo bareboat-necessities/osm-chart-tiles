@@ -162,5 +162,7 @@ headers and may never span a datum boundary. Each tile references one
 immutable SHA-256.depth.pack alongside its geographic pack. The existing OH6
 wire codec is unchanged. Band 4 shares its pack with the Harbor view.
 The generated reader rules limit each modeled source by region, digest,
-datum and band. Catalog hydrography records include processingSha256 and
+datum and band. Modeled companions are limited to 4 MiB per physical tile
+at catalog admission and verification. Survey packs retain the 128 MiB limit.
+Catalog hydrography records include processingSha256 and
 the reviewed source digest, separately from the OSM slice digest.
