@@ -4,16 +4,21 @@ remote=$root/remote
 mkdir -p "$state/prior" "$remote"
 export GITHUB_SHA=fixture
 sleep() { :; }
-gh() {
+gh() { mock_gh "$@"; }
+mock_gh() {
     local tag key name value id path
     if [[ $1 == release && $2 == upload ]]; then
         tag=$3
-        key=${4##*/}
-        if [[ -e $remote/$tag/$key ]]; then
-            [[ ${7:-} == --clobber && $tag == "$catalog_tag" && $key == catalog.json ]] || return 1
-        fi
-        cp "$4" "$remote/$tag/" || return 1
-        echo "$tag/$key" >> "$root/uploads"
+        shift 3
+        while [[ $1 != --repo ]]; do
+            key=${1##*/}
+            if [[ -e $remote/$tag/$key ]]; then
+                [[ ${4:-} == --clobber && $tag == "$catalog_tag" && $key == catalog.json ]] || return 1
+            fi
+            cp "$1" "$remote/$tag/" || return 1
+            echo "$tag/$key" >> "$root/uploads"
+            shift
+        done
         return
     fi
     [[ $1 == api ]] || return 1

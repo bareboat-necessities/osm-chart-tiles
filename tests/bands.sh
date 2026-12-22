@@ -268,6 +268,80 @@ rm "$root/uploads"
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]
+# A partial multi-file upload must only retry missing companions. Restarting
+# from the same inventory must not upload them again or touch the pointer.
+(
+    root=$root/companions
+    mkdir -p "$root/files"
+    source tests/mock-releases.sh
+    tag=tiles-europe-v6-n45-e0
+    open_release "$tag" create
+    for n in {1..35}; do
+        printf '%s' "$n" > "$root/sample"
+        h=$(hash_file "$root/sample")
+        mv "$root/sample" "$root/files/$h.depth.pack"
+        echo "$h ${#n}"
+    done | jq -Rn --arg tag "$tag" '{($tag):[inputs|split(" ")|
+        {key:(.[0]+".depth.pack"),value:{sha256:.[0],bytes:(.[1]|tonumber)}}]|from_entries}' > "$state/next"
+    # Simulate interruption after the first file in the second batch.
+    gh() {
+        if [[ $1 == release && $2 == upload ]]; then
+            echo "$(($#-5))" >> "$root/batches"
+            if [[ $# == 8 ]]; then
+                mock_gh release upload "$3" "$4" --repo "$repo"
+                return 1
+            fi
+        fi
+        mock_gh "$@"
+    }
+    stage_release "$tag" "$root/files"
+    verify_inventory "$state/next"
+    stage_release "$tag" "$root/files"
+    [[ $(wc -l < "$root/uploads") == 35 && $(sort -u "$root/uploads" | wc -l) == 35 ]]
+    [[ $(paste -sd, "$root/batches") == 32,3,1,1 ]]
+    # A guarded failure must name the operation even when ERR is suppressed.
+    (
+        echo '{}' > "$state/assets/$tag"
+        gh() { return 1; }
+        inventory() { return 4; }
+        if stage_release "$tag" "$root/files" 2>"$root/error"; then exit 1; fi
+        grep -Eq "release.sh:[0-9]+ in stage_release [(]inventory $tag[)]" "$root/error"
+    )
+    inventory "$tag"
+    first=$(head -1 "$root/uploads")
+    # GitHub can reserve the final byte count before accepting any content.
+    # Only an unfinished upload without a digest may be removed, and its
+    # individual asset record must still agree with the cached inventory.
+    (
+        key=${first#*/}
+        path=$root/files/$key
+        id=$(stat -c%i "$remote/$first")
+        bytes=$(stat -c%s "$path")
+        jq --arg k "$key" '.[$k] |= (.state="starter" | .digest=null)' \
+            "$state/assets/$tag" > "$root/reserved"
+        cp "$root/reserved" "$state/assets/$tag"
+        api() {
+            if [[ $1 == "releases/assets/$id" && $# == 1 ]]; then
+                jq --arg k "$key" '.[$k]+{name:$k}' "$root/current"
+            else
+                mock_gh api "repos/$repo/$1" "${@:2}"
+            fi
+        }
+        for change in '.state="uploaded"' '.digest="sha256:unexpected"' '.size+=1' '.id+=1'; do
+            jq --arg k "$key" ".[\$k] |= ($change)" "$root/reserved" > "$root/current"
+            reject write_asset "$tag" "$path"
+            [[ $(stat -c%i "$remote/$first") == "$id" ]]
+        done
+        cp "$root/reserved" "$root/current"
+        write_asset "$tag" "$path"
+        verify_inventory "$state/next"
+        [[ $(wc -l < "$root/uploads") == 36 && $(stat -c%s "$remote/$first") == "$bytes" ]]
+    )
+    echo broken > "$remote/$first"
+    inventory "$tag"
+    reject stage_release "$tag" "$root/files"
+    [[ $(cat "$remote/$first") == broken && ! -e $remote/$tag/catalog.json ]]
+)
 # A successful receipt applies only to the exact working and public inputs.
 sha=$(hash_file "$root/work/catalog.json")
 jq '.progress = {complete:true,pending:[]}' "$index" > "$root/complete.json"

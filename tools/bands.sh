@@ -173,6 +173,9 @@ compare|publish)
     check_bands "$state/active.json" "$next"
     shopt -s nullglob
     for file in results/band-*/*.pack; do mv "$file" charts/; done
+    # Keep the failing phase visible without tracing credentials or URLs.
+    set -E
+    trap 'echo "Publication failed at ${BASH_SOURCE[0]}:$LINENO in ${FUNCNAME[0]:-main} (exit $?)" >&2' ERR
     publish_snapshot charts "$input" | tee -a "$GITHUB_STEP_SUMMARY"
     printf '%s %s %s\n' "$GITHUB_SHA" "$(hash_file "$input")" "$(hash_file "$next")" > "$RUNNER_TEMP/osea-receipt"
     ;;
