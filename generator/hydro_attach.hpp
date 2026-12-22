@@ -32,6 +32,11 @@ void save(const fs::path& path, const std::string& data) {
     out.close();
     check(bool(out));
 }
+void verifyAndRemoveGeneration(Json& catalog) {
+    auto generation=catalog.at("generation");
+    catalog.erase("generation");
+    check(generation==digest(catalog.dump()+"\n"));
+}
 using Layers = std::map<std::string,std::map<std::string,Block>>;
 // Bound the lifetime of decoded geometry to one physical tile. The
 // catalog pointer is replaced only after every pack and row validates.
@@ -40,9 +45,7 @@ void attachTiles(const fs::path& index, Produce produce, const Layers* targets=n
     osea::Catalog::open(index);
     auto catalog=Json::parse(std::ifstream(index));
     check(!catalog.contains("localEvaluation") && (!targets || !catalog.contains("hydrography")));
-    auto generation=catalog.at("generation");
-    catalog.erase("generation");
-    check(generation==digest(catalog.dump()+"\n"));
+    verifyAndRemoveGeneration(catalog);
     const auto dir=index.parent_path();
     size_t found=0;
     for (auto& tile:catalog.at("tiles")) {
@@ -101,5 +104,68 @@ void attach(const fs::path& index, const Layers& cells) {
         auto it=cells.find(id);
         return it==cells.end()?empty:it->second;
     },&cells);
+}
+
+// A processing fingerprint is embedded in each compressed model frame.
+// Prove the old product can be recovered exactly from the new geometry,
+// without downloading the live packs or accepting different survey bytes.
+inline Layers::mapped_type previousLayers(const Bytes& pack, const Json& previous) {
+    Layers::mapped_type layers;
+    Cursor cursor{pack};
+    while (cursor.pos < pack.size()) {
+        const auto size = cursor.number(pack.size());
+        check(size <= pack.size() - cursor.pos);
+        auto start = pack.begin() + cursor.pos;
+        auto block = decode(Bytes(start, start + size));
+        cursor.pos += size;
+        auto id = block.source.at("dataset").get<std::string>();
+        check(block.source.at("kind") == "modeled" && block.points.empty());
+        if (!previous.contains(id)) continue;
+        block.source.at("processingSha256") = previous.at(id).at("processingSha256");
+        check(block.source == previous.at(id));
+        check(layers.emplace(id, std::move(block)).second);
+    }
+    return layers;
+}
+
+// A tool change can refresh processing fingerprints even when an optional
+// group is disabled. Never allow a dropped source or hide a mismatch when
+// all headers are unchanged. The replay still has to match byte for byte.
+inline bool canReplayModels(const Json& previous, const Json& current) {
+    if (previous == current) return false;
+    for (const auto& [id, header] : previous.items()) {
+        if (!current.contains(id)) return false;
+        auto updated = current.at(id);
+        if (header.contains("processingSha256"))
+            updated.at("processingSha256") = header.at("processingSha256");
+        if (updated != header) return false;
+    }
+    return true;
+}
+
+// The caller supplies a disposable copy of the independently generated
+// surveys-only catalog. Reuse the production attachment and encoding path.
+inline void replayExistingModels(const fs::path& prior, const fs::path& next, const fs::path& copy) {
+    const auto previous = osea::Catalog::open(prior).metadata.at("hydrography");
+    const auto candidate = osea::Catalog::open(next);
+    {
+        auto catalog = Json::parse(std::ifstream(next));
+        verifyAndRemoveGeneration(catalog);
+    }
+    candidate.verifyModeledDepths();
+    check(canReplayModels(previous, candidate.metadata.at("hydrography")));
+    std::map<std::string, const osea::Tile*> tiles;
+    for (const auto& tile : candidate.tiles) tiles.emplace(tile.id, &tile);
+    attachTiles(copy, [&](const std::string& id) {
+        const auto& tile = *tiles.at(id);
+        if (tile.depthSha256.empty()) return Layers::mapped_type{};
+        const auto path = next.parent_path() / (tile.depthSha256 + ".depth.pack");
+        check(tile.depthBytes <= (4u << 20));
+        Bytes pack(tile.depthBytes);
+        std::ifstream input(path, std::ios::binary);
+        check(bool(input.read(reinterpret_cast<char*>(pack.data()), pack.size())));
+        check(digest(pack) == tile.depthSha256);
+        return previousLayers(pack, previous);
+    });
 }
 }

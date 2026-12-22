@@ -38,10 +38,46 @@ int main() {
     auto sample=a;
     std::string id="ga-perth-2026";
     sample.source["dataset"]=id;
+    sample.source["processingSha256"]=std::string(64,'b');
     auto encoded=encode(sample);
     Bytes frame;
     varint(frame,encoded.size());
     frame.insert(frame.end(),encoded.begin(),encoded.end());
+    // New grids can change the generator fingerprint on every old frame.
+    // Replay only old sources, keeping every other byte significant.
+    {
+        auto prior=sample;
+        prior.source["processingSha256"]=std::string(64,'a');
+        Json headers={{id,prior.source}};
+        Json updated={{id,sample.source}};
+        check(canReplayModels(headers,updated));
+        check(!canReplayModels(headers,headers));
+        auto changed=updated;
+        changed[id]["datum"]="different";
+        check(!canReplayModels(headers,changed));
+        updated["another-grid"]=sample.source;
+        check(canReplayModels(headers,updated));
+        updated.erase(id);
+        check(!canReplayModels(headers,updated));
+        check(encode(previousLayers(frame,headers).at(id))==encode(prior));
+        auto mixed=frame;
+        auto extra=sample;
+        extra.source["dataset"]="another-grid";
+        const auto bytes=encode(extra);
+        varint(mixed,bytes.size());
+        mixed.insert(mixed.end(),bytes.begin(),bytes.end());
+        const auto restored=previousLayers(mixed,headers);
+        check(restored.size()==1 && encode(restored.at(id))==encode(prior));
+        auto rejectReplay=[](const Bytes& pack,const Json& registry) {
+            try { previousLayers(pack,registry); }
+            catch(const std::exception&) { return; }
+            throw std::runtime_error("Invalid previous model replay");
+        };
+        mixed.pop_back();
+        rejectReplay(mixed,headers);
+        headers[id]["datum"]="different";
+        rejectReplay(frame,headers);
+    }
     osea::Catalog catalog;
     catalog.metadata["hydrography"][id]=sample.source;
     auto& tile=catalog.tiles.emplace_back();
