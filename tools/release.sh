@@ -34,8 +34,11 @@ retry() {
 inventory() {
     local tag=$1 id
     id=$(<"$state/ids/$tag")
-    retry api "releases/$id/assets?per_page=100" --paginate --slurp |
-        jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"
+    if ! retry api "releases/$id/assets?per_page=100" --paginate --slurp |
+        jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"; then
+        echo "Could not read release inventory for $tag ($id)" >&2
+        return 1
+    fi
     mv "$state/assets.tmp" "$state/assets/$tag"
 }
 release_notes() {
@@ -356,12 +359,16 @@ write_asset() {
         if matches "$tag" "$key" "$h"; then return 0; fi
         if [[ $key != catalog.json ]] && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
             # Never replace a finished immutable upload.
-            id=$(jq -er --arg k "$key" '.[$k]|select(.state=="starter" and .size==0)|.id' "$state/assets/$tag")
-            api "releases/assets/$id" --method DELETE
+            if ! id=$(jq -er --arg k "$key" '.[$k]|select(.state=="starter" and .size==0)|.id' "$state/assets/$tag"); then
+                echo "Refusing to replace immutable $tag/$key (expected sha256:$h)" >&2
+                jq --arg k "$key" '.[$k]' "$state/assets/$tag" >&2
+                return 1
+            fi
+            api "releases/assets/$id" --method DELETE || return 1
         fi
         gh release upload "$tag" "$path" --repo "$repo" "${args[@]}" || true
         sleep "$pause"
-        inventory "$tag"
+        inventory "$tag" || return 1
     done
     matches "$tag" "$key" "$h" || { echo "Upload verification failed $tag/$key" >&2; return 1; }
 }
@@ -393,17 +400,39 @@ reserve() {
 }
 stage_release() {
     local tag=$1 dir=$2 key
-    missing "$tag" "$state/next" > "$state/missing"
+    local -a pending=()
+    missing "$tag" "$state/next" > "$state/missing" || return 1
     [[ -s $state/missing ]] || return 0
     while read -r key; do
-        [[ -f $dir/$key && $key == "$(hash_file "$dir/$key")".* ]]
+        if [[ ! -f $dir/$key || $key != "$(hash_file "$dir/$key")".* ]]; then
+            echo "Missing or invalid local file for $tag/$key" >&2
+            return 1
+        fi
         if jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then continue; fi
-        gh release upload "$tag" "$dir/$key" --repo "$repo" &
-        if (( $(jobs -pr | wc -l) >= 3 )); then wait -n || true; fi
+        pending+=("$dir/$key")
     done < "$state/missing"
-    wait
-    inventory "$tag"
-    while read -r key; do write_asset "$tag" "$dir/$key"; done < "$state/missing"
+    if [[ $market == europe && $catalog_tag == "$public_tag" ]]; then
+        # gh resolves the release for each invocation. Share that lookup
+        # across companions, then reconcile even a partially uploaded batch.
+        local i
+        echo "Staging ${#pending[@]} new assets for $tag" >&2
+        for ((i=0; i<${#pending[@]}; i+=32)); do
+            if ! gh release upload "$tag" "${pending[@]:i:32}" --repo "$repo"; then
+                echo "Rechecking incomplete batch at offset $i in $tag" >&2
+                break
+            fi
+        done
+    else
+        local path
+        for path in "${pending[@]}"; do
+            gh release upload "$tag" "$path" --repo "$repo" &
+            if (( $(jobs -pr | wc -l) >= 3 )); then wait -n || true; fi
+        done
+        wait
+    fi
+    inventory "$tag" || return 1
+    missing "$tag" "$state/next" > "$state/missing" || return 1
+    while read -r key; do write_asset "$tag" "$dir/$key" || return 1; done < "$state/missing"
 }
 # A retried publisher may be holding a plan that a later run superseded.
 # Re-read the working pointer before committing even if uploads took time.
@@ -488,12 +517,12 @@ publish_snapshot() {
         reserve "$tag"
     done < "$state/tags"
     while read -r tag; do
-        if [[ $tag != "$catalog_tag" ]]; then stage_release "$tag" "$dir"; fi
+        if [[ $tag != "$catalog_tag" ]]; then stage_release "$tag" "$dir" || return 1; fi
     done < "$state/tags"
-    stage_release "$catalog_tag" "$dir"
-    verify_inventory "$state/next"
-    if [[ -n ${2:-} ]]; then require_current_input "$2"; fi
-    write_asset "$catalog_tag" "$next"
+    stage_release "$catalog_tag" "$dir" || return 1
+    verify_inventory "$state/next" || return 1
+    if [[ -n ${2:-} ]]; then require_current_input "$2" || return 1; fi
+    write_asset "$catalog_tag" "$next" || return 1
     retry download_asset "$catalog_tag" catalog.json "$state/check"
     cmp "$next" "$state/check"
     cp "$next" "$state/catalog.json"

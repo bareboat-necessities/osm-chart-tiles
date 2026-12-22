@@ -268,6 +268,43 @@ rm "$root/uploads"
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]
+# A partial multi-file upload must only retry missing companions. Restarting
+# from the same inventory must not upload them again or touch the pointer.
+(
+    root=$root/companions
+    mkdir -p "$root/files"
+    source tests/mock-releases.sh
+    tag=tiles-europe-v6-n45-e0
+    open_release "$tag" create
+    for n in {1..35}; do
+        printf '%s' "$n" > "$root/sample"
+        h=$(hash_file "$root/sample")
+        mv "$root/sample" "$root/files/$h.depth.pack"
+        echo "$h ${#n}"
+    done | jq -Rn --arg tag "$tag" '{($tag):[inputs|split(" ")|
+        {key:(.[0]+".depth.pack"),value:{sha256:.[0],bytes:(.[1]|tonumber)}}]|from_entries}' > "$state/next"
+    # Simulate interruption after the first file in the second batch.
+    gh() {
+        if [[ $1 == release && $2 == upload ]]; then
+            echo "$(($#-5))" >> "$root/batches"
+            if [[ $# == 8 ]]; then
+                mock_gh release upload "$3" "$4" --repo "$repo"
+                return 1
+            fi
+        fi
+        mock_gh "$@"
+    }
+    stage_release "$tag" "$root/files"
+    verify_inventory "$state/next"
+    stage_release "$tag" "$root/files"
+    [[ $(wc -l < "$root/uploads") == 35 && $(sort -u "$root/uploads" | wc -l) == 35 ]]
+    [[ $(paste -sd, "$root/batches") == 32,3,1,1 ]]
+    first=$(head -1 "$root/uploads")
+    echo broken > "$remote/$first"
+    inventory "$tag"
+    reject stage_release "$tag" "$root/files"
+    [[ $(cat "$remote/$first") == broken && ! -e $remote/$tag/catalog.json ]]
+)
 # A successful receipt applies only to the exact working and public inputs.
 sha=$(hash_file "$root/work/catalog.json")
 jq '.progress = {complete:true,pending:[]}' "$index" > "$root/complete.json"
