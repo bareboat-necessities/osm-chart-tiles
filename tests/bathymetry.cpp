@@ -3,12 +3,13 @@
 
 int main() {
     GDALAllRegister();
-    check(samplingDensity(Json{{"resolutionMetres",463}},4)==239);
+    check(samplingDensity(Json{{"resolutionMetres",463}},4)==240);
     check(samplingDensity(Json{{"sampleDensity",6000}},1)==32);
     check(samplingDensity(Json{{"sampleDensity",6000}},2)==96);
     check(samplingDensity(Json{{"sampleDensity",6000}},3)==240);
     check(samplingDensity(Json{{"sampleDensity",6000}},4)==6000);
     check(samplingDensity(Json{{"detailDensity",1800}},4)==1800);
+    check(samplingDensity(Json{{"detailDensity",1734}},4)==1736);
     Block saddle;
     saddle.shapes.push_back({Json{{"layer","DEPARE"}},
         {{{0,0},{10000,0},{5000,5000},{10000,10000},{0,10000},{5000,5000},{0,0}}},true});
@@ -126,6 +127,36 @@ int main() {
         check(!s.polygon);
         for(auto& path:s.paths) for(auto v:path)
             check(v[0]<1400000 || v[0]>2800000);
+    }
+
+    // Neighbouring tiles must sample one lattice whatever the source density,
+    // or a contour that crosses their edge breaks. Slope the surface both ways.
+    {
+        Dataset slope(GetGDALDriverManager()->GetDriverByName("MEM")->Create("",n,n,1,GDT_Float32,nullptr));
+        check(slope->SetGeoTransform(gt)==CE_None && slope->SetSpatialRef(&srs)==CE_None);
+        for(int y=0;y<n;++y) for(int x=0;x<n;++x) data[y*n+x]=-float(x*7+y*10);
+        check(slope->GetRasterBand(1)->RasterIO(GF_Write,0,0,n,n,data.data(),n,n,GDT_Float32,0,0)==CE_None);
+        auto tilted=meta;
+        tilted["bands"]=Json::array({{}, {}, {30,40,50,60}, {30,40,50,60}});
+        tilted["noData"]="NaN";
+        Source in{std::move(slope),tilted,{0,0,2.5,2.5}};
+        auto edge=[&](Box b,unsigned level,int axis,int at) {
+            std::set<Vertex> nodes;
+            const auto block=window(in,b,rectangle(b),level,Json{{"areas",false},{"contours",true}});
+            for(auto& s:block.shapes) for(auto& p:s.paths) for(auto v:p) if(v[axis]==at) nodes.insert(v);
+            return nodes;
+        };
+        auto joined=[&](unsigned level,double size) {
+            const int at=int(std::lround(size*1e7));
+            const auto west=edge({0,0,size,size},level,0,at),south=edge({0,0,size,size},level,1,at);
+            return !west.empty() && !south.empty() && west==edge({size,0,2*size,size},level,0,at) &&
+                south==edge({0,size,size,2*size},level,1,at);
+        };
+        in.meta["resolutionMetres"]=463;
+        check(joined(3,1.25));
+        in.meta["detailDensity"]=1734;
+        in.meta["bands"][3]={57,59,61,63};
+        check(joined(4,.25));
     }
 
     // Project the same synthetic raster into Web Mercator. The small

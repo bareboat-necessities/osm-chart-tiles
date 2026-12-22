@@ -180,7 +180,8 @@ samples/degree. The shared physical Approach/Harbor tile selects a reviewed
 per-source density (for example 1800 for NIED, 3000 for Perth, 6000 for the
 Baltic 10 m model). Coarser inputs retain coarser grids. Source-local density
 does not apply at broad scales; the clipping envelope plus a two-pixel halo
-bounds memory and preserves neighboring cell seams. Source resolution is not
+bounds memory. Densities are rounded up to a multiple of four, so neighboring
+tiles share one sampling lattice and contours meet at their seams. Source resolution is not
 survey accuracy. Harbor and Approach share the same physical attachment; BBN
 uses its existing portrayal and scale filtering, without any new provider.
 

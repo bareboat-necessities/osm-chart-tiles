@@ -143,8 +143,11 @@ int samplingDensity(const Json& meta,unsigned band) {
     const auto resolution=meta.value("resolutionMetres",0.);
     const int native=resolution>0 ?
         int(std::clamp(111000./resolution,1.,10000.)) : 1200;
-    const int detail=meta.value("sampleDensity",meta.value("detailDensity",native));
-    check(detail>0 && detail<=10000);
+    const int requested=meta.value("sampleDensity",meta.value("detailDensity",native));
+    check(requested>0 && requested<=10000);
+    // Chart grids start at tile corners. Only multiples of four fit a whole
+    // number of samples in 1.25 and 0.25 degree tiles, so neighbours align.
+    const int detail=(requested+3)/4*4;
     if(band==4) return detail;
     return std::min(detail,std::array{32,96,240}.at(band-1));
 }
