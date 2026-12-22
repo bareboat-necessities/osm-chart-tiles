@@ -380,7 +380,7 @@ def esri_ascii_grid(path, source, work):
     gdal.UseExceptions()
     spec = source["esriAsciiArchive"]
     step = spec["step"]
-    if not (1 <= step <= 100):
+    if type(step) is not int or not (1 <= step <= 100):
         raise ValueError("Invalid ESRI-ASCII sampling step")
     digest = hashlib.sha256()
     with zipfile.ZipFile(path) as archive, archive.open(spec["member"]) as lines:
@@ -399,9 +399,12 @@ def esri_ascii_grid(path, source, work):
         if (header["ncols"] != cols or header["nrows"] != rows or
                 header["cellsize"] != 1 or header["nodata_value"] != source["noData"] or
                 [header["xllcorner"], header["yllcorner"], cols, rows] != spec["grid"] or
+                min(cols, rows) <= 0 or max(cols, rows) > 100000 or
                 cols * rows > 1500000000):
             raise ValueError("Unexpected ESRI-ASCII grid")
         width, height = (cols - 1) // step + 1, (rows - 1) // step + 1
+        if width*height > 60000000:
+            raise ValueError("ESRI-ASCII decimated grid exceeds sample limit")
         values = np.empty((height, width), dtype=np.float32)
         count = row_count = 0
         for row, raw in enumerate(lines):

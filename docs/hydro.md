@@ -163,7 +163,7 @@ Small islands and mixed-source seams need visual review before release.
 
 Set any of OSEA_ENABLE_BATHYMETRY, OSEA_ENABLE_DEPTH_CONTOURS,
 OSEA_ENABLE_DEPTH_AREAS, OSEA_ENABLE_AU_AUSBATHYTOPO,
-OSEA_ENABLE_JP_GTTM or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
+OSEA_ENABLE_AU_AUSSEABED, OSEA_ENABLE_JP_GTTM, OSEA_ENABLE_EU_TRILAWATT or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
 environment to omit it. Unreviewed products have no switch. A changed
 checksum fails acquisition. Review metadata and rights, update the inventory
 and run python3 tools/depth-rules.py before accepting a new edition.
