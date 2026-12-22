@@ -269,36 +269,7 @@ unchanged_bands() {
 # Every candidate and every reuse receipt must satisfy current source policy.
 public_assets() {
     local active=$1
-    if [[ $market != europe ]]; then
-        python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" "$market" "$active" || return 1
-    else
-    # Only the pinned, independently generated HE622 derivative has a
-    # public release path. Dropping a private marker cannot authorize RWS.
-    jq -e --arg market "$market" '
-        . as $m | [.tiles[] | select(has("depth"))] as $layers |
-        if ($layers|length)==0 then (has("hydrography")|not)
-        else
-          {"b4_77500000_540000000.osea":"PANGAEA.972152",
-           "b4_77500000_550000000.osea":"PANGAEA.972153",
-           "b4_80000000_550000000.osea":"PANGAEA.972153"} as $expected |
-          {"PANGAEA.972152":"3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2",
-           "PANGAEA.972153":"ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c"} as $inputs |
-          $market=="europe" and ($layers|map(.id)|sort)==($expected|keys) and
-          ($m.hydrography|keys)==($inputs|keys) and
-          all($inputs|keys[]; . as $id | $m.hydrography[$id] |
-             .source==("Keller, Mohrmann, Stauffer and Baban (2025), "+$id) and
-             (.changes|contains("1 m contours")) and (.survey|startswith("HE622, 2023-")) and
-             .sha256==$inputs[$id] and .license=="https://creativecommons.org/licenses/by/4.0/" and
-             .datum=="MSL" and .kind=="interpolated" and
-             .doi==("https://doi.org/10.1594/"+$id) and
-             (.restrictions|contains("Not for navigation"))) and
-          all($layers[]; . as $tile |
-             $m.assets[$tile.pack].band==4 and (.depth |
-                .source==$expected[$tile.id] and .datum=="MSL" and
-                (.sha256|test("^[a-f0-9]{64}$")) and
-                (.bytes|type=="number" and .==floor and .>0 and .<=4194304)))
-        end' "$active" >/dev/null || return 1
-    fi
+    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" "$market" "$active" || return 1
     public_inventory "$active"
 }
 # A digest-pinned previous release is a coverage and storage baseline only.
@@ -450,6 +421,23 @@ require_current_input() {
         return 1
     fi
 }
+# Only the first addition of reviewed models can use the survey-only
+# baseline. Identical input revisions with existing models still require
+# byte-for-byte output. The caller checks pack digests before comparison.
+added_europe_models() {
+    local prior=$1 next=$2 surveys=$3
+    [[ $market == europe && -s $surveys ]] && cmp -s "$prior" "$surveys" || return 1
+    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" || return 1
+    jq -e --slurpfile old "$prior" '
+        def geography: del(.generation,.hydrography,.tiles[].depth);
+        $old[0] as $base |
+        (.tiles | INDEX(.id)) as $rows |
+        (.hydrography | with_entries(select(.value.kind!="modeled"))) == $base.hydrography and
+        any(.hydrography[]; .kind=="modeled") and
+        (geography == ($base | geography)) and
+        all($base.tiles[] | select(has("depth")); .depth == $rows[.id].depth)
+    ' "$next" >/dev/null
+}
 compare_bands() {
     local prior=$1 next=$2
     if [[ ! -s $prior ]]; then
@@ -474,6 +462,10 @@ compare_bands() {
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then
+            if added_europe_models "$prior" "$next" "${3:-}"; then
+                echo "Verified added European models with identical geography and survey supplements"
+                return 0
+            fi
             echo "Catalog mismatch for the same working snapshot" >&2
             return 1
         fi

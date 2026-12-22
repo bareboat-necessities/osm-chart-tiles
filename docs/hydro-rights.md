@@ -65,3 +65,5 @@ cross-database feature edits.
 | [NIED](https://kiyuu.bosai.go.jp/GtTM/) | Use CC BY 4.0 TwDB extracts of the Japan model. The [construction notes](https://kiyuu.bosai.go.jp/GtTM/GtTM作成手順.pdf) describe JGD2000, mixed 2005 and 2012 products, GEBCO 2019 infill and about 5 km of blending. Native vertical reference is unresolved. Suppress harbor detail and retain the source reference. |
 | Original Cabinet Office grids, [J-EGG500](https://www.jodc.go.jp/data_set/jodc/jegg_intro.html), JAMSTEC and local surveys | No independently verified license, datum and improved footprint combination for a specific release. J-EGG500 is also smoothed at 500 m. No rights inferred from NIED's license. |
 | [GEBCO 2026](https://www.gebco.net/data-products/gridded-bathymetry-data) | Public domain under the published terms. Use in evaluation only. Honor the [disclaimer](https://www.gebco.net/disclaimer). The nominal 15 arc-second spacing is no guarantee of accuracy. |
+
+See [European depth supplements](europe-bathymetry.md) for sources and validation limits and the [consolidated OSEA source provenance and licenses](data-provenance.md) for the redistribution and display boundary.

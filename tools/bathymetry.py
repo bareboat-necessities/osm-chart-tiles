@@ -3,12 +3,15 @@ so hash the elevation plane in north-first little-endian order after checking
 its spatial reference, sign, units and grid alignment.
 """
 import argparse
+from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +19,7 @@ REGISTRY = ROOT / "config/bathymetry.json"
 
 
 def validate(path, record):
-    if record["hashDomain"] in ("zip","GMT classic NetCDF"):
+    if record["hashDomain"] in ("zip","GMT classic NetCDF","GeoTIFF","NetCDF"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
     else:
@@ -26,17 +29,32 @@ def validate(path, record):
         x, y, east, north = record["bounds"]
         width, height = ds.RasterXSize, ds.RasterYSize
         band = ds.GetRasterBand(1)
-        expected = (x, 1/240, 0, north+1/240, 0, -1/240)
-        if (width != (east-x)*240+1 or height != (north-y)*240+1 or
+        lat = record["hashDomain"] == "north-first LAT float32le"
+        if lat:
+            expected = (x, 1/960, 0, north, 0, -1/960)
+            nodata = band.GetNoDataValue()
+            if (width != round((east-x)*960) or height != round((north-y)*960) or
+                    ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
+                    ds.GetMetadataItem("NC_GLOBAL#grid_mapping_epsg_code") != "EPSG:4326" or
+                    band.GetMetadataItem("long_name") != "Elevation relative to Lowest Astronomical Tide datum" or
+                    band.GetUnitType() != "m" or
+                    record["noData"] != "NaN" or nodata is None or not math.isnan(nodata) or
+                    any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
+                raise ValueError("Unexpected EMODnet grid, vertical reference or missing-data marker")
+        elif record["hashDomain"] == "north-first elevation int16le":
+            expected = (x, 1/240, 0, north+1/240, 0, -1/240)
+            if (width != (east-x)*240+1 or height != (north-y)*240+1 or
                 ds.RasterCount != 1 or band.DataType != gdal.GDT_Int16 or
                 ds.GetMetadataItem("crs#epsg_code") != "EPSG:4326" or
                 band.GetMetadataItem("standard_name") != "height_above_mean_sea_level" or
                 band.GetUnitType() != "m" or band.GetNoDataValue() != -32767 or
                 any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
-            raise ValueError("Unexpected elevation grid")
+                raise ValueError("Unexpected elevation grid")
+        else:
+            raise ValueError("Unknown source hash domain")
         h = hashlib.sha256()
         for start in range(0, height, 64):
-            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<i2").tobytes())
+            h.update(band.ReadAsArray(0,start,width,min(64,height-start)).astype("<f4" if lat else "<i2").tobytes())
         digest = h.hexdigest()
     if digest != record["sha256"]:
         raise ValueError(f"Unreviewed edition of {record['dataset']} ({digest})")
@@ -64,6 +82,55 @@ def gmt_grid(path, source):
     return vrt
 
 
+def reviewed_slice(path, source, work):
+    """Select a pinned CF time slice and keep only explicitly reviewed QC flags."""
+    from osgeo import gdal, osr
+    import numpy as np
+    gdal.UseExceptions()
+    spec = source["netcdfSlice"]
+    def open_var(name):
+        return gdal.Open(f'NETCDF:"{path.resolve()}":{name}')
+    alt, qc = open_var(spec["value"]), open_var(spec["quality"])
+    gt = alt.GetGeoTransform()
+    width, height = spec["width"], spec["height"]
+    band = spec["band"]
+    w, south, east, north = source["bounds"]
+    expected = (w, (east-w)/width, 0, north, 0, (south-north)/height)
+    if (alt.RasterCount != band or qc.RasterCount != band or
+            (alt.RasterXSize,alt.RasterYSize)!=(width,height) or
+            (qc.RasterXSize,qc.RasterYSize)!=(width,height) or
+            any(abs(a-b)>1e-8 for a,b in zip(gt,expected)) or
+            qc.GetGeoTransform()!=gt or
+            alt.GetMetadataItem("latitude#horizontal_datum_name")!="WGS84 (EPSG:4326)" or
+            alt.GetMetadataItem("longitude#horizontal_datum_name")!="WGS84 (EPSG:4326)" or
+            alt.GetMetadataItem("NC_GLOBAL#geospatial_vertical_positive")!="up" or
+            alt.GetMetadataItem("ALT#units")!="meters" or
+            qc.GetMetadataItem("ALT_QC#flag_values")!="{0,1,2,3,4,5,6,7,8,9}"):
+        raise ValueError("Unexpected reviewed NetCDF grid")
+    a, q = alt.GetRasterBand(band), qc.GetRasterBand(band)
+    if (a.GetMetadataItem("NETCDF_DIM_time")!=spec["time"] or
+            q.GetMetadataItem("NETCDF_DIM_time")!=spec["time"] or
+            a.GetNoDataValue()!=source["noData"]):
+        raise ValueError("Unexpected reviewed survey slice")
+    values = a.ReadAsArray()
+    values = np.where(np.isfinite(values) & (values < 0) &
+                      np.isin(q.ReadAsArray(),spec["allowed"]),values,source["noData"])
+    if not np.any(values != source["noData"]):
+        raise ValueError("Empty reviewed survey")
+    out=work/(source["dataset"]+".tif")
+    ds=gdal.GetDriverByName("GTiff").Create(str(out),width,height,1,gdal.GDT_Float32)
+    sr=osr.SpatialReference()
+    sr.ImportFromEPSG(4326)
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform(gt)
+    rb=ds.GetRasterBand(1)
+    rb.SetNoDataValue(source["noData"])
+    rb.WriteArray(values)
+    rb=None
+    ds=None
+    return out
+
+
 def acquire(cache, source, refresh):
     path = cache / source["dataset"]
     raster = path.with_suffix(".tif")
@@ -83,6 +150,12 @@ def acquire(cache, source, refresh):
         tmp.replace(path)
     else:
         validate(path,source)
+    if source["hashDomain"] == "north-first LAT float32le":
+        # The ERDDAP subset reports EPSG:4326 as a global attribute only.
+        from osgeo import gdal
+        vrt = path.with_suffix(".vrt")
+        gdal.Translate(str(vrt),str(path.resolve()),format="VRT",outputSRS="EPSG:4326")
+        return vrt
     if source["hashDomain"]=="GMT classic NetCDF":
         return gmt_grid(path,source)
     if "member" in source:
@@ -96,6 +169,25 @@ def acquire(cache, source, refresh):
         path.unlink()
         return raster
     return path
+
+
+def vector_grid(path, source, work):
+    # Rebuild from the verified archive. Never trust a cached derivative.
+    from osgeo import gdal
+    gdal.UseExceptions()
+    vector = source["vector"]
+    raw = str(path.resolve())
+    if "member" in vector:
+        raw = "/vsizip/{" + raw + "}/" + vector["member"]
+    out = work / (source["dataset"]+".gpkg")
+    ds = gdal.VectorTranslate(str(out), raw, format="GPKG",
+        layers=[vector["layer"]], layerName="contours", dstSRS="EPSG:4326",
+        selectFields=[vector["field"]], spatFilter=source["bounds"],
+        options=["-spat_srs","EPSG:4326","-nlt","PROMOTE_TO_MULTI"])
+    if not ds or ds.GetLayer(0).GetFeatureCount() == 0:
+        raise ValueError("No vector contours in reviewed footprint")
+    ds = None
+    return out
 
 
 def acquire_sources(cache, sources, refresh):
@@ -114,15 +206,31 @@ def acquire_sources(cache, sources, refresh):
             yield source, path
 
 
-def main():
+def main(work):
     parser = argparse.ArgumentParser()
-    parser.add_argument("market",choices=("australia","japan"))
+    parser.add_argument("market",choices=("australia","japan","europe"))
     parser.add_argument("catalog",type=Path)
     parser.add_argument("--cache",type=Path,default=Path("cache/depth"))
     parser.add_argument("--exe",default="./osea-bathymetry")
+    parser.add_argument("--local-evaluation",action="store_true",
+                        help="Include research grids excluded by the publication verifier")
     parser.add_argument("--refresh",action="store_true")
     args = parser.parse_args()
     args.cache.mkdir(parents=True,exist_ok=True)
+    # Both evaluation and release jobs can target the same directory. Guard
+    # shared VRTs, block staging and catalog replacement on POSIX workers.
+    with ExitStack() as locks:
+        if os.name == "posix":
+            import fcntl
+            directories = {args.cache.resolve(), args.catalog.resolve().parent}
+            for directory in sorted(directories):
+                fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                locks.callback(os.close, fd)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+        generate(args, work)
+
+
+def generate(args, work):
     enabled = lambda key: os.environ.get("OSEA_ENABLE_"+key,"ON")=="ON"
     options = {name:enabled("DEPTH_"+name.upper()) for name in ("contours","areas")}
     if not enabled("BATHYMETRY") or not any(options.values()):
@@ -130,8 +238,15 @@ def main():
     spec = []
     sources = [s for s in json.loads(REGISTRY.read_text())
                if s["region"] == args.market and s["redistribution"] == "approved"
+               and s["navigationSuitable"] is False
+               and (not s.get("localOnly") or args.local_evaluation)
+               and ("vector" not in s or options["contours"])
                and enabled(s["switch"])]
     for source, path in acquire_sources(args.cache, sources, args.refresh):
+        if "vector" in source:
+            path = vector_grid(path,source,work)
+        elif "netcdfSlice" in source:
+            path = reviewed_slice(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",
@@ -143,4 +258,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    with tempfile.TemporaryDirectory() as tmp:
+        main(Path(tmp))

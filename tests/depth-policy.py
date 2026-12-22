@@ -1,12 +1,13 @@
 """Mutate a minimal public reference without acquiring any national data."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 verify = runpy.run_path("tools/check-depth.py")["verify"]
 registry = json.loads(Path("config/bathymetry.json").read_text())
@@ -70,6 +71,137 @@ with tempfile.TemporaryDirectory() as d:
     pack.write_bytes(b"test digesT")
     check(False)
 
+# The European raster path must neither displace the three HE622 cells
+# nor admit unreviewed sources even if their hashes are well formed.
+import copy
+survey = json.loads(Path("tests/fixtures/he622-headers.json").read_text())
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/"europe.json"
+    rows=runpy.run_path("tools/check-depth.py")["HE622"]
+    tiles=[dict(id=key,pack="a",depth=dict(source=value,datum="MSL",bytes=30,sha256=sha))
+           for key,value in rows.items()]
+    base=dict(tiles=tiles,assets={"a":{"band":4}},bands=[{},{},{},{"grid":0.25}],hydrography=survey)
+
+    def attempt(data,passes):
+        path.write_text(json.dumps(data))
+        try:
+            verify("europe",path)
+        except (ValueError,KeyError):
+            if passes:
+                raise
+        else:
+            if not passes:
+                raise AssertionError("European source policy bypass")
+
+    attempt(base,True)
+    for key in ("no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
+        s=next(x for x in registry if x["dataset"]==key)
+        t=copy.deepcopy(base)
+        band=4
+        step=1.25 if band==3 else 0.25
+        x,y=[int((v//step)*step*1e7) for v in s["bounds"][:2]]
+        t["bands"][band-1]["grid"]=step
+        t["assets"]["b"]={"band":band}
+        t["hydrography"][key]=dict(s,processingSha256=sha)
+        t["tiles"].append(dict(id=f"b{band}_{x}_{y}.osea",pack="b",
+                            depth=dict(source=key,datum=s["datum"],bytes=64,sha256=sha)))
+        attempt(t,True)
+        bad=copy.deepcopy(t)
+        bad["hydrography"][key]["localOnly"]=True
+        attempt(bad,False)
+        bad=copy.deepcopy(t)
+        bad["hydrography"][key]["navigationSuitable"]=True
+        attempt(bad,False)
+        if key == "no-bergen":
+            # The first model release must match the old geography and all
+            # survey references. Changed pack or survey bytes are fatal.
+            prior = copy.deepcopy(t)
+            del prior["hydrography"][key], prior["tiles"][-1]["depth"]
+            original = Path(d)/"surveys.json"
+            prior.update(sourceCatalogSHA256=sha, passagePolicy=2)
+            original.write_text(json.dumps(prior))
+            t.update(sourceCatalogSHA256=sha, passagePolicy=2)
+            def compare(candidate, passes):
+                path.write_text(json.dumps(candidate))
+                result = subprocess.run(["bash", "-c",
+                    'source tools/release.sh; compare_bands "$1" "$2" "$1"',
+                    "test", original, path], env=dict(os.environ, OSEA_MARKET="europe"))
+                assert (result.returncode == 0) == passes
+            compare(t, True)
+            for target in ("geography", "survey"):
+                changed = copy.deepcopy(t)
+                row = changed["tiles"][0]
+                if target == "survey":
+                    row = row["depth"]
+                row["sha256"] = "0"*64
+                compare(changed, False)
+        t["tiles"].pop(0)
+        attempt(t,False)
+    base["hydrography"]["PANGAEA.972152"]["datum"]="LAT"
+    attempt(base,False)
+
+# A second job must not observe shared staging files mid-write. Verify
+# acquisition order independence (same path twice) and release on failure.
+from argparse import Namespace
+
+# Publication checks alone are too late. Ineligible or disabled data must
+# never enter the shared download queue, including the parallel GMT path.
+generate = runpy.run_path("tools/bathymetry.py")["generate"]
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    args = Namespace(cache=root, market="europe", refresh=False, local_evaluation=False)
+    def queued(**flags):
+        queue = Mock(return_value=[])
+        with patch.dict(os.environ, flags, clear=True), patch.dict(generate.__globals__, acquire_sources=queue):
+            generate(args, root)
+        return {s["dataset"] for s in queue.call_args.args[1]}
+    standard = queued()
+    assert standard == {s["dataset"] for s in registry if s["region"]=="europe"
+                        and s["redistribution"]=="approved" and not s.get("localOnly")}
+    assert "fi-syke" in standard and "no-oslo" in standard
+    assert "emodnet-stockholm" in standard and "es-socib-cala-millor" in standard
+    assert queued(OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
+                  OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
+    args.local_evaluation = True
+    assert "emodnet-stockholm" in queued()
+
+if os.name == "posix":
+    import fcntl
+    import sys
+
+    main = runpy.run_path("tools/bathymetry.py")["main"]
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for directory in (root/"blocks", root):
+            def probe(args, work):
+                for folder in {args.cache, args.catalog.parent}:
+                    fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+                    try:
+                        try:
+                            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            continue
+                        raise AssertionError("Unprotected depth staging directory")
+                    finally:
+                        os.close(fd)
+                raise RuntimeError("Simulated interrupted job")
+
+            argv = ["bathymetry.py", "europe", str(root/"test.json"), "--cache", str(directory)]
+            with patch.object(sys, "argv", argv), patch.dict(main.__globals__, generate=probe):
+                try:
+                    main(root)
+                except RuntimeError as exc:
+                    assert str(exc) == "Simulated interrupted job"
+                else:
+                    raise AssertionError("Depth generation did not run")
+            for folder in {root, directory}:
+                fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                finally:
+                    os.close(fd)
+
 # All three independent grids may transfer together. Completion order must
 # never change source priority or allow an unverified file into the cache.
 
@@ -100,3 +232,33 @@ with tempfile.TemporaryDirectory() as d:
             assert "Unreviewed edition" in str(error)
         else:
             raise AssertionError("Accepted a changed grid")
+
+# The canonical LAT sample-plane hash does not cover GDAL's NoData metadata.
+# Simulate identical samples with changed or missing NoData, which must fail
+# before any unreviewed mask can reach reprojection.
+import sys
+from types import ModuleType
+validate = runpy.run_path("tools/bathymetry.py")["validate"]
+record = next(s for s in registry if s["dataset"] == "emodnet-stockholm").copy()
+record.update(bounds=[0,0,1/960,1/960],sha256=hashlib.sha256(b"sample").hexdigest())
+gdal = Mock(GDT_Float32=6)
+ds = gdal.Open.return_value
+ds.RasterXSize = ds.RasterYSize = ds.RasterCount = 1
+ds.GetMetadataItem.return_value = "EPSG:4326"
+ds.GetGeoTransform.return_value = (0,1/960,0,1/960,0,-1/960)
+band = ds.GetRasterBand.return_value
+band.DataType = gdal.GDT_Float32
+band.GetMetadataItem.return_value = "Elevation relative to Lowest Astronomical Tide datum"
+band.GetUnitType.return_value = "m"
+band.ReadAsArray.return_value.astype.return_value.tobytes.return_value = b"sample"
+osgeo = ModuleType("osgeo")
+osgeo.gdal = gdal
+with patch.dict(sys.modules, {"osgeo":osgeo}):
+    for marker in (float("nan"), None, -9999.0, 0.0):
+        band.GetNoDataValue.return_value = marker
+        try:
+            validate(Path("unused.nc"),record)
+        except ValueError:
+            assert marker is None or marker == marker
+        else:
+            assert marker != marker

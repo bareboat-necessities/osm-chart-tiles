@@ -32,7 +32,7 @@ compile)
     source tools/ubuntu.sh
     ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
     bash tools/native-build.sh
-    install -m755 build/generator/osea-helgoland .
+    install -m755 build/generator/osea-{helgoland,bathymetry} .
     mkdir runtime-debs
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
     ;;
@@ -126,11 +126,26 @@ compare|publish)
     mode=--attach
     if [[ $1 == compare && ${GITHUB_EVENT_NAME:-} == pull_request ]]; then mode=--preview; fi
     ./osea-helgoland "$state/HE622.tif" "$mode" "$next" "$state/Sylt.tif"
+    # Preserve the exact survey-only build for comparison with a live
+    # catalog whose geographic snapshot predates the model supplements.
+    if [[ $1 == compare ]]; then cp "$next" "$state/surveys.json"; fi
+    chmod +x ./osea-bathymetry
+    python3 tools/depth-rules.py --check
+    # A progressive PR preview may still be waiting for HE622 source cells.
+    # Keep that comparison geography-only until the converter attaches surveys.
+    if [[ $mode == --preview ]] && jq -e '.progress.complete == false and (has("hydrography") | not)' "$next" >/dev/null; then
+        echo "Deferring model supplements until HE622 coverage is available"
+    else
+        /usr/bin/python3 tools/bathymetry.py europe "$next"
+    fi
+    python3 tools/check-depth.py europe "$next" --files
     public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     # Charge each immutable pack once, including its unused intervals.
-    total=$(( $(stat -c %s "$next") + $(jq -er '[.assets[].bytes]|add' "$next") ))
+    total=$(( $(stat -c %s "$next") + $(jq -er '
+        ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
+          unique_by(.sha256) | map(.bytes) | add // 0)' "$next") ))
     echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
     if ((total > 900000000)); then
         echo "::error::European OSEA download exceeds 900 MB"
@@ -148,7 +163,7 @@ compare|publish)
         echo '```'
     } | tee -a "$GITHUB_STEP_SUMMARY"
     if [[ $1 == compare ]]; then
-        compare_bands band-input/live.json "$next" | tee -a "$GITHUB_STEP_SUMMARY"
+        compare_bands band-input/live.json "$next" "$state/surveys.json" | tee -a "$GITHUB_STEP_SUMMARY"
         exit 0
     fi
     [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main && $GITHUB_EVENT_NAME != pull_request ]]

@@ -11,7 +11,8 @@ from shapely import Polygon, box, make_valid, union_all
 windows = dict(Cuxhaven=(8.5,53.75), Kiel=(10,54.25), Rostock=(12,54), Helgoland=(7.75,54),
                Texel=(4.75,53), Zeeland=(3.75,51.5), Vlissingen=(3.5,51.25), Harlingen=(5.25,53),
                Amsterdam=(4.5,52.25), Rotterdam=(4,51.75), GermanWadden=(8.25,54.5),
-               Elbe=(8.25,53.75), DutchWadden=(5,53), Baltic=(11.75,54))
+               Elbe=(8.25,53.75), DutchWadden=(5,53), Baltic=(11.75,54),
+               Rugen=(13.5,54.5), Bergen=(5,60.25), Venice=(12.25,45.25))
 
 
 def parse(data):
