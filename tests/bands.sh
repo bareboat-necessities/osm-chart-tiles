@@ -299,6 +299,14 @@ publish_snapshot "$root/result"
     stage_release "$tag" "$root/files"
     [[ $(wc -l < "$root/uploads") == 35 && $(sort -u "$root/uploads" | wc -l) == 35 ]]
     [[ $(paste -sd, "$root/batches") == 32,3,1,1 ]]
+    # A guarded failure must name the operation even when ERR is suppressed.
+    (
+        echo '{}' > "$state/assets/$tag"
+        gh() { return 1; }
+        inventory() { return 4; }
+        if stage_release "$tag" "$root/files" 2>"$root/error"; then exit 1; fi
+        grep -Eq "release.sh:[0-9]+ in stage_release [(]inventory $tag[)]" "$root/error"
+    )
     first=$(head -1 "$root/uploads")
     echo broken > "$remote/$first"
     inventory "$tag"

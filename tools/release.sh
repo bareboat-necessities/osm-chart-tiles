@@ -398,10 +398,14 @@ reserve() {
     fi
     (( count <= 1000 )) || { echo "Release $tag would need $count assets" >&2; return 1; }
 }
+# Bash suppresses ERR traps in functions called from a conditional.
+publication_error() {
+    echo "Publication failed at ${BASH_SOURCE[1]}:${BASH_LINENO[0]} in ${FUNCNAME[1]} ($1)" >&2
+}
 stage_release() {
     local tag=$1 dir=$2 key
     local -a pending=()
-    missing "$tag" "$state/next" > "$state/missing" || return 1
+    missing "$tag" "$state/next" > "$state/missing" || { publication_error "missing $tag"; return 1; }
     [[ -s $state/missing ]] || return 0
     while read -r key; do
         if [[ ! -f $dir/$key || $key != "$(hash_file "$dir/$key")".* ]]; then
@@ -430,9 +434,11 @@ stage_release() {
         done
         wait
     fi
-    inventory "$tag" || return 1
-    missing "$tag" "$state/next" > "$state/missing" || return 1
-    while read -r key; do write_asset "$tag" "$dir/$key" || return 1; done < "$state/missing"
+    inventory "$tag" || { publication_error "inventory $tag"; return 1; }
+    missing "$tag" "$state/next" > "$state/missing" || { publication_error "missing $tag"; return 1; }
+    while read -r key; do
+        write_asset "$tag" "$dir/$key" || { publication_error "write_asset $tag/$key"; return 1; }
+    done < "$state/missing"
 }
 # A retried publisher may be holding a plan that a later run superseded.
 # Re-read the working pointer before committing even if uploads took time.
@@ -517,12 +523,16 @@ publish_snapshot() {
         reserve "$tag"
     done < "$state/tags"
     while read -r tag; do
-        if [[ $tag != "$catalog_tag" ]]; then stage_release "$tag" "$dir" || return 1; fi
+        if [[ $tag != "$catalog_tag" ]]; then
+            stage_release "$tag" "$dir" || { publication_error "stage_release $tag"; return 1; }
+        fi
     done < "$state/tags"
-    stage_release "$catalog_tag" "$dir" || return 1
-    verify_inventory "$state/next" || return 1
-    if [[ -n ${2:-} ]]; then require_current_input "$2" || return 1; fi
-    write_asset "$catalog_tag" "$next" || return 1
+    stage_release "$catalog_tag" "$dir" || { publication_error "stage_release $catalog_tag"; return 1; }
+    verify_inventory "$state/next" || { publication_error "verify_inventory"; return 1; }
+    if [[ -n ${2:-} ]]; then
+        require_current_input "$2" || { publication_error "require_current_input"; return 1; }
+    fi
+    write_asset "$catalog_tag" "$next" || { publication_error "write_asset $catalog_tag/catalog.json"; return 1; }
     retry download_asset "$catalog_tag" catalog.json "$state/check"
     cmp "$next" "$state/check"
     cp "$next" "$state/catalog.json"
