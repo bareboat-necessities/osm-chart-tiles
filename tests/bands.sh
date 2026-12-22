@@ -50,6 +50,22 @@ index=$root/result/catalog.json
             "$OSEA_CONFIG/basemap.json" > "$root/level.json"
         mv "$root/level.json" "$OSEA_CONFIG/basemap.json"
     done
+    # Check broad-only acquisition against the same verified files. A
+    # request for Crude or Full would require an unexpected download.
+    (
+        source tools/sources.sh
+        jq '.levels |= with_entries(.value.url=("fixture/"+.key)) |
+            .url="fixture/catalog"' "$OSEA_CONFIG/basemap.json" > "$root/levels.json"
+        mv "$root/levels.json" "$OSEA_CONFIG/basemap.json"
+        fetch() {
+            [[ $1 == fixture/catalog ]] || exit 1
+            printf 'fixture/%s\n' low medium high > "$2"
+        }
+        surface "$root" broad
+        mv "$root/shp/high.shp" "$root/held.shp"
+        if (surface "$root" broad); then echo "Missing High sheet went unnoticed" >&2; exit 1; fi
+        mv "$root/held.shp" "$root/shp/high.shp"
+    )
     "$exe" bands "$root/work" "$root" "$root/levels-result"
     for spec in 5000000:42100000 1000000:42200000 350000:42300000; do
         "$charts" "$root/levels-result/catalog.json" --scale "${spec%:*}" --surfaces-only --dump \
