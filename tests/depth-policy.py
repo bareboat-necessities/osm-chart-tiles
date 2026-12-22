@@ -505,10 +505,28 @@ with tempfile.TemporaryDirectory() as d:
     else:
         raise AssertionError("Accepted a regression in published depth coverage")
 
+# Report source coverage by physical owner and both logical detail bands.
+report = runpy.run_path("tools/depth-report.py")["report"]
+fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],
+        "tiles":[{"id":"b4_1512500000_-340000000.osea","features":[2,3],
+                  "depth":{"source":"au-sydney-harbour-2004","datum":"EGM2008",
+                           "bytes":35,"sha256":"a"*64}}]}
+evidence=report(fake,"australia",registry)
+assert evidence["depthBytes"]==35 and evidence["uniqueDepthPacks"]==1
+assert evidence["logicalBands"]["4"]["tiles"]==evidence["logicalBands"]["5"]["tiles"]==1
+assert evidence["logicalBands"]["3"]["tiles"]==0
+assert evidence["priorityAreaCells"]["Sydney Harbour"]["4"]==evidence["priorityAreaCells"]["Sydney Harbour"]["5"]
+
+# Everything below builds rasters. Some reader-only hosts lack GDAL.
+try:
+    from osgeo import gdal, osr
+except ImportError:
+    print("Skipping raster fixtures: no Python GDAL bindings")
+    sys.exit()
+
 # XYZ acquisition must preserve absent cells and the original vertical
 # values. The output centers exactly match the selected original samples.
 import io, zipfile
-from osgeo import gdal
 xyz = generate.__globals__["xyz_grid"]
 with tempfile.TemporaryDirectory() as d:
     root=Path(d)
@@ -590,7 +608,6 @@ with tempfile.TemporaryDirectory() as d:
 
 # The WholeJapan window digest is over the native north-first plane. Both
 # the horizontal CRS and node registration are part of its trust boundary.
-from osgeo import osr
 import numpy as np
 validate = generate.__globals__["validate"]
 with tempfile.TemporaryDirectory() as d:
@@ -621,18 +638,6 @@ with tempfile.TemporaryDirectory() as d:
         pass
     else:
         raise AssertionError("WholeJapan node registration not validated")
-
-# Report source coverage by physical owner and both logical detail bands.
-report = runpy.run_path("tools/depth-report.py")["report"]
-fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],
-        "tiles":[{"id":"b4_1512500000_-340000000.osea","features":[2,3],
-                  "depth":{"source":"au-sydney-harbour-2004","datum":"EGM2008",
-                           "bytes":35,"sha256":"a"*64}}]}
-evidence=report(fake,"australia",registry)
-assert evidence["depthBytes"]==35 and evidence["uniqueDepthPacks"]==1
-assert evidence["logicalBands"]["4"]["tiles"]==evidence["logicalBands"]["5"]["tiles"]==1
-assert evidence["logicalBands"]["3"]["tiles"]==0
-assert evidence["priorityAreaCells"]["Sydney Harbour"]["4"]==evidence["priorityAreaCells"]["Sydney Harbour"]["5"]
 
 # Numeric source windows pin grid geometry and the exact negative-only plane.
 # An upstream raster change, wrong CRS/lattice, missing coverage or a partial
