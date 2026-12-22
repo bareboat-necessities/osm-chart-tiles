@@ -9535,5 +9535,3646 @@
     ],
     "rollingUrl": true,
     "validFootprint": true
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-adelaide-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      138.210163,
+      -34.9352149,
+      138.4904913,
+      -34.6647435
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        566864.3174818344,
+        10.0,
+        0.0,
+        -3799786.2598935887,
+        0.0,
+        -10.0,
+        2416,
+        2894
+      ],
+      "sourceWindow": [
+        446265,
+        283842
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C138.20816299999998%2C-34.9372149%2C138.4924913%2C-34.6627435%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "cab643c2fbc8553a048c585f17bb649d3532f6b85243dfbb3b2afa338040f85d"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-adelaide-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      138.210163,
+      -34.9352149,
+      138.4904913,
+      -34.6647435
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        566864.3174818344,
+        10.0,
+        0.0,
+        -3799786.2598935887,
+        0.0,
+        -10.0,
+        2416,
+        2894
+      ],
+      "sourceWindow": [
+        446125,
+        279229
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C138.20816299999998%2C-34.9372149%2C138.4924913%2C-34.6627435%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "90ff492a24ed8fdd04d66b8e5485184afd906863b722473fd55ee9416a2135fc"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-broome-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      121.9945636,
+      -18.0934697,
+      122.2848972,
+      -17.806535
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        -1057905.6825181656,
+        10.0,
+        0.0,
+        -1942136.2598935887,
+        0.0,
+        -10.0,
+        2856,
+        2964
+      ],
+      "sourceWindow": [
+        283648,
+        93464
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C121.99256360000001%2C-18.0954697%2C122.2868972%2C-17.804535%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "17271b509a2034802578bbc79db563df021a7673c308541bb0ba910c39678be3"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-cairns-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      145.7473172,
+      -17.0511406,
+      146.0532288,
+      -16.7487948
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        1467604.3174818344,
+        10.0,
+        0.0,
+        -1866186.2598935887,
+        0.0,
+        -10.0,
+        2957,
+        3033
+      ],
+      "sourceWindow": [
+        536339,
+        90482
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C145.7453172%2C-17.0531406%2C146.0552288%2C-16.7467948%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "282d3ee9c6484de8c29a4d100c7707f15555ce39b5b182aebaa6cf2e5e99e368"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-cairns-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      145.7473172,
+      -17.0511406,
+      146.0532288,
+      -16.7487948
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1467604.3174818344,
+        10.0,
+        0.0,
+        -1866186.2598935887,
+        0.0,
+        -10.0,
+        2957,
+        3033
+      ],
+      "sourceWindow": [
+        536199,
+        85869
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C145.7453172%2C-17.0531406%2C146.0552288%2C-16.7467948%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "72b9628c4386c37ae8313e75229875e3553f0005903b3cc96780d34acff12d75"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-darwin-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      130.6723828,
+      -12.507407,
+      130.9271105,
+      -12.2525234
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        -146865.68251816556,
+        10.0,
+        0.0,
+        -1292446.2598935887,
+        0.0,
+        -10.0,
+        2795,
+        2743
+      ],
+      "sourceWindow": [
+        374892,
+        33108
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C130.6703828%2C-12.509407000000001%2C130.9291105%2C-12.250523399999999%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "48fb78321d651f9cea6c5dedb51d8a240b147c78ff55bd8b2b83da4b3633ebf7"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-darwin-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      130.6723828,
+      -12.507407,
+      130.9271105,
+      -12.2525234
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        -146865.68251816556,
+        10.0,
+        0.0,
+        -1292446.2598935887,
+        0.0,
+        -10.0,
+        2795,
+        2743
+      ],
+      "sourceWindow": [
+        374752,
+        28495
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C130.6703828%2C-12.509407000000001%2C130.9291105%2C-12.250523399999999%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "a899c2ada39549989b44a7c917405de61eaf4e4aaa2e5175101bb45c3d969388"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-fremantle-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      115.4366579,
+      -32.2515576,
+      115.762682,
+      -31.9483649
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        -1543685.6825181656,
+        10.0,
+        0.0,
+        -3581506.2598935887,
+        0.0,
+        -10.0,
+        2679,
+        3074
+      ],
+      "sourceWindow": [
+        235070,
+        257401
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C115.4346579%2C-32.2535576%2C115.764682%2C-31.946364900000003%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "de288ab382e3668550cd3030a9a29878a3d8ed999f81a5a1a611d1961289263f"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-gold-coast-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      153.3075666,
+      -28.2106977,
+      153.6530609,
+      -27.8892047
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        2061994.3174818344,
+        10.0,
+        0.0,
+        -3203716.2598935887,
+        0.0,
+        -10.0,
+        2865,
+        3172
+      ],
+      "sourceWindow": [
+        595638,
+        219622
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C153.3055666%2C-28.2126977%2C153.65506090000002%2C-27.8872047%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "c563aeb51e43177bae1a804a62a3e7b6ced4a00f7ea8dfd58c33060382326ceb"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-hobart-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      147.2870094,
+      -43.1284768,
+      147.6137419,
+      -42.8314785
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        1285374.3174818344,
+        10.0,
+        0.0,
+        -4761416.259893589,
+        0.0,
+        -10.0,
+        2415,
+        2927
+      ],
+      "sourceWindow": [
+        518116,
+        380005
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C147.28500939999998%2C-43.130476800000004%2C147.61574190000002%2C-42.8294785%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "4f9d935f36ac07c15ee31955e01af38e842353f1e5e5299dcecb0a6eb69b9ad1"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-hobart-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      147.2870094,
+      -43.1284768,
+      147.6137419,
+      -42.8314785
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1285374.3174818344,
+        10.0,
+        0.0,
+        -4761416.259893589,
+        0.0,
+        -10.0,
+        2415,
+        2927
+      ],
+      "sourceWindow": [
+        517976,
+        375392
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C147.28500939999998%2C-43.130476800000004%2C147.61574190000002%2C-42.8294785%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "117a3b10dac9e363bbaaf0dd39cdb097b0d8c96059831a423c12c831bfcba2c2"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-moreton-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      153.1284261,
+      -27.2607743,
+      153.4722246,
+      -26.9392205
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        2062364.3174818344,
+        10.0,
+        0.0,
+        -3095706.2598935887,
+        0.0,
+        -10.0,
+        2881,
+        3173
+      ],
+      "sourceWindow": [
+        595815,
+        213434
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C153.1264261%2C-27.2627743%2C153.4742246%2C-26.937220500000002%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "16de05138a027e6d736348052054faf8c42a6cb15a593ebce0f377f9d2ff02c2"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-moreton-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      153.1284261,
+      -27.2607743,
+      153.4722246,
+      -26.9392205
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        2062364.3174818344,
+        10.0,
+        0.0,
+        -3095706.2598935887,
+        0.0,
+        -10.0,
+        2881,
+        3173
+      ],
+      "sourceWindow": [
+        595675,
+        208821
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C153.1264261%2C-27.2627743%2C153.4742246%2C-26.937220500000002%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "fce2b11da60a511e30f3e6050e8b471caf28214615eb55d2e38a624d73c58345"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-ningaloo-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      113.6863961,
+      -22.2071017,
+      114.012935,
+      -21.8927716
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        -1866615.6825181656,
+        10.0,
+        0.0,
+        -2488696.2598935887,
+        0.0,
+        -10.0,
+        2930,
+        3126
+      ],
+      "sourceWindow": [
+        202917,
+        152733
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C113.6843961%2C-22.209101699999998%2C114.014935%2C-21.8907716%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "eec668a5cfc72fb283a2ddb463193ca4158236acac7a4e531685a30f6876f211"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-ningaloo-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      113.6863961,
+      -22.2071017,
+      114.012935,
+      -21.8927716
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        -1866615.6825181656,
+        10.0,
+        0.0,
+        -2488696.2598935887,
+        0.0,
+        -10.0,
+        2930,
+        3126
+      ],
+      "sourceWindow": [
+        202777,
+        148120
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C113.6843961%2C-22.209101699999998%2C114.014935%2C-21.8907716%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "01725a2a2f1af401f795f6ad6e0290a4307457e10b6bbd34368f43ca70de8fb1"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-pittwater-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1802123,
+      -33.755838,
+      151.5204533,
+      -33.4440738
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        1764814.3174818344,
+        10.0,
+        0.0,
+        -3785516.2598935887,
+        0.0,
+        -10.0,
+        2701,
+        3107
+      ],
+      "sourceWindow": [
+        566060,
+        282415
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.17821229999998%2C-33.757838%2C151.52245330000002%2C-33.442073799999996%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "a57add6e1c5b8b1ada5201307f18a1e0e681c6f65a613a55dee8317d861ce357"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-pittwater-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1802123,
+      -33.755838,
+      151.5204533,
+      -33.4440738
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1764814.3174818344,
+        10.0,
+        0.0,
+        -3785516.2598935887,
+        0.0,
+        -10.0,
+        2701,
+        3107
+      ],
+      "sourceWindow": [
+        565920,
+        277802
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.17821229999998%2C-33.757838%2C151.52245330000002%2C-33.442073799999996%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "84e67a441630739c2ab6eafb579d532896c25b086b7d172cd551941081506165"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-port-phillip-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      144.7439892,
+      -38.1451479,
+      145.0566994,
+      -37.8548112
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1126454.3174818344,
+        10.0,
+        0.0,
+        -4197176.259893589,
+        0.0,
+        -10.0,
+        2479,
+        2966
+      ],
+      "sourceWindow": [
+        502084,
+        318968
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C144.74198919999998%2C-38.1471479%2C145.05869940000002%2C-37.8528112%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "58b7cd7c6384cffb35aa1c82fce4a51cc20d6a5f5e49737dd65bec727e5418ca"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-sydney-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1302178,
+      -34.0257215,
+      151.4705237,
+      -33.7142163
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        1755754.3174818344,
+        10.0,
+        0.0,
+        -3814616.2598935887,
+        0.0,
+        -10.0,
+        2695,
+        3104
+      ],
+      "sourceWindow": [
+        565154,
+        285325
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.1282178%2C-34.027721500000006%2C151.4725237%2C-33.712216299999994%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "0d799f796af024b60eacbfaff4b5efa34a7a3c36fbf7671596eadc1dc60f989f"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-sydney-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1302178,
+      -34.0257215,
+      151.4705237,
+      -33.7142163
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1755754.3174818344,
+        10.0,
+        0.0,
+        -3814616.2598935887,
+        0.0,
+        -10.0,
+        2695,
+        3104
+      ],
+      "sourceWindow": [
+        565014,
+        280712
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.1282178%2C-34.027721500000006%2C151.4725237%2C-33.712216299999994%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "bcfcfbe57c80fb18e6ff190097050d158cabd031d4434f04156cd31147d33a13"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-townsville-shallow",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ shallow composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      146.7945805,
+      -19.2024533,
+      147.1059856,
+      -18.8974818
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/01_shallow_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3894385.6825181656,
+        10.0,
+        0.0,
+        -1007496.2598935887,
+        0.0,
+        -10.0,
+        732229,
+        514082
+      ],
+      "outputGrid": [
+        1551434.3174818344,
+        10.0,
+        0.0,
+        -2114986.2598935887,
+        0.0,
+        -10.0,
+        2932,
+        3063
+      ],
+      "sourceWindow": [
+        544582,
+        110749
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C146.79258049999999%2C-19.204453299999997%2C147.1079856%2C-18.895481800000002%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27shallow%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "shallow",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "25008d928bfee5b06b603e15e02ef0dcc40f6e3dc6e9c5f548cca5e9712035d8"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-australia-gbr-edge",
+    "region": "australia",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      146.499664091,
+      -17.20088442,
+      147.200592257,
+      -16.499562803
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=-16.5&south=-17.2&west=146.5&east=147.2&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        146.49966409105335,
+        0.0005497475808231946,
+        0.0,
+        -16.499562802627892,
+        0.0,
+        -0.0005261227438492913,
+        1275,
+        1333
+      ],
+      "outputGrid": [
+        146.49966409105335,
+        0.0005497475808231946,
+        0.0,
+        -16.499562802627892,
+        0.0,
+        -0.0005261227438492913,
+        1275,
+        1333
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "5e9e97bc0865a0ddc85319929c34289e0edea9c77e62d84a84657d37d47bf48c"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-australia-perth-shelf",
+    "region": "australia",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      114.799712919,
+      -32.400603976,
+      115.500641085,
+      -31.698961873
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=-31.7&south=-32.4&west=114.8&east=115.5&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        114.79971291917833,
+        0.0005497475808231946,
+        0.0,
+        -31.698961872674847,
+        0.0,
+        -0.00046589781066952733,
+        1275,
+        1506
+      ],
+      "outputGrid": [
+        114.79971291917833,
+        0.0005497475808231946,
+        0.0,
+        -31.698961872674847,
+        0.0,
+        -0.00046589781066952733,
+        1275,
+        1506
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "70260b40792f3960153e79016dd92cfc9078cef7f8a86efa2f660b859f85c604"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-australia-sydney-shelf",
+    "region": "australia",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      151.399017119,
+      -34.300565301,
+      152.101043916,
+      -33.599293818
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=-33.6&south=-34.3&west=151.4&east=152.1&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        151.399017118735,
+        0.0005497469050009796,
+        0.0,
+        -33.59929381785682,
+        0.0,
+        -0.00045596325294282086,
+        1277,
+        1538
+      ],
+      "outputGrid": [
+        151.399017118735,
+        0.0005497469050009796,
+        0.0,
+        -33.59929381785682,
+        0.0,
+        -0.00045596325294282086,
+        1277,
+        1538
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "3ee822372670b7d30844a8e253f423bab547bcb122224c426d787f49d25ec10d"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-australia-tasmania-shelf",
+    "region": "australia",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      147.99929788,
+      -43.800242968,
+      148.700775362,
+      -43.099580108
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=-43.1&south=-43.8&west=148&east=148.7&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        147.99929788028493,
+        0.0005497472426470589,
+        0.0,
+        -43.09958010795759,
+        0.0,
+        -0.0003990107402016305,
+        1276,
+        1756
+      ],
+      "outputGrid": [
+        147.99929788028493,
+        0.0005497472426470589,
+        0.0,
+        -43.09958010795759,
+        0.0,
+        -0.0003990107402016305,
+        1276,
+        1756
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "31de5cdd0cd339728c8f70ca3f3392a76a7dab9957742089ec77a38dfbf679c9"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-europe-algarve",
+    "region": "europe",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      -8.800873018,
+      36.598992529,
+      -8.09884622,
+      37.300494913
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=37.3&south=36.6&west=-8.8&east=-8.1&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        -8.80087301798375,
+        0.0005497469050009796,
+        0.0,
+        37.30049491264787,
+        0.0,
+        -0.0004392626071359814,
+        1277,
+        1597
+      ],
+      "outputGrid": [
+        -8.80087301798375,
+        0.0005497469050009796,
+        0.0,
+        37.30049491264787,
+        0.0,
+        -0.0004392626071359814,
+        1277,
+        1597
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "30da99c73667b4281b5034678bb9b527a9062230a3845b01132a7c872dbcc0c4"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-europe-canary",
+    "region": "europe",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      -16.801117159,
+      27.599099704,
+      -16.099639677,
+      28.300754274
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=28.3&south=27.6&west=-16.8&east=-16.1&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        -16.801117158777572,
+        0.0005497472426470589,
+        0.0,
+        28.30075427371569,
+        0.0,
+        -0.0004855740966742246,
+        1276,
+        1445
+      ],
+      "outputGrid": [
+        -16.801117158777572,
+        0.0005497472426470589,
+        0.0,
+        28.30075427371569,
+        0.0,
+        -0.0004855740966742246,
+        1276,
+        1445
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "a2f295d01dcbfbd72de4a622f19d4a4ca30af49f2cebf3358a403029ea68d8cc"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-europe-crete",
+    "region": "europe",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      24.199310087,
+      34.49908804,
+      24.901336885,
+      35.200970342
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=35.2&south=34.5&west=24.2&east=24.9&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        24.199310087485,
+        0.0005497469050009796,
+        0.0,
+        35.20097034230973,
+        0.0,
+        -0.00045108117146052795,
+        1277,
+        1556
+      ],
+      "outputGrid": [
+        24.199310087485,
+        0.0005497469050009796,
+        0.0,
+        35.20097034230973,
+        0.0,
+        -0.00045108117146052795,
+        1277,
+        1556
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "1068eb4afec4a776fa03be520c9c0a914c293909734fd0f9841b11e56228acdd"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-europe-gibraltar",
+    "region": "europe",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference",
+    "bounds": [
+      -6.000457979,
+      35.699018007,
+      -5.299529814,
+      36.400726913
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=36.4&south=35.7&west=-6.0&east=-5.3&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        -6.000457979259162,
+        0.0005497475808231946,
+        0.0,
+        36.40072691329991,
+        0.0,
+        -0.0004444008272761085,
+        1275,
+        1579
+      ],
+      "outputGrid": [
+        -6.000457979259162,
+        0.0005497475808231946,
+        0.0,
+        36.40072691329991,
+        0.0,
+        -0.0004444008272761085,
+        1275,
+        1579
+      ],
+      "sourceNoData": null
+    },
+    "sha256": "d669b976c0c3577ae077b7594711a5cb51ee86d3dcb0d7e55468a0c334035f1f"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-japan-hokkaido-south",
+    "region": "japan",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference; only offshore depths 200 m and deeper are admitted ahead of GtTM",
+    "bounds": [
+      141.199310087,
+      40.999594403,
+      141.901336885,
+      41.701013378
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=41.7&south=41.0&west=141.2&east=141.9&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings. Retain depths of at least 200 m to preserve the existing nearshore Japanese model.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        141.199310087485,
+        0.0005497469050009796,
+        0.0,
+        41.70101337780803,
+        0.0,
+        -0.0004125993969539584,
+        1277,
+        1700
+      ],
+      "outputGrid": [
+        141.199310087485,
+        0.0005497469050009796,
+        0.0,
+        41.70101337780803,
+        0.0,
+        -0.0004125993969539584,
+        1277,
+        1700
+      ],
+      "sourceNoData": null,
+      "minimumDepth": 200
+    },
+    "sha256": "62448c5a48d67e80f64e500240795ede62bd05dc4eeefc8ee8bb1cf432f1e59d"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-japan-kii",
+    "region": "japan",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference; only offshore depths 200 m and deeper are admitted ahead of GtTM",
+    "bounds": [
+      135.099700712,
+      33.099135575,
+      135.800628878,
+      33.800833432
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=33.8&south=33.1&west=135.1&east=135.8&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings. Retain depths of at least 200 m to preserve the existing nearshore Japanese model.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        135.0997007121471,
+        0.0005497475808231946,
+        0.0,
+        33.80083343150575,
+        0.0,
+        -0.0004586260499508613,
+        1275,
+        1530
+      ],
+      "outputGrid": [
+        135.0997007121471,
+        0.0005497475808231946,
+        0.0,
+        33.80083343150575,
+        0.0,
+        -0.0004586260499508613,
+        1275,
+        1530
+      ],
+      "sourceNoData": null,
+      "minimumDepth": 200
+    },
+    "sha256": "fe542d75abf0ca337a8e164b2f92b6d470374312c03f8e959e20ec2ad12e3405"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-japan-okinawa-east",
+    "region": "japan",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference; only offshore depths 200 m and deeper are admitted ahead of GtTM",
+    "bounds": [
+      127.999236845,
+      25.599673573,
+      128.700714327,
+      26.301049146
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=26.3&south=25.6&west=128&east=128.7&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings. Retain depths of at least 200 m to preserve the existing nearshore Japanese model.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        127.99923684512868,
+        0.0005497472426470589,
+        0.0,
+        26.301049146323113,
+        0.0,
+        -0.0004942745405098311,
+        1276,
+        1419
+      ],
+      "outputGrid": [
+        127.99923684512868,
+        0.0005497472426470589,
+        0.0,
+        26.301049146323113,
+        0.0,
+        -0.0004942745405098311,
+        1276,
+        1419
+      ],
+      "sourceNoData": null,
+      "minimumDepth": 200
+    },
+    "sha256": "6260621ac70d921f7c5c97e9b367e60a01af39071c1d2fd1cea5df1020ab2e45"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-japan-sagami",
+    "region": "japan",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference; only offshore depths 200 m and deeper are admitted ahead of GtTM",
+    "bounds": [
+      139.599700712,
+      34.49908804,
+      140.300628878,
+      35.200970342
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=35.2&south=34.5&west=139.6&east=140.3&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings. Retain depths of at least 200 m to preserve the existing nearshore Japanese model.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        139.5997007121471,
+        0.0005497475808231946,
+        0.0,
+        35.20097034230973,
+        0.0,
+        -0.00045108117146052795,
+        1275,
+        1556
+      ],
+      "outputGrid": [
+        139.5997007121471,
+        0.0005497475808231946,
+        0.0,
+        35.20097034230973,
+        0.0,
+        -0.00045108117146052795,
+        1275,
+        1556
+      ],
+      "sourceNoData": null,
+      "minimumDepth": 200
+    },
+    "sha256": "c403be67f18450cb366b889bf80e50cce10eac075000e4bdda5b4d3a491b5fa8"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "gmrt-japan-tohoku",
+    "region": "japan",
+    "source": "Global Multi-Resolution Topography (GMRT) synthesis; Ryan et al. (2009)",
+    "edition": "GMRT masked numeric grid snapshot reviewed 2026-12-22",
+    "survey": "Curated research multibeam swath synthesis; mixed survey dates",
+    "datum": "GMRT native vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:4326",
+    "quality": "Nominal approximately 100 m measured swath compilation; returned numeric geographic lattice may be oversampled; sparse measured footprint, unknown local vertical reference; only offshore depths 200 m and deeper are admitted ahead of GtTM",
+    "bounds": [
+      141.999664091,
+      37.799585443,
+      142.700592257,
+      38.500678814
+    ],
+    "url": "https://www.gmrt.org/services/GridServer?north=38.5&south=37.8&west=142.0&east=142.7&layer=topo-mask&format=geotiff&resolution=max",
+    "doi": "https://doi.org/10.1029/2008GC002332",
+    "restrictions": "Contextual regional bathymetry only, not for navigation.",
+    "changes": "Use the GMRT topo-mask numeric raster only; reject land/non-finite values, retain native vertical reference and NoData, derive contextual contours and areas, no soundings. Retain depths of at least 200 m to preserve the existing nearshore Japanese model.",
+    "switch": "GMRT",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ]
+    ],
+    "resolutionMetres": 100,
+    "detailDensity": 1000,
+    "numericGrid": {
+      "sourceGrid": [
+        141.99966409105335,
+        0.0005497475808231946,
+        0.0,
+        38.500678813536595,
+        0.0,
+        -0.000432240055678738,
+        1275,
+        1622
+      ],
+      "outputGrid": [
+        141.99966409105335,
+        0.0005497475808231946,
+        0.0,
+        38.500678813536595,
+        0.0,
+        -0.000432240055678738,
+        1275,
+        1622
+      ],
+      "sourceNoData": null,
+      "minimumDepth": 200
+    },
+    "sha256": "0cccc23c7aabf5e2e8c045b6190169debe37699cb420a9df2be1d6c46745125b"
+  },
+  {
+    "dataset": "uk-jncc-bassurelle-a",
+    "region": "europe",
+    "source": "Joint Nature Conservation Committee (JNCC) and Cefas, CEND 03/13 survey",
+    "edition": "2013 multibeam, 2016 downloadable package",
+    "survey": "Bassurelle Sandbank SCI processed 2 m floating-point multibeam bathymetry; CEND 03/13 report (JNCC/Cefas Partnership Report 15) identifies depths below chart datum",
+    "datum": "Local Chart Datum (CD)",
+    "horizontalDatum": "EPSG:32631",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m processed sonar grid; variable survey coverage, uncertainty not quantified; not individual soundings",
+    "noData": -99999,
+    "sign": -1,
+    "bounds": [
+      0.8729672,
+      50.5288005,
+      1.0437697,
+      50.6249064
+    ],
+    "sha256": "1c58dca44ae07a3f972ed9551a4e0a44467c34eae099446e2c72636f8449f854",
+    "hashDomain": "zip",
+    "url": "https://data.jncc.gov.uk/data/999e19f9-78f1-4b8a-b2d6-7ed4714e16da-bathymetry-fpgeotiff.zip",
+    "doi": "https://www.data.gov.uk/dataset/e4f61719-29a8-42cd-840e-c60c7f04c76b/processed-multibeam-data-from-bassurelle-sandbanks-csac-sci",
+    "license": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Historic, partially surveyed contextual grid. Not for navigation.",
+    "changes": "Use exact archive and selected Float32 elevation TIFF member; mask documented untagged -99999 fill, retain source chart datum, derive contextual contours and areas, no soundings.",
+    "switch": "UK_JNCC",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "member": "bathymetry_fpgeotiff/BSSS_20130328_MBFP_2D0_UTM31N_BOXA.tif",
+    "rasterSha256": "55dc00b7f0fad717f9af7247959712bbd5cceffc41d2baac1c32bc89c5eb7410",
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "uk-jncc-bassurelle-b",
+    "region": "europe",
+    "source": "Joint Nature Conservation Committee (JNCC) and Cefas, CEND 03/13 survey",
+    "edition": "2013 multibeam, 2016 downloadable package",
+    "survey": "Bassurelle Sandbank SCI processed 2 m floating-point multibeam bathymetry; CEND 03/13 report (JNCC/Cefas Partnership Report 15) identifies depths below chart datum",
+    "datum": "Local Chart Datum (CD)",
+    "horizontalDatum": "EPSG:32631",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m processed sonar grid; variable survey coverage, uncertainty not quantified; not individual soundings",
+    "noData": -99999,
+    "sign": -1,
+    "bounds": [
+      1.0025336,
+      50.5740281,
+      1.153815,
+      50.6824752
+    ],
+    "sha256": "1c58dca44ae07a3f972ed9551a4e0a44467c34eae099446e2c72636f8449f854",
+    "hashDomain": "zip",
+    "url": "https://data.jncc.gov.uk/data/999e19f9-78f1-4b8a-b2d6-7ed4714e16da-bathymetry-fpgeotiff.zip",
+    "doi": "https://www.data.gov.uk/dataset/e4f61719-29a8-42cd-840e-c60c7f04c76b/processed-multibeam-data-from-bassurelle-sandbanks-csac-sci",
+    "license": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Historic, partially surveyed contextual grid. Not for navigation.",
+    "changes": "Use exact archive and selected Float32 elevation TIFF member; mask documented untagged -99999 fill, retain source chart datum, derive contextual contours and areas, no soundings.",
+    "switch": "UK_JNCC",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "member": "bathymetry_fpgeotiff/BSSS_20130330_MBFP_2D0_UTM31N_BOXB.tif",
+    "rasterSha256": "bf2ec36025a056175bb934483db6cf9e30a3cc1a10be5c92216858377ba6f24e",
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-broome-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      121.9945636,
+      -18.0934697,
+      122.2848972,
+      -17.806535
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        -1057905.6825181656,
+        10.0,
+        0.0,
+        -1942136.2598935887,
+        0.0,
+        -10.0,
+        2856,
+        2964
+      ],
+      "sourceWindow": [
+        283788,
+        98077
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C121.99256360000001%2C-18.0954697%2C122.2868972%2C-17.804535%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "9e779bbb0b2c67521d72b0292c99b71d8008b25c7c3da3a59f09997ba979fb39"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-fremantle-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      115.4366579,
+      -32.2515576,
+      115.762682,
+      -31.9483649
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        -1543685.6825181656,
+        10.0,
+        0.0,
+        -3581506.2598935887,
+        0.0,
+        -10.0,
+        2679,
+        3074
+      ],
+      "sourceWindow": [
+        235210,
+        262014
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C115.4346579%2C-32.2535576%2C115.764682%2C-31.946364900000003%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "8200505dfeb6e345181a52ebfe43aa36b9120515290b3c2a8fbeb5877846c456"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-gold-coast-mesophotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ mesophotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      153.3075666,
+      -28.2106977,
+      153.6530609,
+      -27.8892047
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/02_mesophotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3895785.6825181656,
+        10.0,
+        0.0,
+        -961366.2598935887,
+        0.0,
+        -10.0,
+        733053,
+        518788
+      ],
+      "outputGrid": [
+        2061994.3174818344,
+        10.0,
+        0.0,
+        -3203716.2598935887,
+        0.0,
+        -10.0,
+        2865,
+        3172
+      ],
+      "sourceWindow": [
+        595778,
+        224235
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C153.3055666%2C-28.2126977%2C153.65506090000002%2C-27.8872047%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27mesophotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "mesophotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "b21d3953f683c10bbaf986730023da2f96d49cced86f218e16244489c4b6e662"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-ningaloo-rariphotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ rariphotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      113.6864216,
+      -22.2071817,
+      114.0129744,
+      -21.892763
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/03_rariphotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3897981.8194340616,
+        10.0,
+        0.0,
+        -929314.7371914266,
+        0.0,
+        -10.0,
+        733364,
+        532574
+      ],
+      "outputGrid": [
+        -1866611.8194340616,
+        10.0,
+        0.0,
+        -2488694.7371914266,
+        0.0,
+        -10.0,
+        2930,
+        3127
+      ],
+      "sourceWindow": [
+        203137,
+        155938
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C113.68442160000001%2C-22.2091817%2C114.0149744%2C-21.890763%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27rariphotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "rariphotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "723c295dcb9ad1eaaa01a6b8bcd185956806f3051e2ed98f873b311a742421ba"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-pittwater-rariphotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ rariphotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1801442,
+      -33.7558327,
+      151.5204922,
+      -33.4440551
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/03_rariphotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3897981.8194340616,
+        10.0,
+        0.0,
+        -929314.7371914266,
+        0.0,
+        -10.0,
+        733364,
+        532574
+      ],
+      "outputGrid": [
+        1764808.1805659384,
+        10.0,
+        0.0,
+        -3785514.7371914266,
+        0.0,
+        -10.0,
+        2702,
+        3107
+      ],
+      "sourceWindow": [
+        566279,
+        285620
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.1781442%2C-33.7578327%2C151.52249220000002%2C-33.4420551%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27rariphotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "rariphotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "e1c5900bc061fa70c77f9532074b31bfe01a67806e652a21e4c6126a1ca32c91"
+  },
+  {
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "noData": -32768,
+    "sign": -1,
+    "hashDomain": "north-first reviewed underwater float32le",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "validFootprint": true,
+    "rollingUrl": true,
+    "dataset": "au-imas-sydney-rariphotic",
+    "region": "australia",
+    "source": "E. Flukes (2026), IMAS, University of Tasmania; NESP Marine and Coastal Hub",
+    "edition": "2024 input inventory; 2026 published IMAS composite",
+    "survey": "IMAS Australian EEZ rariphotic composite; official source-index polygons of sampled input <=30 m",
+    "datum": "IMAS native composite vertical reference (unspecified)",
+    "horizontalDatum": "EPSG:9473",
+    "quality": "10 m composite grid; retain only source-index sampled inputs of nominal <=30 m; mixed input dates, acoustic and remote-sensing methods and potentially mixed vertical references. No surveyed soundings.",
+    "bounds": [
+      151.1301495,
+      -34.0257162,
+      151.4704552,
+      -33.7142112
+    ],
+    "url": "https://data.imas.utas.edu.au/attachments/69e9ac91-babe-47ed-8c37-0ef08f29338a/bathymetry/03_rariphotic_bathy.tif",
+    "doi": "https://doi.org/10.25959/Y9VF-V723",
+    "restrictions": "Contextual partially surveyed grid; not for navigation.",
+    "changes": "Read pinned native Float32 window by HTTP range; intersect with eligible IMAS survey index polygons, discard one-pixel mask rim, normalize NoData and retain negative source elevations. No vertical conversion or soundings.",
+    "switch": "AU_IMAS_COMPOSITE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        70,
+        100,
+        200
+      ]
+    ],
+    "resolutionMetres": 30,
+    "detailDensity": 3000,
+    "numericGrid": {
+      "sourceGrid": [
+        -3897981.8194340616,
+        10.0,
+        0.0,
+        -929314.7371914266,
+        0.0,
+        -10.0,
+        733364,
+        532574
+      ],
+      "outputGrid": [
+        1755748.1805659384,
+        10.0,
+        0.0,
+        -3814614.7371914266,
+        0.0,
+        -10.0,
+        2695,
+        3104
+      ],
+      "sourceWindow": [
+        565373,
+        288530
+      ],
+      "sourceNoData": 3.3999999521443642e+38,
+      "footprint": {
+        "url": "https://geoserver.imas.utas.edu.au/geoserver/seamap/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=footprints_multires_bathymetry_composite_EEZ&outputFormat=application%2Fjson&srsName=EPSG%3A4326&CQL_FILTER=BBOX%28geom%2C151.12814949999998%2C-34.0277162%2C151.4724552%2C-33.7122112%2C%27EPSG%3A4326%27%29+AND+depthZ%3D%27rariphotic%27+AND+dType%3D%27sampled%27+AND+resolution+%3C%3D+30&maxFeatures=2000",
+        "zone": "rariphotic",
+        "maximumInputResolution": 30
+      }
+    },
+    "sha256": "cd1634db723af8a9277bb2b5b65ae602c06efb1456d343d790f0a7d89f00b6eb"
   }
 ]

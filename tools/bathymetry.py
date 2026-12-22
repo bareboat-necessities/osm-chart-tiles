@@ -86,6 +86,15 @@ def validate(path, record):
                     record["noData"] != "NaN" or nodata is None or not math.isnan(nodata) or
                     any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
                 raise ValueError("Unexpected EMODnet grid, vertical reference or missing-data marker")
+        elif record["hashDomain"] == "north-first reviewed underwater float32le":
+            expected = record["numericGrid"]["outputGrid"]
+            check_numeric_grid(ds, record["horizontalDatum"], expected, record["noData"])
+            import numpy as np
+            for start in range(0, height, 64):
+                a = band.ReadAsArray(0,start,width,min(64,height-start))
+                good = a != record["noData"]
+                if np.any(good & (~np.isfinite(a) | (a >= 0) | (a < -12000))):
+                    raise ValueError("Unexpected reviewed underwater elevation")
         elif record["hashDomain"] == "north-first GtTM float32le":
             from osgeo import osr
             step=1/1800
@@ -253,6 +262,154 @@ def whole_japan_window(source, path):
     ds=None
 
 
+def check_numeric_grid(ds, crs, grid, nodata):
+    """Check exact source/output lattice, band type, CRS and mask semantics."""
+    from osgeo import gdal, osr
+    ref = osr.SpatialReference()
+    ref.SetFromUserInput(crs)
+    ref.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    actual = ds.GetSpatialRef()
+    if actual:
+        actual.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    rb = ds.GetRasterBand(1)
+    nd = rb.GetNoDataValue()
+    if nodata == "NaN":
+        nd_ok = nd is not None and math.isnan(nd)
+    elif nodata is None:
+        nd_ok = nd is None
+    else:
+        nd_ok = nd is not None and math.isclose(nd,nodata,rel_tol=1e-7,abs_tol=1e-10)
+    if (ds.RasterCount != 1 or not actual or not actual.IsSame(ref) or
+            (ds.RasterXSize,ds.RasterYSize) != tuple(grid[6:]) or
+            rb.DataType != gdal.GDT_Float32 or not nd_ok or
+            rb.GetMaskFlags() != (gdal.GMF_ALL_VALID if nodata is None else gdal.GMF_NODATA) or
+            any(abs(a-b)>1e-7 for a,b in zip(ds.GetGeoTransform(),grid[:6]))):
+        raise ValueError("Unexpected reviewed numeric raster lattice or mask")
+
+
+def survey_footprint(source, footprint_path, grid):
+    """Rasterize only the eligible polygons in IMAS's original source index.
+
+    The 10 m composite contains coarser DEM fill. Its high-resolution raster
+    spacing alone is not evidence of high-resolution source observations.
+    """
+    from osgeo import gdal, ogr, osr
+    import numpy as np
+    data = json.loads(footprint_path.read_text())
+    features = data["features"]
+    spec = source["numericGrid"]["footprint"]
+    if (data["type"] != "FeatureCollection" or not features or
+            data.get("numberMatched") != len(features) or data.get("numberReturned") != len(features) or
+            data.get("crs",{}).get("properties",{}).get("name") not in
+                ("urn:ogc:def:crs:EPSG::4326", "EPSG:4326")):
+        raise ValueError("Incomplete or unexpected IMAS footprint response")
+    geographic, projected = osr.SpatialReference(), osr.SpatialReference()
+    geographic.ImportFromEPSG(4326)
+    projected.SetFromUserInput(source["horizontalDatum"])
+    for ref in (geographic,projected):
+        ref.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    tx = osr.CoordinateTransformation(geographic,projected)
+    vector = ogr.GetDriverByName("Memory").CreateDataSource("")
+    layer = vector.CreateLayer("eligible",projected,ogr.wkbPolygon)
+    def polygons(g):
+        if g.GetGeometryName() == "POLYGON":
+            yield g.Clone()
+        elif g.GetGeometryName() in ("GEOMETRYCOLLECTION","MULTIPOLYGON"):
+            for child in g:
+                yield from polygons(child)
+    for f in features:
+        p = f["properties"]
+        if (p["depthZ"] != spec["zone"] or p["dType"] != "sampled" or
+                not 0 < p["resolution"] <= spec["maximumInputResolution"] or
+                not isinstance(p["filename"],str)):
+            raise ValueError("Unexpected IMAS source-index classification")
+        for polygon in polygons(ogr.CreateGeometryFromJson(json.dumps(f["geometry"]))):
+            if polygon.Transform(tx) != 0:
+                raise ValueError("Cannot project IMAS footprint")
+            if not polygon.IsValid():
+                polygon = polygon.MakeValid()
+            for part in polygons(polygon):
+                feature = ogr.Feature(layer.GetLayerDefn())
+                feature.SetGeometry(part)
+                if layer.CreateFeature(feature) != 0:
+                    raise ValueError("Cannot record eligible IMAS source polygon")
+    width,height = grid[6:]
+    mask = gdal.GetDriverByName("MEM").Create("",width,height,1,gdal.GDT_Byte)
+    mask.SetSpatialRef(projected)
+    mask.SetGeoTransform(grid[:6])
+    mask.GetRasterBand(1).Fill(0)
+    if not layer.GetFeatureCount() or gdal.RasterizeLayer(mask,[1],layer,burn_values=[1]) != 0:
+        raise ValueError("Empty IMAS survey footprint")
+    a = mask.ReadAsArray().astype(bool)
+    # The service rounds geographic coordinates. Keep the interior only,
+    # conservatively discarding a one-pixel rim of the polygon coverage.
+    inside = np.zeros(a.shape,dtype=bool)
+    inside[1:-1,1:-1] = (a[1:-1,1:-1] & a[:-2,1:-1] & a[2:,1:-1] &
+                        a[1:-1,:-2] & a[1:-1,2:])
+    return inside
+
+
+def reviewed_numeric(source, output, raw=None, footprint_path=None):
+    """Fetch a bounded native raster window or a numeric service GeoTIFF.
+
+    Pin the canonical negative-only sample plane after applying the published
+    validity footprint. Never infer depth from a rendered map, interpolate
+    missing samples or use the entire mainland COG as a release artifact.
+    """
+    from osgeo import gdal
+    import numpy as np
+    gdal.UseExceptions()
+    spec = source["numericGrid"]
+    expected = spec["sourceGrid"]
+    grid = spec["outputGrid"]
+    width,height = grid[6:]
+    if min(width,height) <= 0 or width*height > 25000000:
+        raise ValueError("Invalid bounded numeric window")
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        if raw is None:
+            if "sourceWindow" in spec:
+                raw = "/vsicurl/" + source["url"]
+            else:
+                raw = tmp/"download.tif"
+                subprocess.run(["bash",str(ROOT/"tools/sources.sh"),"depth",source["url"],str(raw)],check=True)
+        with gdal_options(gdal,{"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR","GDAL_HTTP_MULTIRANGE":"SERIAL",
+                                "GDAL_HTTP_MAX_RETRY":"2","GDAL_HTTP_TIMEOUT":"90"}):
+            ds = gdal.Open(str(raw))
+            check_numeric_grid(ds,source["horizontalDatum"],expected,spec["sourceNoData"])
+            x,y = spec.get("sourceWindow",[0,0])
+            gt = ds.GetGeoTransform()
+            left,top = gdal.ApplyGeoTransform(gt,x,y)
+            if (min(x,y)<0 or x+width>ds.RasterXSize or y+height>ds.RasterYSize or
+                    any(abs(a-b)>1e-7 for a,b in zip(grid[:6],(left,gt[1],gt[2],top,gt[4],gt[5])))):
+                raise ValueError("Numeric window does not match source lattice")
+            a = ds.GetRasterBand(1).ReadAsArray(x,y,width,height)
+            ref = ds.GetSpatialRef().Clone()
+            ds=None
+        good = np.isfinite(a) & (a < 0) & (a >= -12000)
+        if "minimumDepth" in spec:
+            good &= a <= -spec["minimumDepth"]
+        if isinstance(spec["sourceNoData"],(int,float)):
+            good &= a != np.float32(spec["sourceNoData"])
+        if "footprint" in spec:
+            if footprint_path is None:
+                footprint_path = tmp/"footprint.json"
+                subprocess.run(["bash",str(ROOT/"tools/sources.sh"),"depth",spec["footprint"]["url"],str(footprint_path)],check=True)
+            good &= survey_footprint(source,footprint_path,grid)
+        if not np.any(good):
+            raise ValueError("No reviewed underwater pixels")
+        result = np.where(good,a,source["noData"]).astype("<f4")
+        ds=gdal.GetDriverByName("GTiff").Create(str(output),width,height,1,gdal.GDT_Float32,
+            options=["TILED=YES","COMPRESS=DEFLATE"])
+        ds.SetSpatialRef(ref)
+        ds.SetGeoTransform(grid[:6])
+        rb=ds.GetRasterBand(1)
+        rb.SetNoDataValue(source["noData"])
+        rb.WriteArray(result)
+        rb=None
+        ds=None
+
+
 def acquire(cache, source, refresh, archives=None):
     # Some providers replace the raster at a stable URL. A restored cache
     # can contain earlier editions. Never select one by dataset name alone.
@@ -280,6 +437,8 @@ def acquire(cache, source, refresh, archives=None):
             fetch_window(source, tmp)
         elif source.get("wholeJapanWindow"):
             whole_japan_window(source,tmp)
+        elif "numericGrid" in source:
+            reviewed_numeric(source,tmp)
         else:
             subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
                             source["url"], str(tmp)], check=True)
@@ -720,8 +879,19 @@ def generate(args, work):
     # vertical datums remain independent, never blended.
     priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":0,
                 "DE_BAW_TRAVE":0, "EMODNET_HR":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
-                "EMODNET":4, "GEBCO_FALLBACK":5}
-    sources.sort(key=lambda s:priority.get(s["switch"], 0))
+                "AU_IMAS_COMPOSITE":1, "GMRT":3.5, "EMODNET":4, "GEBCO_FALLBACK":5}
+    def source_priority(s):
+        if s["switch"] == "GMRT":
+            # In Japan only verified offshore multibeam pixels at >=200 m
+            # are admitted ahead of the mixed native/upsampled GtTM model.
+            if s["region"] == "japan":
+                return -1
+            if s["region"] == "australia":
+                return 2.5
+        if s["dataset"] == "ga-australia-2026":
+            return 3
+        return priority.get(s["switch"],0)
+    sources.sort(key=source_priority)
     rebuild = []
     if getattr(args,"update_models",False):
         sources, rebuild = affected_sources(sources, json.loads(args.catalog.read_text()))

@@ -187,7 +187,7 @@ with tempfile.TemporaryDirectory() as tmp:
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
     assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_EU_TRILAWATT="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
                   OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF", OSEA_ENABLE_IE_INFOMAR="OFF", OSEA_ENABLE_FR_SHOM="OFF", OSEA_ENABLE_EMODNET_HR="OFF",
-                  OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
+                  OSEA_ENABLE_DE_FEHMARN="OFF", OSEA_ENABLE_GMRT="OFF", OSEA_ENABLE_UK_JNCC="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()
 
@@ -603,3 +603,62 @@ assert evidence["depthBytes"]==35 and evidence["uniqueDepthPacks"]==1
 assert evidence["logicalBands"]["4"]["tiles"]==evidence["logicalBands"]["5"]["tiles"]==1
 assert evidence["logicalBands"]["3"]["tiles"]==0
 assert evidence["priorityAreaCells"]["Sydney Harbour"]["4"]==evidence["priorityAreaCells"]["Sydney Harbour"]["5"]
+
+# Numeric source windows pin grid geometry and the exact negative-only plane.
+# An upstream raster change, wrong CRS/lattice, missing coverage or a partial
+# footprint response must never create a publishable supplement.
+reviewed_numeric = generate.__globals__["reviewed_numeric"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    raw,out=root/"raw.tif",root/"output.tif"
+    sr=osr.SpatialReference()
+    sr.ImportFromEPSG(4326)
+    grid=[130.,.01,0.,-30.,0.,-.01,4,4]
+    ds=gdal.GetDriverByName("GTiff").Create(str(raw),4,4,1,gdal.GDT_Float32)
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform(grid[:6])
+    data=np.array([[-5.,-8.,1.,-2.],[-4.,np.nan,-3.,-250.],
+                   [-100.,-32000.,-12001.,-300.],[-45.,-80.,0.,-1.]],dtype=np.float32)
+    ds.GetRasterBand(1).WriteArray(data)
+    ds=None
+    src={"dataset":"numeric-fixture","bounds":[130,-30.04,130.04,-30],
+         "horizontalDatum":"EPSG:4326","noData":-32768,
+         "hashDomain":"north-first reviewed underwater float32le",
+         "numericGrid":{"sourceGrid":grid,"outputGrid":[130.01,.01,0.,-30.01,0.,-.01,2,2],
+                         "sourceWindow":[1,1],"sourceNoData":None}}
+    reviewed_numeric(src,out,raw=raw)
+    expected=np.array([[-32768,-3],[-32768,-32768]],dtype="<f4")
+    src["sha256"]=hashlib.sha256(expected.tobytes()).hexdigest()
+    validate(out,src)
+    assert np.array_equal(gdal.Open(str(out)).ReadAsArray(),expected)
+    for bad in (dict(src,sha256="0"*64),dict(src,horizontalDatum="EPSG:3857")):
+        try: validate(out,bad)
+        except ValueError: pass
+        else: raise AssertionError("Changed numeric grid accepted")
+    bad=copy.deepcopy(src)
+    bad["numericGrid"]["outputGrid"][0]+=1
+    try: reviewed_numeric(bad,out,raw=raw)
+    except ValueError: pass
+    else: raise AssertionError("Misaligned numeric window accepted")
+    # WFS source selection: only the eligible, original surveyed footprint
+    # may claim sample cells, not the bounding rectangle or interpolated DEM.
+    masksrc=copy.deepcopy(src)
+    masksrc["numericGrid"]["footprint"]={"zone":"shallow","maximumInputResolution":30}
+    footprint=root/"index.json"
+    features=[{"type":"Feature","properties":{"depthZ":"shallow","dType":"sampled","resolution":10,"filename":"survey"},
+               "geometry":{"type":"Polygon","coordinates":[[[130,-30],[130.04,-30],[130.04,-30.04],[130,-30.04],[130,-30]]]}}]
+    collection={"type":"FeatureCollection","numberMatched":1,"numberReturned":1,
+                "crs":{"properties":{"name":"urn:ogc:def:crs:EPSG::4326"}},"features":features}
+    footprint.write_text(json.dumps(collection))
+    eligibility=generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+    assert eligibility.sum()==4 and eligibility[1:3,1:3].all()
+    for field,value in (("numberMatched",2),("numberReturned",0)):
+        footprint.write_text(json.dumps(dict(collection,**{field:value})))
+        try: generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+        except ValueError: pass
+        else: raise AssertionError("Incomplete IMAS source index accepted")
+    collection["features"][0]["properties"]["dType"]="DEM"
+    footprint.write_text(json.dumps(collection))
+    try: generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+    except ValueError: pass
+    else: raise AssertionError("Resampled DEM fill accepted as sampled IMAS source")
