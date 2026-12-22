@@ -110,3 +110,7 @@ Additional HIPP public 30 m SDTP models: SI1004, SI1012, SI1035, SI1031, SI1030,
 Irish INFOMAR 10/25 m numerical windows: Contains Irish Public Sector Data (Geological Survey Ireland & Marine Institute) licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence. LAT reference, numeric samples from the official ImageServer, zero padding removed; not for navigation. Registry lists pinned sample hashes and exact exported lattices.
 
 SHOM coastal topo-bathymetric grids: individual French data.gouv.fr records under Licence Ouverte 2.0, credit Shom and the named dataset; MSL/NM BAG elevation only (not PBMA or uncertainty). Exact package/member digests and title per registry. Contextual display, not navigation.
+
+Additional NIED WholeJapan native windows: Yonaguni, Okinoerabu, Tokara, Daito, Ogasawara, Iwo, northern Hokkaido, Minamitorishima; existing CC BY 4.0 attribution and native unverified datum retained.
+
+EMODnet HR composite products Kiel approach (BSH), Corinth Gulf (HCMR/HNODC), Venice Lagoon (Deltares): This data product was created by EMODnet (https://emodnet.ec.europa.eu/en/), and is owned by the EU and licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) license. Numeric NetCDF elevation only, SeaDataNet LAT; Venice is optical/model-derived. Contextual not-for-navigation display only. Exact package/member digests and product metadata links in registry.

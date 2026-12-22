@@ -3823,6 +3823,558 @@
     "resolutionMetres": 250
   },
   {
+    "dataset": "gttm-yonaguni-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered yonaguni window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      122,
+      24,
+      123,
+      25
+    ],
+    "sha256": "3a5df463982d6158d4e962ed873b67b3ef525fff114d079093ba425969e6bc49",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-okinoerabu-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered okinoerabu window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      128,
+      27,
+      129,
+      28
+    ],
+    "sha256": "ba251ae3738f864d33d713326121c00645a6e386a24b02707ec32d3f2669913a",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-tokara-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered tokara window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      129,
+      29,
+      131,
+      31
+    ],
+    "sha256": "58572744c25592425fb157aade1b7ecc51c82fcdd170f72235d30ab1255369e7",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-daito-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered daito window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      131,
+      25,
+      132,
+      27
+    ],
+    "sha256": "6d29bf51b5eb1441f81f74fe34b6911b570319a44bff2e8c5b1421ed9d5e59aa",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-ogasawara-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered ogasawara window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      141,
+      26,
+      143,
+      28
+    ],
+    "sha256": "f31fa786a2a5d8fe9fee9dccebfb961684d48bef40ebae8ce83168ec6b3b8738",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-hokkaido-north-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered hokkaido-north window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      141,
+      45,
+      143,
+      46
+    ],
+    "sha256": "61a42ae0cac20a3da579add55beeeef318d0a52b0ee2fd746c5dfd2725a4fa32",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-iwo-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered iwo window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      140,
+      24,
+      142,
+      26
+    ],
+    "sha256": "fe49fe7eabbbbb1d010abd0bd5647acda3a5340b5417ad8581664c62e0488c80",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
+    "dataset": "gttm-minamitorishima-2020",
+    "region": "japan",
+    "source": "N. Chikasada (2020), NIED",
+    "edition": "2020",
+    "survey": "GtTM WholeJapan native 2 arc-second node-registered minamitorishima window; CAO models and GEBCO 2019",
+    "datum": "GtTM native (unspecified)",
+    "horizontalDatum": "JGD2000",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 arc seconds nominal, mixed native and resampled GEBCO inputs, accuracy unknown, source window independently verified",
+    "noData": "NaN",
+    "sign": 1,
+    "bounds": [
+      153,
+      24,
+      154,
+      25
+    ],
+    "sha256": "bdde60c07cbdfdf00e0fd1f89fcf4a5fdae8f448cfb381a463b8c7b8aa1c5ad0",
+    "hashDomain": "north-first GtTM float32le",
+    "url": "https://kiyuu.bosai.go.jp/GtTM/WholeJapan2020.grd",
+    "doi": "https://doi.org/10.17598/NIED.0021",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation or safety at sea",
+    "changes": "Selected original native grid nodes within reviewed bounds, normalized latitude order, clipped and derived vectors in original vertical datum",
+    "switch": "JP_GTTM",
+    "bands": [
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800,
+    "wholeJapanWindow": true
+  },
+  {
     "dataset": "gebco-2026-japan",
     "region": "japan",
     "source": "GEBCO Bathymetric Compilation Group 2026",
@@ -3937,6 +4489,207 @@
     ],
     "validFootprint": true,
     "resolutionMetres": 463
+  },
+  {
+    "dataset": "de-emodnet-hr-kiel",
+    "region": "europe",
+    "source": "EMODnet Bathymetry high-resolution composite, Federal Maritime and Hydrographic Agency (BSH); EU CC BY 4.0",
+    "edition": "EMODnet HR published NetCDF member 2024, reviewed 2026-12-22",
+    "survey": "2013–2020 multibeam survey composite",
+    "datum": "LAT",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "7.23 m nominal north-south grid spacing, composite/model; accuracy varies, do not infer measured soundings or chart quality",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      9.922851,
+      54.29694,
+      10.793685,
+      54.598894
+    ],
+    "sha256": "43592595b4e91c290edb67cb68b4674a246337872da0e7b0b5ce2781c2e2e886",
+    "hashDomain": "zip",
+    "url": "https://downloads.emodnet-bathymetry.eu/high_resolution/1850_hrdtm_kiel_approach.emo.zip",
+    "doi": "https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/SDN_CPRD_1850_hrdtm_kiel_approach/",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "changes": "Select exact published NetCDF elevation member, require SeaDataNet LAT elevation parameter and matching product metadata, assign WGS84 horizontal only; mask NaN, clip and resample. No soundings.",
+    "switch": "EMODNET_HR",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        50,
+        100
+      ]
+    ],
+    "member": "1850_hrdtm_kiel_approach.nc",
+    "rasterSha256": "6df6a08b664a5751f8e13609c0dca8c651b10c52bedabd8d71b1e03aabe4811e",
+    "resolutionMetres": 7.23,
+    "detailDensity": 6000,
+    "validFootprint": true,
+    "hrNetcdf": [
+      9.9228515625,
+      6.510416699967436e-05,
+      0.0,
+      54.59889322916548,
+      0.0,
+      -6.510416699967436e-05,
+      13376,
+      4638
+    ]
+  },
+  {
+    "dataset": "it-emodnet-hr-venice",
+    "region": "europe",
+    "source": "EMODnet Bathymetry high-resolution composite, Deltares; EU CC BY 4.0",
+    "edition": "EMODnet HR published NetCDF member 2024, reviewed 2026-12-22",
+    "survey": "Optical satellite water occurrence + modeled water levels, not measured sounding data",
+    "datum": "LAT",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "14.47 m nominal north-south grid spacing, composite/model; accuracy varies, do not infer measured soundings or chart quality",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      12.116666,
+      45.166666,
+      12.566667,
+      45.583334
+    ],
+    "sha256": "ee1e4eb8dc182e6ed1b3eb25ab0b687a762a689c96e01dc9e76af8ea32540782",
+    "hashDomain": "zip",
+    "url": "https://downloads.emodnet-bathymetry.eu/high_resolution/1528_Venice_lagoon_IB_128.emo.zip",
+    "doi": "https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/SDN_CPRD_1528_Venice_lagoon_IB_128/",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "changes": "Select exact published NetCDF elevation member, require SeaDataNet LAT elevation parameter and matching product metadata, assign WGS84 horizontal only; mask NaN, clip and resample. No soundings.",
+    "switch": "EMODNET_HR",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        10,
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ]
+    ],
+    "member": "1528_Venice_lagoon_IB_128.nc",
+    "rasterSha256": "02953d752b4bf40d88cec3ee1b0fe6023d2e1c5b412ee7c5eeb8f77c1a689c78",
+    "resolutionMetres": 14.47,
+    "detailDensity": 3500,
+    "validFootprint": true,
+    "hrNetcdf": [
+      12.116666666666667,
+      0.0001302083333296622,
+      0.0,
+      45.58333333333794,
+      0.0,
+      -0.00013020833333143855,
+      3456,
+      3200
+    ]
+  },
+  {
+    "dataset": "gr-emodnet-hr-corinth",
+    "region": "europe",
+    "source": "EMODnet Bathymetry high-resolution composite, Hellenic Centre for Marine Research (HCMR/HNODC); EU CC BY 4.0",
+    "edition": "EMODnet HR published NetCDF member 2024, reviewed 2026-12-22",
+    "survey": "2001–2004 multibeam composite processed for October 2018 EMODnet HRDTM",
+    "datum": "LAT",
+    "horizontalDatum": "EPSG:4326",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "57.88 m nominal north-south grid spacing, composite/model; accuracy varies, do not infer measured soundings or chart quality",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      21.75,
+      37.916666,
+      23.25,
+      38.416667
+    ],
+    "sha256": "5808b629ca900fbf6513cb4dc69d6796150fcfe7d761bcfeb180ef487b7d10b3",
+    "hashDomain": "zip",
+    "url": "https://downloads.emodnet-bathymetry.eu/high_resolution/269_KorinthiakosGulf.emo.zip",
+    "doi": "https://emodnet.ec.europa.eu/geonetwork/srv/eng/catalog.search#/metadata/SDN_CPRD_269_KorinthiakosGulf/",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Contextual visualization only. Not for navigation or safety at sea.",
+    "changes": "Select exact published NetCDF elevation member, require SeaDataNet LAT elevation parameter and matching product metadata, assign WGS84 horizontal only; mask NaN, clip and resample. No soundings.",
+    "switch": "EMODNET_HR",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "member": "269_KorinthiakosGulf.nc",
+    "rasterSha256": "828174e59dac68b5b7be557254a65e8632c407ae64b3ed5040a2440d0ea309b3",
+    "resolutionMetres": 57.88,
+    "detailDensity": 1800,
+    "validFootprint": true,
+    "hrNetcdf": [
+      21.75,
+      0.0005208333333328596,
+      0.0,
+      38.41666666666622,
+      0.0,
+      -0.0005208333333328596,
+      2880,
+      960
+    ]
   },
   {
     "dataset": "fr-shom-ile-de-re",

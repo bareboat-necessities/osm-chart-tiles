@@ -260,7 +260,7 @@ def acquire(cache, source, refresh, archives=None):
         cache = cache / source["sha256"]
         cache.mkdir(exist_ok=True)
     path = cache / source["dataset"]
-    raster = path.with_suffix(".bag" if source.get("bagMember") else ".tif")
+    raster = path.with_suffix(".bag" if source.get("bagMember") else ".nc" if source.get("hrNetcdf") else ".tif")
     if not refresh and "member" in source and raster.exists():
         with raster.open("rb") as f:
             if hashlib.file_digest(f,"sha256").hexdigest()==source["rasterSha256"]:
@@ -355,6 +355,33 @@ def reviewed_bag(path, source, work):
     result = gdal.Translate(str(out),ds,format="GTiff",bandList=[1],
                             outputSRS="EPSG:4326",creationOptions=["TILED=YES","COMPRESS=DEFLATE"])
     result = None
+    return out
+
+
+def reviewed_hr_netcdf(path, source, work):
+    """Select a pinned EMODnet HR numeric elevation variable, not previews."""
+    from osgeo import gdal
+    gdal.UseExceptions()
+    ds = gdal.Open(f'NETCDF:"{path.resolve()}":elevation')
+    b = ds.GetRasterBand(1)
+    grid = source["hrNetcdf"]
+    sr = ds.GetSpatialRef()
+    if (ds.RasterCount != 1 or b.DataType != gdal.GDT_Float32 or
+            not sr or not sr.IsGeographic() or abs(sr.GetSemiMajor()-6378137)>.001 or
+            abs(sr.GetInvFlattening()-298.257223563)>.00001 or
+            (ds.RasterXSize,ds.RasterYSize)!=tuple(grid[6:]) or
+            any(abs(a-c)>1e-8 for a,c in zip(ds.GetGeoTransform(),grid[:6])) or
+            b.GetNoDataValue() is None or not math.isnan(b.GetNoDataValue()) or
+            b.GetUnitType()!="m" or b.GetMetadataItem("sdn_parameter_urn")!="SDN:P01::HGHTALAT" or
+            ds.GetMetadataItem("NC_GLOBAL#institution")!="On behalf of the EMODnet project, http://www.emodnet-bathymetry.eu/."):
+        raise ValueError("Unexpected EMODnet high resolution elevation variable")
+    # The CF ellipsoid label does not define the vertical reference;
+    # the independently reviewed EMODnet product record and SeaDataNet
+    # parameter do. Assign horizontal WGS84 only, never shift Z.
+    out = work/(source["dataset"]+".tif")
+    result=gdal.Translate(str(out),ds,format="GTiff",outputSRS="EPSG:4326",
+                          creationOptions=["TILED=YES","COMPRESS=DEFLATE"])
+    result=None
     return out
 
 
@@ -664,7 +691,7 @@ def generate(args, work):
     # Within an input group retain the reviewed source order; different
     # vertical datums remain independent, never blended.
     priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":0,
-                "DE_BAW_TRAVE":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
+                "DE_BAW_TRAVE":0, "EMODNET_HR":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
                 "EMODNET":4, "GEBCO_FALLBACK":5}
     sources.sort(key=lambda s:priority.get(s["switch"], 0))
     rebuild = []
@@ -673,6 +700,8 @@ def generate(args, work):
     for source, path in acquire_sources(args.cache, sources, args.refresh):
         if "vector" in source:
             path = vector_grid(path,source,work)
+        elif source.get("hrNetcdf"):
+            path = reviewed_hr_netcdf(path,source,work)
         elif source.get("bagMember"):
             path = reviewed_bag(path,source,work)
         elif "netcdfSlice" in source:

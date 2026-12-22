@@ -172,7 +172,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
     assert standard - queued(OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF")=={"de-bsh-baltic-10m"}
     assert standard - queued(OSEA_ENABLE_EU_TRILAWATT="OFF")=={s["dataset"] for s in registry if s["switch"]=="EU_TRILAWATT"}
-    for switch in ("IE_INFOMAR", "FR_SHOM"):
+    for switch in ("IE_INFOMAR", "FR_SHOM", "EMODNET_HR"):
         admitted = [s for s in registry if s["switch"]==switch]
         assert admitted and all(s["validFootprint"] and not s["navigationSuitable"] for s in admitted)
         assert standard - queued(**{"OSEA_ENABLE_"+switch:"OFF"}) == {s["dataset"] for s in admitted}
@@ -186,7 +186,7 @@ with tempfile.TemporaryDirectory() as tmp:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
     assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_EU_TRILAWATT="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
-                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF", OSEA_ENABLE_IE_INFOMAR="OFF", OSEA_ENABLE_FR_SHOM="OFF",
+                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF", OSEA_ENABLE_IE_INFOMAR="OFF", OSEA_ENABLE_FR_SHOM="OFF", OSEA_ENABLE_EMODNET_HR="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()

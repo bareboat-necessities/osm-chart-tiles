@@ -88,3 +88,5 @@ Additional public HIPP 30 m bathymetry: Commonwealth of Australia (Australian Hy
 Irish INFOMAR: Contains Irish Public Sector Data (Geological Survey Ireland & Marine Institute) licensed under a [Creative Commons Attribution 4.0 International (CC BY 4.0) licence](https://creativecommons.org/licenses/by/4.0/). Numeric elevation derivatives, not for navigation.
 
 SHOM French coastal topo-bathymetry: Shom, [Licence Ouverte 2.0](https://www.etalab.gouv.fr/licence-ouverte-open-licence/). Individual titles, edition and source links in the registry. Derived MSL elevation models only, not for navigation.
+
+Selected EMODnet HR products: Kiel approach (BSH), Corinth Gulf (HCMR/HNODC), Venice Lagoon (Deltares). This data product was created by EMODnet (https://emodnet.ec.europa.eu/en/), and is owned by the EU and licensed under the Creative Commons Attribution 4.0 International (CC BY 4.0) license. Not for navigation or safety at sea. The individual metadata records and member digests are in the registry.
