@@ -7,6 +7,7 @@ on:
     paths:
       - tools/bands.sh
       - generator/helgoland.cpp
+      - generator/hydro_attach.hpp
       - generator/bands.*
       - config/detail-exclusions.json
       - generator/shore_index.*
@@ -29,6 +30,7 @@ on:
       - .github/actions/native-packages/action.yml
       - tools/bands.sh
       - generator/helgoland.cpp
+      - generator/hydro_attach.hpp
       - tools/native-runtime.sh
       - tools/ubuntu.sh
       - tools/release.sh

@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import tempfile
 from threading import Barrier
 from unittest.mock import patch
@@ -42,6 +43,30 @@ with tempfile.TemporaryDirectory() as d:
         check(False)
         obj.clear()
         obj.update(before)
+    # Historical inventory can establish a coverage floor after an edition
+    # change, but the same stale header must never authorize a new release.
+    key = sha+".pack"
+    prior = dict(catalog, format=6, schema=6, profile="Not for navigation",
+        attribution="© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright",
+        assets={key:dict(band=3,sha256=sha,bytes=10,
+            url="https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-australia-v6-s45-e105/"+key)},
+        tiles=[dict(tile,pack=key)])
+    def policy(command, passes):
+        path.write_text(json.dumps(prior))
+        result = subprocess.run(["bash","-c",'OSEA_MARKET=australia; source tools/release.sh; "$1" "$2"',
+                                 "test",command,path],capture_output=True,text=True)
+        assert (result.returncode==0)==passes, result.stderr
+    policy("public_assets",True)
+    prior["hydrography"] = json.loads(json.dumps(sources))
+    prior["hydrography"]["ga-australia-2026"]["edition"] = "prior edition"
+    policy("public_inventory",True)
+    policy("public_assets",False)
+    for field,value in (("sha256","../unsafe"),("bytes",0),("bytes",4194305)):
+        prior["tiles"][0]["depth"] = dict(ref, **{field:value})
+        policy("public_inventory",False)
+    prior["tiles"][0]["depth"] = ref
+    prior["tiles"][0]["pack"] = "unknown.pack"
+    policy("public_inventory",False)
     pack.write_bytes(b"test digesT")
     check(False)
 
