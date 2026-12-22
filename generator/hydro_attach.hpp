@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <set>
 using namespace osea::hydro;
 namespace {
 std::string digest(std::span<const std::uint8_t> bytes) {
@@ -49,6 +50,7 @@ void attachTiles(const fs::path& index, Produce produce, const Layers* targets=n
     verifyAndRemoveGeneration(catalog);
     // Recompute complete ownership, never append an overlay to an already
     // occupied tile. Reject an incomplete set of co-owners or a survey.
+    std::set<std::string> covered;
     if(!rebuild.empty()) {
         auto& headers=catalog.at("hydrography");
         for(const auto& id:rebuild) {
@@ -66,7 +68,10 @@ void attachTiles(const fs::path& index, Produce produce, const Layers* targets=n
                     removed+=!headers.contains(key);
             } else removed=!headers.contains(d.at("source").get<std::string>());
             check(!removed || removed==total);
-            if(removed) tile.erase("depth");
+            if(removed) {
+                tile.erase("depth");
+                covered.insert(tile.at("id").get<std::string>());
+            }
         }
     }
     const auto dir=index.parent_path();
@@ -113,8 +118,16 @@ void attachTiles(const fs::path& index, Produce produce, const Layers* targets=n
         throw std::runtime_error("Unexpected hydrography target count");
     }
     check(found);
+    // Better grids can cover all of a rebuilt source, which then has no tile
+    // or header left. The cells it supplied must still have depth.
+    for(const auto& tile:catalog.at("tiles")) {
+        const auto id=tile.at("id").get<std::string>();
+        if(covered.contains(id) && !tile.contains("depth"))
+            throw std::runtime_error("Rebuilt models lost depth in "+id);
+    }
     for(const auto& id:rebuild)
-        check(catalog.at("hydrography").contains(id.get<std::string>()));
+        if(!catalog.at("hydrography").contains(id.get<std::string>()))
+            std::cerr<<"Superseded depth source "<<id.get<std::string>()<<'\n';
     catalog["generation"]=digest(catalog.dump()+"\n");
     const auto text=catalog.dump()+"\n";
     save(dir/(digest(text)+".catalog.json"),text);

@@ -173,4 +173,44 @@ int main() {
     check(westLines.shapes.at(0).attributes.at("VALDCO")=="40");
     check(westLines.shapes[0].paths[0].back()==eastLines.shapes[0].paths[0].front());
     check(decode(encode(westLines))==westLines);
+
+    // A better grid may cover a rebuilt source completely. The source then
+    // leaves the catalog, but no cell it supplied may lose its depth. The new
+    // owner also has a registered datum longer than 48 bytes.
+    const fs::path root=fs::temp_directory_path()/"osea-superseded-depth",index=root/"catalog.json";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    const std::string pack=std::string(64,'d')+".pack",cell="b3_1150000000_-325000000.osea";
+    const std::string neighbour="b3_1150000000_-312500000.osea";
+    const Box bounds{115,-32.5,116.25,-31.25},beside{115,-31.25,116.25,-30};
+    auto owner=[&](const std::string& key,const char* datum,const char* sha) {
+        auto block=a;
+        block.source.update({{"dataset",key},{"datum",datum},{"sha256",sha},{"region","australia"},
+            {"navigationSuitable",false},{"processingSha256",std::string(64,'b')}});
+        return Layers::mapped_type{{key,block}};
+    };
+    auto prior=owner("ga-perth-2026","MSL","a8d2b62d9d530042c00d7520e09e57defe6109d00300fa34cf6dbcc40843aeb9");
+    prior.at("ga-perth-2026").source["rasterSha256"]="a4e448f5305a770fb5cddf2538810f85ad7e80f9a5a1a3698d1e4887c4bed79f";
+    const auto better=owner("au-imas-fremantle-shallow","IMAS native composite vertical reference (unspecified)",
+        "de288ab382e3668550cd3030a9a29878a3d8ed999f81a5a1a611d1961289263f");
+    Json fresh={{"format",6},{"schema",6},{"coveragePolicy",3},{"bands",osea::bandTable()},
+        {"assets",{{pack,{{"bytes",128},{"band",3},{"sha256",std::string(64,'d')},{"url",osea::packUrl(bounds,pack)}}}}},
+        {"tiles",Json::array({{{"id",cell},{"pack",pack},{"offset",0},{"length",64},{"features",{1}},
+            {"sha256",std::string(64,'e')},{"bounds",bounds},{"display",bounds}},
+            {{"id",neighbour},{"pack",pack},{"offset",64},{"length",64},{"features",{1}},
+            {"sha256",std::string(64,'f')},{"bounds",beside},{"display",beside}}})}};
+    fresh["generation"]=digest(fresh.dump()+"\n");
+    save(index,fresh.dump()+"\n");
+    attachTiles(index,[&](const std::string&) { return prior; });
+    const Json rebuild={"ga-perth-2026"};
+    std::string lost;
+    try {
+        attachTiles(index,[&](const std::string& id) { return id==cell?Layers::mapped_type{}:better; },nullptr,rebuild);
+    } catch(const std::exception& e) { lost=e.what(); }
+    check(lost.ends_with(cell) && osea::Catalog::open(index).tiles.at(0).depthSource=="ga-perth-2026");
+    attachTiles(index,[&](const std::string&) { return better; },nullptr,rebuild);
+    const auto updated=osea::Catalog::open(index);
+    check(updated.tiles.at(0).depthSource=="au-imas-fremantle-shallow" &&
+          updated.metadata.at("hydrography").size()==1);
+    fs::remove_all(root);
 }
