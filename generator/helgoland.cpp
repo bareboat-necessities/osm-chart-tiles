@@ -1,77 +1,15 @@
-// Keller et al., PANGAEA.972152 and PANGAEA.972153. Historical MSL contours, never soundings.
-#include <osea/hydro.hpp>
-#include <osea/reader.hpp>
-#include <filesystem>
-#include <span>
-#include <gdal_alg.h>
-#include <gdal_priv.h>
-#include <ogrsf_frmts.h>
-#include <openssl/evp.h>
-#include <fstream>
-#include <iostream>
-#include <memory>
-using namespace osea::hydro;
+#include "hydro_attach.hpp"
 namespace {
 constexpr auto sha="3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2";
 constexpr auto syltSha="ce7afa55fb21ad10c131efb714e574ac2b8725939af57c465df1c9c7ec90458c";
-std::string digest(std::span<const std::uint8_t> bytes) {
-    unsigned char hash[32];
-    check(EVP_Digest(bytes.data(),bytes.size(),hash,nullptr,EVP_sha256(),nullptr)==1);
-    std::string text;
-    for (auto b:hash) {
-        text+="0123456789abcdef"[b>>4];
-        text+="0123456789abcdef"[b&15];
-    }
-    return text;
-}
-std::string digest(const std::string& bytes) {
-    return digest({reinterpret_cast<const std::uint8_t*>(bytes.data()),bytes.size()});
-}
-namespace fs = std::filesystem;
-void save(const fs::path& path, const std::string& data) {
-    std::ofstream out(path,std::ios::binary);
-    out.write(data.data(),data.size());
-    out.close();
-    check(bool(out));
-}
-// Only the checksummed HE622 raster can enter this path. Never ingest
-// externally supplied OH6 payloads or copy private evaluation references.
-using Cells = std::map<std::string,Block>;
-void attach(const fs::path& index, const Cells& cells) {
-    osea::Catalog::open(index);
-    auto catalog=Json::parse(std::ifstream(index));
-    check(!catalog.contains("localEvaluation") && !catalog.contains("hydrography"));
-    auto generation=catalog.at("generation");
-    catalog.erase("generation");
-    check(generation==digest(catalog.dump()+"\n"));
-    const auto dir=index.parent_path();
-    size_t found=0;
-    for (auto& tile:catalog.at("tiles")) {
-        check(!tile.contains("depth"));
-        auto it=cells.find(tile.at("id").get<std::string>());
-        if (it==cells.end()) continue;
-        const auto& block=it->second;
-        const auto bytes=encode(block);
-        check(decode(bytes)==block);
-        Bytes pack;
-        varint(pack,bytes.size());
-        pack.insert(pack.end(),bytes.begin(),bytes.end());
-        const auto hash=digest(pack);
+using Cells=std::map<std::string,Block>;
+void attach(const fs::path& path,Cells& cells) {
+    Layers layers;
+    for(auto& [tile,block]:cells) {
         const auto id=block.source.at("sha256")==sha ? "PANGAEA.972152" : "PANGAEA.972153";
-        save(dir/(hash+".depth.pack"),{reinterpret_cast<const char*>(pack.data()),pack.size()});
-        tile["depth"]={{"bytes",pack.size()},{"sha256",hash},{"source",id},{"datum","MSL"}};
-        catalog["hydrography"][id]=block.source;
-        std::cout<<it->first<<" "<<block.shapes.size()<<" contour groups "<<pack.size()<<" bytes\n";
-        ++found;
+        layers[tile].emplace(id,std::move(block));
     }
-    check(found==cells.size());
-    catalog["generation"]=digest(catalog.dump()+"\n");
-    const auto text=catalog.dump()+"\n";
-    save(dir/(digest(text)+".catalog.json"),text);
-    const auto incoming=dir/"helgoland.candidate";
-    save(incoming,text);
-    osea::Catalog::open(incoming);
-    fs::rename(incoming,index);
+    attach(path,layers);
 }
 void verify(const char* file,bool sylt) {
     std::ifstream f(file,std::ios::binary|std::ios::ate);
@@ -149,9 +87,10 @@ Block convert(const char* file,bool sylt) {
 }
 
 int main(int argc,char**argv) try {
-    const bool attachBoth=argc==5 && std::string_view(argv[2])=="--attach";
+    const bool preview=argc==5 && std::string_view(argv[2])=="--preview";
+    const bool attachBoth=preview || (argc==5 && std::string_view(argv[2])=="--attach");
     if(argc!=3 && !attachBoth)
-        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh6 | --attach catalog.json Sylt.tif)");
+        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh6 | [--attach|--preview] catalog.json Sylt.tif)");
     auto block=convert(argv[1],false);
     if (attachBoth) {
         Cells cells;
@@ -200,6 +139,27 @@ int main(int argc,char**argv) try {
                 groups[n-1].paths.push_back(std::move(shape.paths.front()));
             }
             cell->shapes=std::move(groups);
+        }
+        if (preview) {
+            // A PR can compare a progressive snapshot before the North Sea
+            // region arrives. Exercise both conversions but never emit a
+            // partial HE622 set or excuse a missing band for a present cell.
+            const auto catalog=Json::parse(std::ifstream(argv[3]));
+            if (catalog.at("progress").at("complete")==false) {
+                const auto& regions=catalog.at("sourceRegions");
+                check(regions.is_object());
+                bool pending=false;
+                for (const auto& [tile,cell]:cells) {
+                    if (regions.contains(tile.substr(3))) continue;
+                    std::cerr<<"::warning::HE622 preview awaiting source cell "<<tile.substr(3)<<'\n';
+                    pending=true;
+                }
+                if (pending) {
+                    for (const auto& entry:cells) check(decode(encode(entry.second))==entry.second);
+                    std::cerr<<"Comparing geography only until all HE622 cells are available\n";
+                    return 0;
+                }
+            }
         }
         attach(argv[3],cells);
         return 0;

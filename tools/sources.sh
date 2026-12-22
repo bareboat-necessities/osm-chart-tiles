@@ -165,6 +165,7 @@ restore() {
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     case "$1" in
         surface) surface "$2" ;;
+        depth) fetch "$2" "$3" "" 5368709120 ;;
         geography) geography "$2" ;;
         extract)
             expected=$(jq -r --arg name "$3" 'if .supplemental.name==$name then .supplemental.sha256 else "" end' "$2")
@@ -194,6 +195,6 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
             done
             if [[ ${#regions[@]} == 0 ]]; then mapfile -t regions < <(jq -r '.regions|keys[]' "$config/europe.json"); fi
             for region in "${regions[@]}"; do freeze "$cache" "$out" "$region" "$refresh"; done ;;
-        *) echo 'Expected freeze, surface, extract, grid or restore' >&2; exit 1 ;;
+        *) echo 'Expected freeze, surface, extract, grid, depth or restore' >&2; exit 1 ;;
     esac
 fi

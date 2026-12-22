@@ -151,3 +151,18 @@ Each tile carries four `seams` hashes named W, E, S and N. Each hashes five orde
 ## Regional transitions
 
 Read the ordered source IDs in `sourceOrder`. A new inland coverage plan appends entries, keeping existing ordinals. For a retained region the fields `mapping`, `bindingIndex` and `scamin` under its source record override the catalogue defaults until replacement. Input metadata and hashes in its `revisions` object override the corresponding source inventory entry. The geographic plan has separate inland and coastal index hashes.
+
+## Independent depth data
+
+A physical tile may carry a depth object with bytes, sha256 and the source
+and datum of a single origin. For a partitioned tile the sources object
+maps each contributing dataset ID to its native datum. Exactly one of those
+representations applies according to cardinality. The blocks retain individual
+headers and may never span a datum boundary. Each tile references one
+immutable SHA-256.depth.pack alongside its geographic pack. The existing OH6
+wire codec is unchanged. Band 4 shares its pack with the Harbor view.
+The generated reader rules limit each modeled source by region, digest,
+datum and band. Modeled companions are limited to 4 MiB per physical tile
+at catalog admission and verification. Survey packs retain the 128 MiB limit.
+Catalog hydrography records include processingSha256 and
+the reviewed source digest, separately from the OSM slice digest.

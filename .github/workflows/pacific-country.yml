@@ -8,6 +8,7 @@ on:
 permissions:
   contents: read
 env:
+  OSEA_REFRESH_BATHYMETRY: ${{ github.event.inputs.refresh_depth || 'false' }}
   COUNTRY: ${{ inputs.country }}
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
@@ -28,6 +29,7 @@ jobs:
         run: |
           bash tools/pacific.sh "$COUNTRY" plan
           install -m755 build/osea-inspect public-inspect
+          install -m755 build/generator/osea-bathymetry .
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.country }}-plan
@@ -36,6 +38,7 @@ jobs:
             osea-translate
             osea-inspect
             public-inspect
+            osea-bathymetry
           retention-days: 7
           overwrite: true
   route:
@@ -63,7 +66,7 @@ jobs:
       country: ${{ inputs.country }}
       sources: ${{ needs.route.outputs.retry }}
       attempt: 2
-  last-try:
+  third:
     needs: retry
     if: needs.retry.outputs.retry != '[]'
     permissions:
@@ -74,13 +77,39 @@ jobs:
       country: ${{ inputs.country }}
       sources: ${{ needs.retry.outputs.retry }}
       attempt: 3
+  fourth:
+    needs: third
+    if: needs.third.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.third.outputs.retry }}
+      attempt: 4
+  last-try:
+    needs: fourth
+    if: needs.fourth.outputs.retry != '[]'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/pacific-route.yml
+    with:
+      country: ${{ inputs.country }}
+      sources: ${{ needs.fourth.outputs.retry }}
+      attempt: 5
+      final_attempt: true
   build:
-    needs: [plan, route, retry, last-try]
-    # Skipped retries mean every extract was downloaded earlier.
+    needs: [plan, route, retry, third, fourth, last-try]
+    # Accept only an explicit empty retry list or a successful final attempt.
+    # A failed or skipped required wave must never reach chart generation.
     if: >-
       !cancelled() && needs.route.result == 'success' &&
-      contains(fromJSON('["success","skipped"]'), needs.retry.result) &&
-      contains(fromJSON('["success","skipped"]'), needs.last-try.result)
+      (needs.route.outputs.retry == '[]' || needs.retry.result == 'success' &&
+      (needs.retry.outputs.retry == '[]' || needs.third.result == 'success' &&
+      (needs.third.outputs.retry == '[]' || needs.fourth.result == 'success' &&
+      (needs.fourth.outputs.retry == '[]' || needs.last-try.result == 'success'))))
     permissions:
       actions: read
       contents: read
@@ -176,8 +205,14 @@ jobs:
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
       - run: |
           bash tools/native-runtime.sh
-          chmod +x public-inspect
-          bash tools/check-native.sh ./public-inspect
+          chmod +x public-inspect osea-bathymetry
+          bash tools/check-native.sh ./public-inspect ./osea-bathymetry
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gdal
+      - uses: actions/cache@v4
+        with:
+          path: cache/depth
+          key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
       - run: bash tools/pacific.sh "$COUNTRY" publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -217,8 +252,14 @@ jobs:
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
       - run: |
           bash tools/native-runtime.sh
-          chmod +x public-inspect
-          bash tools/check-native.sh ./public-inspect
+          chmod +x public-inspect osea-bathymetry
+          bash tools/check-native.sh ./public-inspect ./osea-bathymetry
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-gdal
+      - uses: actions/cache@v4
+        with:
+          path: cache/depth
+          key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
       - run: bash tools/pacific.sh "$COUNTRY" candidate
       - uses: actions/upload-artifact@v4
         with:

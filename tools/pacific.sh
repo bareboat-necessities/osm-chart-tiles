@@ -64,6 +64,11 @@ case "$2" in
         "$exe" validate working/catalog.json
         "$exe" bands working cache charts 4
         next=charts/catalog.json
+        python3 tools/depth-rules.py --check
+        args=()
+        if [[ ${OSEA_REFRESH_BATHYMETRY:-false} == true ]]; then args+=(--refresh); fi
+        /usr/bin/python3 tools/bathymetry.py "$market" "$next" "${args[@]}"
+        python3 tools/check-depth.py "$market" "$next" --files
         ./public-inspect "$next" --verify
         frozen_coverage > "$state/frozen"
         check_bands "$state/frozen" "$next"
@@ -71,8 +76,11 @@ case "$2" in
             .progress.complete and .progress.pending==[] and
             .sourceCellCount==$floor[0].sourceCellCount and
             all(.coverageEvidence[];has("missingReferences"))' "$next" >/dev/null
-        total=$(( $(stat -c %s "$next") + $(jq -er '[.assets[].bytes]|add' "$next") ))
+        total=$(( $(stat -c %s "$next") + $(jq -er '([.assets[].bytes]|add)+([.tiles[].depth.bytes//0]|add)' "$next") ))
         echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+        if ((total >= 200000000)); then
+            echo "::warning::Combined OSEA download exceeds the 200 MB engineering target"
+        fi
         ((total <= 900000000))
         bash tools/coverage-report.sh "$next" > validation.json
         if [[ $2 == candidate ]]; then exit 0; fi
