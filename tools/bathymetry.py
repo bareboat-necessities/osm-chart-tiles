@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -41,13 +42,15 @@ def validate(path, record):
                 raise ValueError("Unexpected projected elevation window")
         elif lat:
             expected = (x, 1/960, 0, north, 0, -1/960)
+            nodata = band.GetNoDataValue()
             if (width != round((east-x)*960) or height != round((north-y)*960) or
                     ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
                     ds.GetMetadataItem("NC_GLOBAL#grid_mapping_epsg_code") != "EPSG:4326" or
                     band.GetMetadataItem("long_name") != "Elevation relative to Lowest Astronomical Tide datum" or
                     band.GetUnitType() != "m" or
+                    record["noData"] != "NaN" or nodata is None or not math.isnan(nodata) or
                     any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
-                raise ValueError("Unexpected EMODnet grid or vertical reference")
+                raise ValueError("Unexpected EMODnet grid, vertical reference or missing-data marker")
         elif record["hashDomain"] == "north-first elevation int16le":
             expected = (x, 1/240, 0, north+1/240, 0, -1/240)
             if (width != (east-x)*240+1 or height != (north-y)*240+1 or
