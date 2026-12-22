@@ -266,18 +266,32 @@ unchanged_bands() {
     verify_inventory "$state/live" || return 1
     require_current_input "$input"
 }
-# Check the already-published asset inventory independently of the
-# reader's band table. Only new candidates go through the current decoder.
+# Every candidate and every reuse receipt must satisfy current source policy.
 public_assets() {
     local active=$1
     python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" "$market" "$active" || return 1
+    public_inventory "$active"
+}
+# A digest-pinned previous release is a coverage and storage baseline only.
+# Its source edition may have been replaced in the current registry.
+public_inventory() {
+    local active=$1
     # Never use unchecked strings as release tags or file paths. Only v6
     # regional packs and the immutable catalog belong in this inventory.
     jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
+        . as $catalog |
         (.profile | contains("Not for navigation")) and
         (.attribution | contains("© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright")) and
-        (.localEvaluation != true) and .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
+        (.tiles | type=="array") and
+        (all(.tiles[];
+            .pack as $pack | ($catalog.assets | has($pack)) and
+            (if has("depth") then
+                (.depth.sha256 | type=="string" and test("^[a-f0-9]{64}$")) and
+                (.depth.bytes | type=="number" and .==floor and .>0 and .<=4194304)
+             else true end))) and
+        (.localEvaluation | not) and .format==6 and .schema==6 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
+            (.value.bytes | type=="number" and .==floor and .>0) and
             .key == (.value.sha256 + ".pack") and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
             ($tag | test("^tiles-"+$market+"-v6-[ns][0-9]+-[ew][0-9]+$")) and
@@ -305,7 +319,7 @@ publication_baseline() {
         local sha
         sha=$(hash_file "$state/active.json")
         matches "$catalog_tag" "$sha.catalog.json" "$sha" || return 1
-        public_assets "$state/active.json" || return 1
+        public_inventory "$state/active.json" || return 1
         catalog_references "$state/active.json" > "$state/live"
     else
         frozen_coverage > "$state/active.json"
