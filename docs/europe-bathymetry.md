@@ -22,8 +22,10 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 | Fehmarn Belt | [Mohrmann & Kampmeier (2021)](https://doi.org/10.1594/PANGAEA.938628), CC BY 4.0, small reprojected research survey strip, unknown vertical datum. Context only, not a harbor survey. |
 | EMODnet HR | Inventory only. Intersect footprints with retained cells, group by download URL and review individual metadata, rights, datum and achievable resolution before enabling. Use --snapshot with saved WFS GeoJSON to reproduce an inventory. |
 | BSBD | Excluded due to electronic display restrictions. |
-| Traficom, Danish DDM50, Spanish MBAR24 | Excluded pending clearance of product-specific usage restrictions. |
-| ICGC Catalonia | Candidate vector input, generally CC BY 4.0; feature queries returned attributes but null geometry in December 2026, and the technical specification download failed. Excluded. |
+| Traficom | Excluded. The official limited hydrographic-data license requires a publication permit and bars commercial and navigational use; a warning does not grant broader redistribution rights. |
+| Danish DDM50 v2 | Rights are suitable for OSEA's attributed non-navigation derivative. Official metadata records 50 m, EPSG:3034 and DKMSL(2022), but the current Download API requires a private account key and returns temporary job URLs. Excluded until a reproducible official file and digest can be acquired by publication CI. |
+| Spanish MBAR24 | Excluded because the official CC BY-NC 4.0 license and registration/purpose acceptance would impose a noncommercial restriction on downstream OSEA use. |
+| ICGC Catalonia | Eligible CC BY 4.0 1 m topobathymetry in ETRS89 with EGM08D595 orthometric heights. The official COG endpoint returned 503 during review, so no unverified substitute or invented digest was admitted. |
 | German Baltic DTM 10 m | [Official source metadata](https://gdi.bsh.de/de/metadata/Digital-Terain-Model-of-the-Baltic-Sea-10-m.xml) grants CC BY 4.0 but prohibits navigational use. Context only, Coastal and shared Approach/Harbor, unknown native vertical reference retained. Sampled on 6000 samples/degree in detail, roughly 11–19 m at Baltic latitudes. Only valid pixels displace the 50 m or EMODnet layers. |
 | Gulf of Lions (2003) | CC BY 3.0 shapefiles have no coordinate reference system declaration or verified vertical datum. Excluded. |
 | Other national and regional models | Disabled pending source, rights and quality checks. |

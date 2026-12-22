@@ -187,6 +187,23 @@ with tempfile.TemporaryDirectory() as tmp:
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()
 
+    args.market = "australia"
+    args.local_evaluation = False
+    standard = queued()
+    ausseabed = [s for s in registry if s["switch"] == "AU_AUSSEABED"]
+    assert standard - queued(OSEA_ENABLE_AU_AUSSEABED="OFF") == {
+        s["dataset"] for s in ausseabed
+    }
+    carnarvon = [s for s in ausseabed
+                 if s["dataset"].startswith("au-carnarvon-shelf-2008-")]
+    assert len(carnarvon) == 6
+    assert len({s["sha256"] for s in carnarvon}) == 1
+    assert len({s["member"] for s in carnarvon}) == 6
+    assert len({s["rasterSha256"] for s in carnarvon}) == 6
+    assert all(s["datum"].startswith("MSL") and s["validFootprint"] and
+               s["nativeResolutionMetres"] == 3 and
+               "No soundings" in s["changes"] for s in carnarvon)
+
 if os.name == "posix":
     import fcntl
     import sys
