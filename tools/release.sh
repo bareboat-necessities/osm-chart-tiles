@@ -349,19 +349,32 @@ baseline() {
 }
 write_asset() {
     local tag=$1 path=$2 key=${2##*/} h args=() pause id
-    h=$(hash_file "$path")
+    h=$(hash_file "$path") || return 1
     if [[ $tag == "$catalog_tag" && $key == catalog.json ]]; then
         args=(--clobber)
     else
-        [[ $key == "$h".* ]]
+        [[ $key == "$h".* ]] || return 1
     fi
     for pause in 1 3 8 16; do
         if matches "$tag" "$key" "$h"; then return 0; fi
         if [[ $key != catalog.json ]] && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
-            # Never replace a finished immutable upload.
-            if ! id=$(jq -er --arg k "$key" '.[$k]|select(.state=="starter" and .size==0)|.id' "$state/assets/$tag"); then
+            # An interrupted upload can reserve the full Content-Length.
+            # Recheck the exact asset before removing a digestless starter.
+            local bytes=0
+            if [[ $market == europe && $catalog_tag == "$public_tag" ]]; then
+                bytes=$(stat -c%s "$path") || return 1
+            fi
+            if ! id=$(jq -er --arg k "$key" --argjson bytes "$bytes" '
+                .[$k] | select(.state=="starter" and .digest==null and
+                    (.size==0 or .size==$bytes)) | .id' "$state/assets/$tag"); then
                 echo "Refusing to replace immutable $tag/$key (expected sha256:$h)" >&2
                 jq --arg k "$key" '.[$k]' "$state/assets/$tag" >&2
+                return 1
+            fi
+            if [[ ! $id =~ ^[0-9]+$ ]] || ! api "releases/assets/$id" |
+                jq -e --arg k "$key" --slurpfile cached "$state/assets/$tag" '
+                    .name==$k and {id,state,size,digest}==$cached[0][$k]' >/dev/null; then
+                echo "Could not confirm interrupted upload for $tag/$key" >&2
                 return 1
             fi
             api "releases/assets/$id" --method DELETE || return 1

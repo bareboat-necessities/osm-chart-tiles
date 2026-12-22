@@ -307,7 +307,36 @@ publish_snapshot "$root/result"
         if stage_release "$tag" "$root/files" 2>"$root/error"; then exit 1; fi
         grep -Eq "release.sh:[0-9]+ in stage_release [(]inventory $tag[)]" "$root/error"
     )
+    inventory "$tag"
     first=$(head -1 "$root/uploads")
+    # GitHub can reserve the final byte count before accepting any content.
+    # Only an unfinished upload without a digest may be removed, and its
+    # individual asset record must still agree with the cached inventory.
+    (
+        key=${first#*/}
+        path=$root/files/$key
+        id=$(stat -c%i "$remote/$first")
+        bytes=$(stat -c%s "$path")
+        jq --arg k "$key" '.[$k] |= (.state="starter" | .digest=null)' \
+            "$state/assets/$tag" > "$root/reserved"
+        cp "$root/reserved" "$state/assets/$tag"
+        api() {
+            if [[ $1 == "releases/assets/$id" && $# == 1 ]]; then
+                jq --arg k "$key" '.[$k]+{name:$k}' "$root/current"
+            else
+                mock_gh api "repos/$repo/$1" "${@:2}"
+            fi
+        }
+        for change in '.state="uploaded"' '.digest="sha256:unexpected"' '.size+=1' '.id+=1'; do
+            jq --arg k "$key" ".[\$k] |= ($change)" "$root/reserved" > "$root/current"
+            reject write_asset "$tag" "$path"
+            [[ $(stat -c%i "$remote/$first") == "$id" ]]
+        done
+        cp "$root/reserved" "$root/current"
+        write_asset "$tag" "$path"
+        verify_inventory "$state/next"
+        [[ $(wc -l < "$root/uploads") == 36 && $(stat -c%s "$remote/$first") == "$bytes" ]]
+    )
     echo broken > "$remote/$first"
     inventory "$tag"
     reject stage_release "$tag" "$root/files"
