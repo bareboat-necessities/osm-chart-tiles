@@ -16,7 +16,7 @@ else
     ubuntu_apt update -qq
     ubuntu_build_packages
 fi
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DOSEA_DEPTH_TEST_PYTHON=/usr/bin/python3
 cmake --build build --parallel 3
 install -m 755 build/generator/osea-translate .
 install -m 755 build/osea-source-inspect ./osea-inspect

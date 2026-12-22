@@ -57,6 +57,7 @@ if(BUILD_TESTING)
   add_test(NAME depth-registry COMMAND python3 ${PROJECT_SOURCE_DIR}/tools/depth-rules.py --check)
   set_tests_properties(depth-registry PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 
-  add_test(NAME depth-policy COMMAND python3 tests/depth-policy.py)
+  find_program(OSEA_DEPTH_TEST_PYTHON NAMES python3 HINTS /usr/bin REQUIRED)
+  add_test(NAME depth-policy COMMAND ${OSEA_DEPTH_TEST_PYTHON} tests/depth-policy.py)
   set_tests_properties(depth-policy PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
 endif()

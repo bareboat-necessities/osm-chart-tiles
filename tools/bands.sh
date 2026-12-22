@@ -155,11 +155,11 @@ compare|publish)
     jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |
         "Group \($a[.[0].pack].band) · \(length) slices · \(map(.features|length)|add) views · \(map(.length)|add) bytes"' "$next" |
         tee -a "$GITHUB_STEP_SUMMARY"
-    bash tools/coverage-report.sh "$next" > charts/validation.json
+    bash tools/coverage-report.sh "$next" | python3 tools/depth-report.py europe "$next" > charts/validation.json
     {
         echo "### Public v6 validation"
         echo '```json'
-        cat charts/validation.json
+        jq 'del(.bathymetry.priorityAreaCells,.bathymetry.sourceTileCounts)' charts/validation.json
         echo '```'
     } | tee -a "$GITHUB_STEP_SUMMARY"
     if [[ $1 == compare ]]; then

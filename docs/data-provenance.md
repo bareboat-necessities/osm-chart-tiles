@@ -90,3 +90,7 @@ IDs, verify that the released BBN reader and the current installer accept
 the candidate. Older readers reject the entire catalog and require an
 upgrade. For a rebuild of the same working snapshot, replay must reproduce
 the old catalog byte for byte even when only processing fingerprints change.
+
+Additional Australian sources (exact archive/member digests and dataset links in [the registry](../config/bathymetry.json)): Port Phillip drift algae, two tie-lines and Portsea Hole (Deakin University, CC BY 4.0, EGM2008); Cockburn Sound and two Rottnest grids (GA/CSIRO, CC BY 4.0, EGM2008); distinct Northern GBR research tracks (JCU/SOI/GA, CC BY 4.0, MSL); Moreton approaches and Gulf St Vincent North (AHO/GA, explicit CC BY 4.0 for the released 30 m MSL SDTP members only). All are historical contextual rasters with separate valid footprints and datums; no original sounding records or separately restricted high-resolution inputs.
+
+[TrilaWatt](https://doi.org/10.48437/366eab-3640c8), Milbradt and Pineda / BAW, CC BY 4.0: annual 10 m modeled topography for Germany and the Netherlands (2021) and Denmark (2020), separate verified GeoTIFFs in ETRS89 UTM32 with DHHN2016 heights. Historical contextual depiction, not chart datum, with no individual sounding extraction. The NIED native-window inventory now includes Yaeyama, Miyako, Amami, Nagasaki west, Koshikijima and northern Ryukyu as well as Okinawa.

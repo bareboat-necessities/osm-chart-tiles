@@ -3,7 +3,7 @@ so hash the elevation plane in north-first little-endian order after checking
 its spatial reference, sign, units and grid alignment.
 """
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
@@ -16,6 +16,19 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "config/bathymetry.json"
+
+
+@contextmanager
+def gdal_options(gdal, options):
+    """Use the GDAL 3.8 Python API shipped by Ubuntu 24.04."""
+    previous = {key: gdal.GetConfigOption(key) for key in options}
+    try:
+        for key, value in options.items():
+            gdal.SetConfigOption(key, value)
+        yield
+    finally:
+        for key, value in previous.items():
+            gdal.SetConfigOption(key, value)
 
 
 def validate(path, record):
@@ -165,7 +178,7 @@ def fetch_window(source, path):
     left, top, cols, rows = source["projectedWindow"]
     if not source["url"].startswith("https://") or min(cols, rows) <= 0 or cols*rows > 25000000:
         raise ValueError("Invalid raster window")
-    with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
+    with gdal_options(gdal, {"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
                               "GDAL_HTTP_MULTIRANGE":"SERIAL",
                               "GDAL_HTTP_MAX_RETRY":"2","GDAL_HTTP_TIMEOUT":"90"}):
         ds = gdal.Translate(str(path), "/vsicurl/" + source["url"],
@@ -194,7 +207,7 @@ def whole_japan_window(source, path):
         raise ValueError("WholeJapan sample limit exceeded")
     def open_var(name):
         return gdal.Open('HDF5:"/vsicurl/'+source["url"]+'"://'+name)
-    with gdal.config_options({"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
+    with gdal_options(gdal, {"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR",
                               "GDAL_HTTP_TIMEOUT":"90","GDAL_HTTP_MAX_RETRY":"2"}):
         x,y=open_var("x").ReadAsArray()[0],open_var("y").ReadAsArray()[0]
         if (x.shape!=(68401,) or y.shape!=(52201,) or
@@ -459,8 +472,8 @@ def generate(args, work):
     # Prefer regional and local grids over broad contextual fallbacks.
     # Within an input group retain the reviewed source order; different
     # vertical datums remain independent, never blended.
-    priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":1,
-                "DE_BAW_TRAVE":0, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
+    priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":0,
+                "DE_BAW_TRAVE":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
                 "EMODNET":4, "GEBCO_FALLBACK":5}
     sources.sort(key=lambda s:priority.get(s["switch"], 0))
     rebuild = []

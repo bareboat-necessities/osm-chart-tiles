@@ -171,6 +171,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all(s["validFootprint"] and s["datum"]=="DHHN2016 (EPSG:7837)" for s in bsh)
     assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
     assert standard - queued(OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF")=={"de-bsh-baltic-10m"}
+    assert standard - queued(OSEA_ENABLE_EU_TRILAWATT="OFF")=={s["dataset"] for s in registry if s["switch"]=="EU_TRILAWATT"}
     grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
     assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
     assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
@@ -180,7 +181,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for other in grids[:i]:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
-    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_EU_TRILAWATT="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
                   OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
@@ -305,7 +306,7 @@ else:
             raise AssertionError("Accepted a shifted or altered elevation window")
         # Same samples, georeference and NoData, but a second validity plane
         # could silently remove all coverage during GDALReprojectImage.
-        with gdal.config_option("GDAL_TIFF_INTERNAL_MASK","YES"):
+        with runpy.run_path("tools/bathymetry.py")["gdal_options"](gdal, {"GDAL_TIFF_INTERNAL_MASK":"YES"}):
             ds = gdal.Open(str(path),gdal.GA_Update)
             ds.CreateMaskBand(gdal.GMF_PER_DATASET)
             ds.GetRasterBand(1).GetMaskBand().Fill(0)
@@ -469,3 +470,15 @@ with tempfile.TemporaryDirectory() as d:
         pass
     else:
         raise AssertionError("WholeJapan node registration not validated")
+
+# Report source coverage by physical owner and both logical detail bands.
+report = runpy.run_path("tools/depth-report.py")["report"]
+fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],
+        "tiles":[{"id":"b4_1512500000_-340000000.osea","features":[2,3],
+                  "depth":{"source":"au-sydney-harbour-2004","datum":"EGM2008",
+                           "bytes":35,"sha256":"a"*64}}]}
+evidence=report(fake,"australia",registry)
+assert evidence["depthBytes"]==35 and evidence["uniqueDepthPacks"]==1
+assert evidence["logicalBands"]["4"]["tiles"]==evidence["logicalBands"]["5"]["tiles"]==1
+assert evidence["logicalBands"]["3"]["tiles"]==0
+assert evidence["priorityAreaCells"]["Sydney Harbour"]["4"]==evidence["priorityAreaCells"]["Sydney Harbour"]["5"]
