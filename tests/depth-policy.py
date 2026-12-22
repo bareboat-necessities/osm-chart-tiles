@@ -207,6 +207,11 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all(s["datum"].startswith("MSL") and s["validFootprint"] and
                s["nativeResolutionMetres"] == 3 and
                "No soundings" in s["changes"] for s in carnarvon)
+    nsw = [s for s in ausseabed if s["dataset"].startswith("au-nsw-")]
+    assert len(nsw) == 5 and {s["datum"] for s in nsw} == {"AHD"}
+    assert sum("xyzFile" in s for s in nsw) == 4
+    assert all(s["validFootprint"] and not s["navigationSuitable"] and
+               "soundings" in s["changes"].lower() for s in nsw)
 
 if os.name == "posix":
     import fcntl
@@ -515,6 +520,35 @@ with tempfile.TemporaryDirectory() as d:
         pass
     else:
         raise AssertionError("Changed ESRI-ASCII member accepted")
+
+# Direct public XYZ products are hashed as delivered and rasterized on their
+# declared pixel-center lattice. Sparse cells remain missing; no interpolation
+# or conversion to conventional sounding points is allowed.
+xyz_file = generate.__globals__["xyz_file_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    path=root/"grid.xyz"
+    raw=b"0.5 1.5 -5\n0.5 0.5 -9\n1.5 0.5 -10\n"
+    path.write_bytes(raw)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:32756",
+         "hashDomain":"XYZ","sha256":hashlib.sha256(raw).hexdigest(),
+         "xyzFile":{"origin":[.5,.5],"size":[2,2],"step":1,
+                    "pointCount":3,"negativeOnly":True}}
+    validate(path,src)
+    ds=gdal.Open(str(xyz_file(path,src,root)))
+    assert ds.GetGeoTransform()==(0,1,0,2,0,-1)
+    values=ds.ReadAsArray()
+    assert values[0,0]==-5 and values[1,0]==-9 and values[1,1]==-10
+    assert math.isnan(values[0,1])
+    ds=None
+    for bad in (b"0.6 1.5 -5\n",b"0.5 1.5 0\n",raw+raw.splitlines(keepends=True)[0]):
+        path.write_bytes(bad)
+        try:
+            xyz_file(path,src,root)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid direct XYZ lattice accepted")
 
 # The WholeJapan window digest is over the native north-first plane. Both
 # the horizontal CRS and node registration are part of its trust boundary.

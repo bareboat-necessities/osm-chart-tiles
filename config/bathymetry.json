@@ -687,6 +687,333 @@
     "wholeJapanWindow": true
   },
   {
+    "dataset": "au-nsw-middle-harbour-2015",
+    "region": "australia",
+    "source": "NSW Office of Environment and Heritage; Australian Ocean Data Network",
+    "edition": "Middle Harbour Sydney, 13 February 2015, FV02",
+    "survey": "GeoAcoustics GeoSwath 125 kHz swath survey; delivered 1 m bathymetry grid",
+    "datum": "AHD",
+    "horizontalDatum": "EPSG:32756",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 1 m swath-bathymetry grid with sparse valid footprint; processed model values, not individual soundings",
+    "noData": -9999,
+    "sign": -1,
+    "bounds": [
+      151.212029,
+      -33.822074,
+      151.291822,
+      -33.776718
+    ],
+    "sha256": "142dce526a30cc1b646af07775334725a9a320175d3ae05350af0aafd6cdcfef",
+    "hashDomain": "GeoTIFF",
+    "url": "https://imos-data.s3.ap-southeast-2.amazonaws.com/NSW-OEH/Multi-beam/2015/20150213_MiddleHarbourSydney/NSWOEH_20150213_MiddleHarbourSydney_MB_BTYGRD001R2S_W84Z56AHD_FLD744_20150615_FV02.tif",
+    "doi": "https://portal.aodn.org.au/search?uuid=60160b01-8ffc-45ce-a6f4-ee70ce391ec6",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed historical research grid. Not for navigation.",
+    "changes": "Use the pinned numeric Float32 GeoTIFF, preserve AHD, retain NoData holes and derive contextual contours and areas. No soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "nativeResolutionMetres": 1,
+    "resolutionMetres": 1,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "au-nsw-bouddi-hawkesbury-2015",
+    "region": "australia",
+    "source": "NSW Office of Environment and Heritage; Australian Ocean Data Network",
+    "edition": "Bouddi and Hawkesbury, 4, 5 and 16 June 2015, FV02",
+    "survey": "GeoAcoustics GeoSwath 125 kHz swath survey; delivered sparse 2 m XYZ bathymetry grid",
+    "datum": "AHD",
+    "horizontalDatum": "EPSG:32756",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m weighted swath-bathymetry grid; small documented sound-velocity and nadir artifacts; processed model values, not individual soundings",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      151.365377,
+      -33.571416,
+      151.439033,
+      -33.521032
+    ],
+    "sha256": "e5740f61b89fd93313cba470761c902916f24af657c97d3ca948039de12996ff",
+    "hashDomain": "XYZ",
+    "url": "https://imos-data.s3.ap-southeast-2.amazonaws.com/NSW-OEH/Multi-beam/2015/20150615_BoudiiBoudiiHawkesbury/NSWOEH_20150615_BoudiiBoudiiHawkesbury_MB_BTYGRD002GSS_W84Z56AHD_FLD744_20160510_FV02.xyz",
+    "doi": "https://portal.aodn.org.au/search?uuid=60160b01-8ffc-45ce-a6f4-ee70ce391ec6",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed historical research grid. Not for navigation.",
+    "changes": "Validate and rasterize only original 2 m XYZ lattice nodes, preserve AHD and holes, then derive contextual contours and areas. No interpolation or soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "xyzFile": {
+      "origin": [
+        348283.545,
+        6284271.23
+      ],
+      "size": [
+        3378,
+        2742
+      ],
+      "step": 2,
+      "pointCount": 3011075,
+      "negativeOnly": true
+    },
+    "nativeResolutionMetres": 2,
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "au-nsw-north-head-2014",
+    "region": "australia",
+    "source": "NSW Office of Environment and Heritage; Australian Ocean Data Network",
+    "edition": "North Head Sydney, March 2014, FV02",
+    "survey": "GeoAcoustics GeoSwath 125 kHz swath survey; delivered sparse 2 m XYZ bathymetry grid",
+    "datum": "AHD",
+    "horizontalDatum": "EPSG:32756",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m weighted swath-bathymetry grid with sparse valid footprint; processed model values, not individual soundings",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      151.278829,
+      -33.832402,
+      151.31322,
+      -33.797011
+    ],
+    "sha256": "6a2e8d82f9b14baf28d0bbc8beece10594ac800be85399b176cc6ccef22e5b25",
+    "hashDomain": "XYZ",
+    "url": "https://imos-data.s3.ap-southeast-2.amazonaws.com/NSW-OEH/Multi-beam/2014/20140311_NorthHeadSydney/NSWOEH_20140311_NorthHeadSydney_MB_BTYGRD002GSS_W84Z56AHD_FLD744_20170313_FV02.xyz",
+    "doi": "https://portal.aodn.org.au/search?uuid=60160b01-8ffc-45ce-a6f4-ee70ce391ec6",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed historical research grid. Not for navigation.",
+    "changes": "Validate and rasterize only original 2 m XYZ lattice nodes, preserve AHD and holes, then derive contextual contours and areas. No interpolation or soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "xyzFile": {
+      "origin": [
+        340733.07,
+        6255147.29
+      ],
+      "size": [
+        1560,
+        1937
+      ],
+      "step": 2,
+      "pointCount": 720508,
+      "negativeOnly": true
+    },
+    "nativeResolutionMetres": 2,
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "au-nsw-northern-beaches-south-2014",
+    "region": "australia",
+    "source": "NSW Office of Environment and Heritage; Australian Ocean Data Network",
+    "edition": "Sydney Northern Beaches South, 10–24 April 2014, FV02",
+    "survey": "GeoAcoustics GeoSwath 125 kHz swath survey; delivered sparse 2 m XYZ bathymetry grid",
+    "datum": "AHD",
+    "horizontalDatum": "EPSG:32756",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m weighted swath-bathymetry grid with sparse valid footprint; processed model values, not individual soundings",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      151.290458,
+      -33.820972,
+      151.330149,
+      -33.74115
+    ],
+    "sha256": "3fbed508c651b4dff7ca9c50b7de0e29955e631eb82c9df7c64d20c39f6eddcc",
+    "hashDomain": "XYZ",
+    "url": "https://imos-data.s3.ap-southeast-2.amazonaws.com/NSW-OEH/Multi-beam/2014/20140226_SydneyNorthernBeachesSouth/NSWOEH_20140226_SydneyNorthernBeachesSouth_MB_BTYGRD002GSS_W84Z56AHD_FLD744_20140820_FV02.xyz",
+    "doi": "https://portal.aodn.org.au/search?uuid=60160b01-8ffc-45ce-a6f4-ee70ce391ec6",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed historical research grid. Not for navigation.",
+    "changes": "Validate and rasterize only original 2 m XYZ lattice nodes, preserve AHD and holes, then derive contextual contours and areas. No interpolation or soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "xyzFile": {
+      "origin": [
+        341788.12,
+        6256439.06
+      ],
+      "size": [
+        1766,
+        4398
+      ],
+      "step": 2,
+      "pointCount": 3859617,
+      "negativeOnly": true
+    },
+    "nativeResolutionMetres": 2,
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
+    "dataset": "au-nsw-northern-beaches-north-2014",
+    "region": "australia",
+    "source": "NSW Office of Environment and Heritage; Australian Ocean Data Network",
+    "edition": "Sydney Northern Beaches North, February 2014, FV02",
+    "survey": "GeoAcoustics GeoSwath 125 kHz swath survey; delivered sparse 2 m XYZ bathymetry grid",
+    "datum": "AHD",
+    "horizontalDatum": "EPSG:32756",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "Historical 2 m weighted swath-bathymetry grid with sparse valid footprint; processed model values, not individual soundings",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      151.305416,
+      -33.744288,
+      151.358647,
+      -33.578717
+    ],
+    "sha256": "cd2ac86a242a64e6edff2eaff43b2cfd4a076fe0e966c14c6fa4da9ccd205a55",
+    "hashDomain": "XYZ",
+    "url": "https://imos-data.s3.ap-southeast-2.amazonaws.com/NSW-OEH/Multi-beam/2014/20140213_SydneyNorthernBeachesNorth/NSWOEH_20140213_SydneyNorthernBeachesNorth_MB_BTYGRD002GSS_W84Z56AHD_FLD744_20140618_FV02.xyz",
+    "doi": "https://portal.aodn.org.au/search?uuid=60160b01-8ffc-45ce-a6f4-ee70ce391ec6",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed historical research grid. Not for navigation.",
+    "changes": "Validate and rasterize only original 2 m XYZ lattice nodes, preserve AHD and holes, then derive contextual contours and areas. No interpolation or soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "xyzFile": {
+      "origin": [
+        343032.44,
+        6264982.79
+      ],
+      "size": [
+        2321,
+        9145
+      ],
+      "step": 2,
+      "pointCount": 6473246,
+      "negativeOnly": true
+    },
+    "nativeResolutionMetres": 2,
+    "resolutionMetres": 2,
+    "detailDensity": 8000,
+    "validFootprint": true
+  },
+  {
     "dataset": "au-hobart-reference-site1-2023",
     "region": "australia",
     "source": "Commonwealth of Australia (Australian Hydrographic Office) 2023; Geoscience Australia / AusSeabed",

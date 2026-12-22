@@ -32,7 +32,7 @@ def gdal_options(gdal, options):
 
 
 def validate(path, record):
-    if record["hashDomain"] in ("zip","7z","GMT classic NetCDF","GeoTIFF","NetCDF"):
+    if record["hashDomain"] in ("zip","7z","GMT classic NetCDF","GeoTIFF","NetCDF","XYZ"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
     else:
@@ -436,6 +436,65 @@ def xyz_grid(path, source, work):
     return out
 
 
+def xyz_file_grid(path, source, work):
+    """Rasterize a pinned sparse XYZ lattice without interpolating its gaps."""
+    from itertools import islice
+    import numpy as np
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    spec = source["xyzFile"]
+    left, bottom = spec["origin"]
+    width, height = spec["size"]
+    step = spec["step"]
+    point_count = spec["pointCount"]
+    if (type(width) is not int or type(height) is not int or
+            type(point_count) is not int or not (1 <= step <= 100) or
+            min(width, height, point_count) <= 0 or width*height > 25000000 or
+            point_count > width*height):
+        raise ValueError("Invalid direct XYZ output grid")
+    values = np.full((height,width),np.nan,dtype=np.float32)
+    count = 0
+    with path.open("rb") as lines:
+        while batch := list(islice(lines,100000)):
+            rows = np.loadtxt(batch,dtype=np.float64,ndmin=2)
+            if rows.shape[1] != 3 or not np.isfinite(rows).all():
+                raise ValueError("Invalid direct XYZ sample")
+            x,y,z = rows.T
+            colf,rowf = (x-left)/step,(y-bottom)/step
+            col,bottom_row=np.rint(colf).astype(int),np.rint(rowf).astype(int)
+            row=height-1-bottom_row
+            if (not np.allclose(colf,col,rtol=0,atol=1e-5) or
+                    not np.allclose(rowf,bottom_row,rtol=0,atol=1e-5) or
+                    (col<0).any() or (row<0).any() or
+                    (col>=width).any() or (row>=height).any() or
+                    (np.abs(z)>12000).any() or
+                    (spec.get("negativeOnly",False) and (z>=0).any())):
+                raise ValueError("Direct XYZ sample outside reviewed lattice")
+            if len(np.unique(row*width+col)) != len(row):
+                raise ValueError("Duplicate direct XYZ sample")
+            previous=values[row,col]
+            z=z.astype(np.float32)
+            if np.any(np.isfinite(previous)&(previous!=z)):
+                raise ValueError("Conflicting direct XYZ sample")
+            values[row,col]=z
+            count += len(row)
+    if count != point_count or np.count_nonzero(np.isfinite(values)) != point_count:
+        raise ValueError("Unexpected direct XYZ sample count")
+    out=work/(source["dataset"]+".tif")
+    ds=gdal.GetDriverByName("GTiff").Create(str(out),width,height,1,gdal.GDT_Float32,
+                                            options=["TILED=YES","COMPRESS=DEFLATE"])
+    sr=osr.SpatialReference()
+    sr.SetFromUserInput(source["horizontalDatum"])
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform((left-step/2,step,0,bottom+(height-1)*step+step/2,0,-step))
+    rb=ds.GetRasterBand(1)
+    rb.SetNoDataValue(float("nan"))
+    rb.WriteArray(values)
+    rb=None
+    ds=None
+    return out
+
+
 def esri_ascii_grid(path, source, work):
     """Decimate original ESRI-ASCII cells while streaming a large zip member."""
     import numpy as np
@@ -620,6 +679,8 @@ def generate(args, work):
             path = reviewed_slice(path,source,work)
         elif "xyzArchive" in source:
             path = xyz_grid(path,source,work)
+        elif "xyzFile" in source:
+            path = xyz_file_grid(path,source,work)
         elif "esriAsciiArchive" in source:
             path = esri_ascii_grid(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
