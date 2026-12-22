@@ -337,9 +337,14 @@ jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$st
         . + {($a):{id:901},($b):{id:902},($c):{id:903},"custom.depth.pack":{id:904}}
     ' > "$state/assets/regional"
     api() { echo "$@" >> "$state/deleted"; }
-    inventory() { :; }
+    inventory() {
+        [[ $1 == regional && $(cat "$state/deleted") == "releases/assets/903 --method DELETE" ]]
+        jq --arg k "$stale" 'del(.[$k])' "$state/assets/$1" > "$state/refresh"
+        mv "$state/refresh" "$state/assets/$1"
+    }
     sleep() { :; }
     reserve regional
+    [[ $(projected_count regional) == 849 ]]
     [[ $(cat "$state/deleted") == "releases/assets/903 --method DELETE" ]]
 )
 
