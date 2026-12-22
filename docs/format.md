@@ -103,7 +103,7 @@ Immediately following are entries encoded by `<BBHI4iIII`.
 | 28 | u32 | Compressed byte length |
 | 32 | u32 | Uncompressed byte length |
 
-Ordered frames follow without gaps or trailing bytes. Each is a single Zstandard frame with a declared content size and checksum. Entries 0 through 4 cover Crude, Low, Medium, High and Full respectively. For denominators from 10,000,000, 1,500,000, 350,000, 90,000 and below 90,000, select the corresponding level. Thematic rows are sorted by descending scaleMinimum, anchor and ID. This separates overview surfaces and lets queries skip hidden blocks. Feature geometry has one resolution. The directory is a flat spatial index, and feature IDs are filtered after decompressing candidate blocks.
+Ordered frames follow without gaps or trailing bytes. Each is a single Zstandard frame with a declared content size and checksum. Entries 0 through 4 use Low, Medium, High, Full and Full. Both detailed entries carry the same corrected source. Public Approach and Harbor share a frame. For denominators from 10,000,000, 1,500,000, 350,000, 90,000 and below 90,000, select the corresponding level. Thematic rows are sorted by descending scaleMinimum, anchor and ID. This separates overview surfaces and lets queries skip hidden blocks. Feature geometry has one resolution. The directory is a flat spatial index, and feature IDs are filtered after decompressing candidate blocks.
 
 ## Working frame payload
 

@@ -51,7 +51,7 @@ index=$root/result/catalog.json
         mv "$root/level.json" "$OSEA_CONFIG/basemap.json"
     done
     # Check broad-only acquisition against the same verified files. A
-    # request for Crude or Full would require an unexpected download.
+    # request outside the three broad levels would require an unexpected download.
     (
         source tools/sources.sh
         jq '.levels |= with_entries(.value.url=("fixture/"+.key)) |
@@ -66,7 +66,9 @@ index=$root/result/catalog.json
         if (surface "$root" broad); then echo "Missing High sheet went unnoticed" >&2; exit 1; fi
         mv "$root/held.shp" "$root/shp/high.shp"
     )
-    "$exe" bands "$root/work" "$root" "$root/levels-result"
+    # Freeze the test inventory with the same verified sheet digests.
+    "$exe" pack "$out" "$root/levels-work" test
+    "$exe" bands "$root/levels-work" "$root" "$root/levels-result"
     for spec in 5000000:42100000 1000000:42200000 350000:42300000; do
         "$charts" "$root/levels-result/catalog.json" --scale "${spec%:*}" --surfaces-only --dump \
             --bounds 4.20 52.20 4.24 52.22 |
@@ -267,7 +269,8 @@ check_bands "$state/active.json" "$index"
         broad==($full[0]|broad)' "$limited" >/dev/null
 )
 # The only permitted same-input shoreline change is the reviewed step up.
-jq '.broadSurface.levels=["crude","low","medium"] |
+jq '.basemap.levels.retired=.basemap.levels.low |
+    .broadSurface.levels=["retired","low","medium"] | del(.broadSurface.waterToleranceDegrees) |
     .broadSurface.toleranceDegrees=[0.006,0.0015,0.00045] |
     .generation="previous" | .tiles[0].sha256="previous"' "$index" > "$root/coarser"
 compare_bands "$root/coarser" "$index"

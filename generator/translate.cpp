@@ -380,7 +380,7 @@ struct Basemap {
   explicit Basemap(const File &cache) {
     GDALAllRegister();
     auto manifest = readJson(config / "basemap.json");
-    for (auto name : {"crude", "low", "medium", "high", "full"}) {
+    for (auto name : {"low", "medium", "high", "full"}) {
       File shape;
       for (auto &[key, value] :
            manifest.at("levels").at(name).at("components").items()) {

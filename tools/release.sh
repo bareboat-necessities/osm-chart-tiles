@@ -165,12 +165,16 @@ check_bands() {
             .assets |= with_entries(select(.value.band==4)) |
             (.tiles[] | select(.id|test("^b[123]_"))) |= del(.pack,.offset,.length,.sha256);
         def finer_shore:
-            $prior[0].broadSurface == {source:"OSMSHP",levels:["crude","low","medium"],
+            $prior[0].broadSurface.levels[0] as $removed |
+            ($prior[0].basemap.levels|has($removed)) and
+            (.basemap.levels|keys)==["full","high","low","medium"] and
+            $prior[0].broadSurface == {source:"OSMSHP",levels:[$removed,"low","medium"],
                 toleranceDegrees:[0.006,0.0015,0.00045],regionalWaterCorrections:true} and
             .broadSurface == {source:"OSMSHP",levels:["low","medium","high"],
-                toleranceDegrees:[0.0015,0.00045,0.0001125],regionalWaterCorrections:true} and
+                toleranceDegrees:[0.0015,0.00045,0.0001125],waterToleranceDegrees:[0.006,0.0015,0.00045],
+                regionalWaterCorrections:true} and
             .generation != $prior[0].generation and
-            (fixed_part == ($prior[0] | fixed_part));
+            (fixed_part == ($prior[0] | del(.basemap.levels[$removed]) | fixed_part));
         . as $next | .tiles | INDEX(.id) as $rows |
         ([range($baseline[0];$baseline[2];15) as $x | range($baseline[1];$baseline[3];15) as $y |
            [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
