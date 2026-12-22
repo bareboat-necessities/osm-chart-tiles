@@ -323,6 +323,26 @@ jq -n 'reduce range(1000) as $n ({}; .["custom-"+($n|tostring)]={id:$n})' > "$st
 # Model an inventory that remains full after a refresh.
 ( inventory() { :; }; reject reserve "$east"; reserve "$west" )
 
+# At capacity, retire only unreferenced, hash-named depth companions.
+(
+    state=$root/depth-retention
+    mkdir -p "$state/assets"
+    live=$(printf '%064d.depth.pack' 1)
+    next=$(printf '%064d.depth.pack' 2)
+    stale=$(printf '%064d.depth.pack' 3)
+    jq -n --arg k "$live" '{regional:{($k):{}}}' > "$state/live"
+    jq -n --arg k "$next" '{regional:{($k):{}}}' > "$state/next"
+    jq -n --arg a "$live" --arg b "$next" --arg c "$stale" '
+        reduce range(846) as $i ({}; .["custom-"+($i|tostring)]={id:$i}) |
+        . + {($a):{id:901},($b):{id:902},($c):{id:903},"custom.depth.pack":{id:904}}
+    ' > "$state/assets/regional"
+    api() { echo "$@" >> "$state/deleted"; }
+    inventory() { :; }
+    sleep() { :; }
+    reserve regional
+    [[ $(cat "$state/deleted") == "releases/assets/903 --method DELETE" ]]
+)
+
 # A valid generation digest cannot authorize an obsolete policy or missing evidence.
 mkdir "$root/invalid"
 cp "$root/first/"*.{pack,preservation.json} "$root/invalid/"
