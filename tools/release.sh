@@ -421,14 +421,13 @@ require_current_input() {
         return 1
     fi
 }
-# Only the first addition of reviewed models can use the survey-only
-# baseline. Identical input revisions with existing models still require
-# byte-for-byte output. The caller checks pack digests before comparison.
-added_europe_models() {
-    local prior=$1 next=$2 surveys=$3
-    [[ $market == europe && -s $surveys ]] && cmp -s "$prior" "$surveys" || return 1
+# Model additions must preserve the independently rebuilt geography and
+# surveys. For an existing modeled product also reconstruct its exact bytes.
+added_europe_models() (
+    local prior=$1 next=$2 surveys=$3 replay
+    [[ $market == europe && -s $surveys ]] || return 1
     python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" || return 1
-    jq -e --slurpfile old "$prior" '
+    jq -e --slurpfile old "$surveys" '
         def geography: del(.generation,.hydrography,.tiles[].depth);
         $old[0] as $base |
         (.tiles | INDEX(.id)) as $rows |
@@ -436,8 +435,15 @@ added_europe_models() {
         any(.hydrography[]; .kind=="modeled") and
         (geography == ($base | geography)) and
         all($base.tiles[] | select(has("depth")); .depth == $rows[.id].depth)
-    ' "$next" >/dev/null
-}
+    ' "$next" >/dev/null || return 1
+    if cmp -s "$prior" "$surveys"; then return 0; fi
+    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$prior" || return 1
+    replay=$(mktemp -d) || return 1
+    trap 'rm -rf "$replay"' EXIT
+    cp "$surveys" "$replay/catalog.json" &&
+        ./osea-bathymetry --replay-models "$prior" "$next" "$replay/catalog.json" &&
+        cmp -s "$prior" "$replay/catalog.json"
+)
 compare_bands() {
     local prior=$1 next=$2
     if [[ ! -s $prior ]]; then

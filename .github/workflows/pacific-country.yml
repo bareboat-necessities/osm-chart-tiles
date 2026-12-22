@@ -183,6 +183,7 @@ jobs:
       github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
       contents: write
+      packages: read
     runs-on: ubuntu-24.04
     timeout-minutes: 160
     steps:
@@ -209,7 +210,13 @@ jobs:
           bash tools/check-native.sh ./public-inspect ./osea-bathymetry
           sudo apt-get update -qq
           sudo apt-get install -y python3-gdal
+      - name: Restore private NIED grids
+        if: inputs.country == 'japan' && env.OSEA_REFRESH_BATHYMETRY != 'true'
+        env:
+          NIED_CACHE_TOKEN: ${{ github.token }}
+        run: bash tools/nied-cache.sh cache/depth
       - uses: actions/cache@v4
+        if: inputs.country != 'japan'
         with:
           path: cache/depth
           key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
@@ -230,6 +237,7 @@ jobs:
       github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
+      packages: read
     runs-on: ubuntu-24.04
     timeout-minutes: 160
     steps:
@@ -256,7 +264,13 @@ jobs:
           bash tools/check-native.sh ./public-inspect ./osea-bathymetry
           sudo apt-get update -qq
           sudo apt-get install -y python3-gdal
+      - name: Restore private NIED grids
+        if: inputs.country == 'japan' && env.OSEA_REFRESH_BATHYMETRY != 'true'
+        env:
+          NIED_CACHE_TOKEN: ${{ github.token }}
+        run: bash tools/nied-cache.sh cache/depth
       - uses: actions/cache@v4
+        if: inputs.country != 'japan'
         with:
           path: cache/depth
           key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
