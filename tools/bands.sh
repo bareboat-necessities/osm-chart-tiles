@@ -131,7 +131,13 @@ compare|publish)
     if [[ $1 == compare ]]; then cp "$next" "$state/surveys.json"; fi
     chmod +x ./osea-bathymetry
     python3 tools/depth-rules.py --check
-    /usr/bin/python3 tools/bathymetry.py europe "$next"
+    # A progressive PR preview may still be waiting for HE622 source cells.
+    # Keep that comparison geography-only until the converter attaches surveys.
+    if [[ $mode == --preview ]] && jq -e '.progress.complete == false and (has("hydrography") | not)' "$next" >/dev/null; then
+        echo "Deferring model supplements until HE622 coverage is available"
+    else
+        /usr/bin/python3 tools/bathymetry.py europe "$next"
+    fi
     python3 tools/check-depth.py europe "$next" --files
     public_assets "$next"
     coverage_floor "$state/frozen.json"
