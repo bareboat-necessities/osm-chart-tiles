@@ -3,6 +3,18 @@
 namespace chart {
 using Names = vector<string>;
 inline J cfg(const string &name) { return readJson(config / (name + ".json")); }
+// Only retained sheets contribute to new charts. Pin every component of
+// those sheets even when the frozen working inventory lists extra inputs.
+inline J basemapInputs(const J &manifest) {
+  auto active = cfg("basemap");
+  auto retained = manifest;
+  J levels = J::object();
+  for (const auto &[key, spec] : active.at("levels").items())
+    levels[key] = manifest.at("levels").at(key);
+  retained["levels"] = std::move(levels);
+  check(retained == active, "incompatible basemap inputs");
+  return retained;
+}
 // Each invocation processes a single frozen product.
 inline const J &productPolicy() {
   static const auto p = cfg("coast");

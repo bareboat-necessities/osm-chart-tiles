@@ -488,9 +488,11 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
   auto frame = rect(b);
   string id = tileId(b);
   vector<Block> sections;
-  check(levels.size() == 5, "missing OSMSHP level");
-  for (unsigned i = 0; i < 5; i++) {
-    auto &src = levels[i];
+  check(levels.size() == broadLevels.size() + 1, "missing OSMSHP level");
+  // The working directory has one slot per view. The two detail slots
+  // share the same resolved Full geometry and its encoded edge evidence.
+  for (unsigned i = 0; i < osea::bands.size(); i++) {
+    auto &src = levels[std::min<size_t>(i, levels.size() - 1)];
     // Level only occurs in the directory and edge evidence, never in
     // the frame payload. Reuse verified bytes for identical surfaces.
     int same = -1;
@@ -682,7 +684,7 @@ Paths deltas(const vector<osea::Path> &source) {
 // Limit corrections to actual water polygons, independent of label SCAMIN.
 // A route, light sector or river axis alone must never cut through land.
 void collectWater(const vector<osea::Path> &paths, vector<Geo> &areas) {
-  constexpr double minimum = 8 * broadTolerance[2] * broadTolerance[2];
+  constexpr double minimum = 8 * waterTolerance[2] * waterTolerance[2];
   polygons(paths, [&](auto rings) {
     // Reject small ponds without allocating GEOS geometries for every ring.
     auto &points = rings.front().points;
@@ -722,8 +724,8 @@ void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry
     polygons(f.geometry, [&](auto rings) { wet.push_back(pathPolygon(rings)); });
     auto full = collect(std::move(wet), GEOS_MULTIPOLYGON);
     auto resolved = clip(mapped.get(), full.get());
-    for (size_t i = 0; i < broadTolerance.size(); ++i) {
-      auto tolerance = broadTolerance[i];
+    for (size_t i = 0; i < waterTolerance.size(); ++i) {
+      auto tolerance = waterTolerance[i];
       vector<Geo> parts;
       each(resolved.get(), [&](Raw g) {
         if (dim(g) == 2 && area(g) >= 8 * tolerance * tolerance)
@@ -757,7 +759,7 @@ bool coastalWater(osea::Feature &f) {
   if (!valid(full.get()))
     return false;
   Geo simple(
-      GEOSCoverageSimplifyVW_r(ctx(), full.get(), broadTolerance[2] / 4, 0));
+      GEOSCoverageSimplifyVW_r(ctx(), full.get(), waterTolerance[2] / 4, 0));
   if (!simple || !valid(simple.get()))
     return false;
   auto key = [](P p) {

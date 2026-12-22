@@ -4,17 +4,6 @@
   "date": "2024-04-20",
   "release": "2024.4",
   "levels": {
-    "crude": {
-      "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_crude.tar.xz",
-      "sha256": "fa959fc6cfd8cb5e6f8c32dcf37ed4bcf2c3ed8dc7f43f28515fb1bcbfa8ff53",
-      "components": {
-        "basemap_crude_10x10.cpg": "bbc5e661e106c6dcd8dc6dd186454c2fcba3c710fb4d8e71a60c93eaf077f073",
-        "basemap_crude_10x10.dbf": "72d50b820768d1a08227fc2ddc1dffadfb7e6db8a979a458c14e92ee7fcd9a88",
-        "basemap_crude_10x10.prj": "a02a27b1d1982c8516d83398e85a3c8b1aef1713c13ef4d84d7bde17430c07c4",
-        "basemap_crude_10x10.shp": "89edf5f3410c9116a29ad74505768a49c9216135018740f5a5ecb267170782a6",
-        "basemap_crude_10x10.shx": "fcffc9fa622bfda7782b52d0e0bec6be8a39f1358ea8d072034dd16349d2b6c1"
-      }
-    },
     "low": {
       "url": "https://github.com/chartcatalogs/shapefiles/releases/download/2024.4/basemap_low.tar.xz",
       "sha256": "b38562ff8034f4d1faf78eb672d4b3e18a59a2e93fe15121c0eddaa3a2b2e530",

@@ -348,6 +348,7 @@ void publishBands(const File &src, const File &cache, const File &out,
                  "targetFC", "fcVerified", "progress", "sourceInventory",
                  "sourceOrder", "sources", "bindingIndex", "inlandAdditionsSha256", "maxLatitude"})
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
+  cat["basemap"] = basemapInputs(cat.at("basemap"));
   const auto cuts = detailExclusions();
   // A grouped chart may draw records from multiple regional generations.
   // Resolve the original quarter-degree cell before interpreting its indices.
@@ -375,8 +376,9 @@ void publishBands(const File &src, const File &cache, const File &out,
                           {"regionalCorrections", true},
                           {"approachToleranceDegrees", .000045}};
   cat["broadSurface"] = {{"source", "OSMSHP"},
-                         {"levels", {"crude", "low", "medium"}},
+                         {"levels", broadLevels},
                          {"toleranceDegrees", broadTolerance},
+                         {"waterToleranceDegrees", waterTolerance},
                          {"regionalWaterCorrections", true}};
   cat["frontagePolicy"] = 2;
   cat["passagePolicy"] = 2;

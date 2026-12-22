@@ -11,6 +11,10 @@ on:
     paths:
       - .github/workflows/pacific*.yml
       - tools/pacific.sh
+      - generator/bands.*
+      - generator/translate.cpp
+      - generator/encode.cpp
+      - tools/sources.sh
       - tools/nied-cache.sh
       - tools/*depth*.py
       - tools/bathymetry.py
@@ -25,6 +29,10 @@ on:
     paths:
       - .github/workflows/pacific*.yml
       - tools/pacific.sh
+      - generator/bands.*
+      - generator/translate.cpp
+      - generator/encode.cpp
+      - tools/sources.sh
       - tools/nied-cache.sh
       - tools/*depth*.py
       - tools/bathymetry.py

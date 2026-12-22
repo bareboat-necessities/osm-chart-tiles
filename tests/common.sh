@@ -15,7 +15,7 @@ setup() {
     shift
     "$surface" "$root/shp/land.shp" "$@"
     components=$(cd "$root/shp"; sha256sum land.* | jq -Rn '[inputs|split("  ")|{key:.[1],value:.[0]}]|from_entries')
-    jq -n --argjson c "$components" '{levels:(["crude","low","medium","high","full"]|map({key:.,value:{components:$c}})|from_entries)}' > "$OSEA_CONFIG/basemap.json"
+    jq -n --argjson c "$components" '{levels:(["low","medium","high","full"]|map({key:.,value:{components:$c}})|from_entries)}' > "$OSEA_CONFIG/basemap.json"
     jq -n --argjson v "$view" '{step:0.25,shoreMetres:50,roadMetres:200,regions:{test:{view:$v}}}' > "$OSEA_CONFIG/europe.json"
 }
 window() {

@@ -196,6 +196,7 @@ struct Product {
   void retain(const File &prior) {
     validateCatalog(prior / "catalog.json");
     old = readJson(prior / "catalog.json");
+    old["basemap"] = basemapInputs(old.at("basemap"));
     for (auto k : {"schema", "extensions", "format", "basemap", "grid"})
       check(old.at(k) == cat.at(k), "incompatible baseline");
     auto &order = old.at("sourceOrder");

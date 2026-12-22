@@ -13,7 +13,15 @@ void regionalNames(const vector<const osea::Tile *> &, Box, unsigned,
 Bytes encodeSections(Box, const vector<Block> &, unsigned band, size_t &raw);
 Block surfaceBlock(Raw, Box, const string &, unsigned, int, bool, J *,
                    Raw originalLand = nullptr, std::span<const GridBank> = {});
-inline constexpr std::array broadTolerance{.006, .0015, .00045};
+// Public surface indices are band-relative. Both detailed views use Full.
+inline constexpr std::array broadLevels{"low", "medium", "high"};
+inline constexpr std::array broadTolerance{.0015, .00045, .0001125};
+// Regional water corrections are independent, unsimplified Full-resolution
+// OSM polygons. Keep their own budget so dense lakes and canals do not
+// exhaust a whole chart's 8 MiB frame when the sea shoreline gets finer.
+inline constexpr std::array waterTolerance{.006, .0015, .00045};
+static_assert(broadLevels.size() == broadTolerance.size() &&
+              broadLevels.size() == waterTolerance.size());
 using SheetReader = std::function<Geo(Box, unsigned)>;
 SheetReader sheetReader(const File &);
 struct BandPart {
