@@ -404,6 +404,34 @@ def vector_grid(path, source, work):
     return out
 
 
+def archived_raster(path, source):
+    """Open one reviewed GDAL raster dataset inside a pinned ZIP archive."""
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    spec = source["archiveRaster"]
+    raw = "/vsizip/{" + str(path.resolve()) + "}/" + spec["member"]
+    ds = gdal.Open(raw)
+    reference = osr.SpatialReference()
+    reference.SetFromUserInput(source["horizontalDatum"])
+    band = ds.GetRasterBand(1) if ds else None
+    actual = ds.GetSpatialRef() if ds else None
+    expected_nodata = source["noData"]
+    if (not ds or ds.GetDriver().ShortName != spec["driver"] or
+            ds.RasterCount != 1 or (ds.RasterXSize, ds.RasterYSize) != tuple(spec["size"]) or
+            any(abs(a-b) > 1e-7 for a,b in zip(ds.GetGeoTransform(), spec["geoTransform"])) or
+            not actual or not actual.IsSame(reference) or
+            band.DataType != gdal.GDT_Float32 or
+            band.GetMaskFlags() != gdal.GMF_NODATA or
+            not math.isclose(band.GetNoDataValue(), expected_nodata, rel_tol=1e-7)):
+        raise ValueError("Unexpected archived raster dataset")
+    low, high = band.ComputeRasterMinMax(False)
+    if (not math.isfinite(low) or not math.isfinite(high) or
+            low < spec["valueRange"][0] or high > spec["valueRange"][1] or high > 0):
+        raise ValueError("Unexpected archived raster elevations")
+    ds = None
+    return raw
+
+
 def xyz_grid(path, source, work):
     """Decimate a reviewed, sparse XYZ pixel lattice without filling holes."""
     from itertools import islice
@@ -700,6 +728,8 @@ def generate(args, work):
     for source, path in acquire_sources(args.cache, sources, args.refresh):
         if "vector" in source:
             path = vector_grid(path,source,work)
+        elif "archiveRaster" in source:
+            path = archived_raster(path,source)
         elif source.get("hrNetcdf"):
             path = reviewed_hr_netcdf(path,source,work)
         elif source.get("bagMember"):

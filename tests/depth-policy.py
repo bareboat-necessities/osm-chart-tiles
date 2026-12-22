@@ -212,6 +212,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sum("xyzFile" in s for s in nsw) == 4
     assert all(s["validFootprint"] and not s["navigationSuitable"] and
                "soundings" in s["changes"].lower() for s in nsw)
+    victoria = next(s for s in ausseabed
+                    if s["dataset"] == "au-victoria-nearshore-2008-2009")
+    assert victoria["datum"] == "Unverified source vertical reference"
+    assert victoria["horizontalDatum"] == "EPSG:3111"
+    assert victoria["resolutionMetres"] == 20 and victoria["validFootprint"]
+    assert victoria["archiveRaster"]["driver"] == "AIG"
+    assert victoria["bands"] == [[], [], [10,20,30], [5,10,15,20,30]]
+    assert "without vertical conversion" in victoria["changes"]
 
 if os.name == "posix":
     import fcntl

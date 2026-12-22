@@ -2163,6 +2163,76 @@
     "validFootprint": true
   },
   {
+    "dataset": "au-victoria-nearshore-2008-2009",
+    "region": "australia",
+    "source": "State of Victoria, Department of Energy, Environment and Climate Action; Future Coasts Program",
+    "edition": "2012 package; metadata revised 2021-07-14",
+    "survey": "LiDAR and Western Port multibeam acquired November 2008 to April 2009",
+    "datum": "Unverified source vertical reference",
+    "horizontalDatum": "EPSG:3111",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "20 m focal-mean coastal DEM; source reports +/-1.62 m horizontal and +/-0.26 m vertical accuracy at 68% confidence before reprojection and resampling",
+    "noData": -3.4028235e+38,
+    "sign": -1,
+    "bounds": [
+      140.895183,
+      -39.160575,
+      150.102715,
+      -37.469757
+    ],
+    "sha256": "5b842d8e2c2b92cf3a310cb74cb09204f2eb85639a93b00ae0bd3170f6f67ffb",
+    "hashDomain": "zip",
+    "url": "https://cl-isd-prd-datashare-s3-delivery.s3.amazonaws.com/PrePackages/VIC_NEARSHORE_BATHY_20M_DEM_CONTOUR.zip",
+    "doi": "https://discover.data.vic.gov.au/dataset/victorian-coastal-nearshore-bathymetry-20m-resolution-dem-5m-contours",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Historical partially surveyed coastal model. Native vertical reference is not stated. Not for navigation.",
+    "changes": "Use the pinned numeric ArcInfo grid inside the official archive; preserve NoData, reproject and derive contextual contours and depth areas without vertical conversion or soundings.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30
+      ]
+    ],
+    "archiveRaster": {
+      "member": "Vic_Nearshore_BATHY_20M_DEM_&_5m_Contours/b20_vic_lidmb",
+      "driver": "AIG",
+      "size": [
+        39845,
+        8806
+      ],
+      "geoTransform": [
+        2144800,
+        20,
+        0,
+        2436280,
+        0,
+        -20
+      ],
+      "valueRange": [
+        -38.28,
+        0
+      ]
+    },
+    "resolutionMetres": 20,
+    "detailDensity": 3600,
+    "validFootprint": true
+  },
+  {
     "dataset": "au-peterborough-port-fairy-2018",
     "region": "australia",
     "source": "Deakin University Marine Mapping Lab / Geoscience Australia / AusSeabed",
