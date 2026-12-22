@@ -220,6 +220,36 @@ with tempfile.TemporaryDirectory() as tmp:
     assert victoria["archiveRaster"]["driver"] == "AIG"
     assert victoria["bands"] == [[], [], [10,20,30], [5,10,15,20,30]]
     assert "without vertical conversion" in victoria["changes"]
+    csiro = [s for s in ausseabed
+             if s["dataset"].startswith("au-csiro-estuary-")]
+    assert len(csiro) == 6
+    assert {s["dataset"] for s in csiro} == {
+        "au-csiro-estuary-brisbane-moreton-2025",
+        "au-csiro-estuary-gold-coast-2025",
+        "au-csiro-estuary-whitsundays-2025",
+        "au-csiro-estuary-mackay-2025",
+        "au-csiro-estuary-townsville-2025",
+        "au-csiro-estuary-cairns-2025",
+    }
+    assert len({s["sha256"] for s in csiro}) == len(csiro)
+    assert len({s["rasterSha256"] for s in csiro}) == len(csiro)
+    for s in csiro:
+        spec = s["csiroEstuaryWindow"]
+        assert s["doi"] == "https://doi.org/10.25919/1xzm-pw88"
+        assert s["datum"] == "AVWS (EPSG:9458)"
+        assert s["horizontalDatum"] == "GDA2020 / Australian Albers (EPSG:9473)"
+        assert s["hashDomain"] == "north-first filtered CSIRO float32le"
+        assert s["nativeResolutionMetres"] == 5
+        assert s["effectiveResolutionMetres"] == 20
+        assert s["bands"] == [[], [], [10,20,30,50], [3,5,10,15,20,30,50]]
+        assert spec["allowedFlags"] == [1,2,3,4,5]
+        assert sum(spec["flagCounts"]) == spec["projectedWindow"][2] * spec["projectedWindow"][3]
+        assert all(0 <= negative <= total for negative,total in
+                   zip(spec["negativeFlagCounts"], spec["flagCounts"]))
+        assert set(spec["allowedFlags"]).isdisjoint({0,6,7})
+        assert s["validFootprint"] and not s["navigationSuitable"]
+        assert "exclude interpolation" in s["changes"]
+        assert "No soundings" in s["changes"]
 
 if os.name == "posix":
     import fcntl

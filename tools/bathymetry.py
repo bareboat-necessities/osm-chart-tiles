@@ -32,6 +32,28 @@ def gdal_options(gdal, options):
 
 
 def validate(path, record):
+    if record["hashDomain"] == "north-first filtered CSIRO float32le":
+        from osgeo import gdal, osr
+        gdal.UseExceptions()
+        ds = gdal.Open(str(path))
+        band = ds.GetRasterBand(1) if ds else None
+        reference = osr.SpatialReference()
+        reference.ImportFromEPSG(9473)
+        left, top, width, height = record["csiroEstuaryWindow"]["projectedWindow"]
+        nodata = band.GetNoDataValue() if band else None
+        if (not ds or ds.RasterCount != 1 or
+                (ds.RasterXSize, ds.RasterYSize) != (width, height) or
+                ds.GetGeoTransform() != (left,5,0,top,0,-5) or
+                not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(reference) or
+                band.DataType != gdal.GDT_Float32 or nodata is None or
+                not math.isnan(nodata) or band.GetMaskFlags() != gdal.GMF_NODATA):
+            raise ValueError("Unexpected filtered CSIRO estuary window")
+        h = hashlib.sha256()
+        for start in range(0, height, 256):
+            h.update(band.ReadAsArray(0,start,width,min(256,height-start)).astype("<f4").tobytes())
+        if h.hexdigest() != record["rasterSha256"]:
+            raise ValueError("Unexpected filtered CSIRO estuary samples")
+        return
     if record["hashDomain"] in ("zip","7z","GMT classic NetCDF","GeoTIFF","NetCDF","XYZ"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
@@ -410,6 +432,106 @@ def reviewed_numeric(source, output, raw=None, footprint_path=None):
         ds=None
 
 
+def csiro_estuary_window(source, path):
+    """Fetch one bounded CSIRO COG window and retain reviewed mask classes."""
+    import numpy as np
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    spec = source["csiroEstuaryWindow"]
+    base = "https://data.csiro.au/dap/ws/v2/collections/72113"
+    def metadata(url):
+        raw = subprocess.check_output(["curl","--fail","--silent","--show-error",
+            "--location","--max-time","90","--retry","5","--retry-delay","2",
+            "--retry-all-errors",url])
+        return json.loads(raw)
+    collection = metadata(base)
+    if (collection.get("dataCollectionId") != 72113 or
+            collection.get("versionNumber") != 1 or
+            collection.get("dataVersionNumber") != 1 or
+            collection.get("collectionSize") != 15523812740 or
+            collection.get("fileCount") != 2 or
+            collection.get("accessLevel") != "Public" or
+            collection.get("licence") != "Creative Commons Attribution 4.0 International Licence"):
+        raise ValueError("Unexpected CSIRO collection edition or rights")
+    listing = metadata(base+"/data")
+    if listing.get("licence") != collection["licence"]:
+        raise ValueError("Unexpected CSIRO data license")
+    files = {row["id"]:row for row in listing["file"]}
+    expected = {
+      87502071:("CSIRO_COS_GBRF_TOPOBATHY_V8_5m_DEM.tif",15399086899,gdal.GDT_Float32,float("nan")),
+      87502070:("CSIRO_COS_GBRF_TOPOBATHY_V8_5m_FLAGS.tif",124725841,gdal.GDT_Byte,255),
+    }
+    datasets = []
+    options = {"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR","GDAL_HTTP_MULTIRANGE":"YES",
+               "GDAL_HTTP_MAX_RETRY":"5","GDAL_HTTP_RETRY_DELAY":"2"}
+    with gdal_options(gdal,options):
+        for file_id,(name,size,data_type,nodata) in expected.items():
+            row = files.get(file_id)
+            if (not row or row.get("filename") != name or row.get("fileSize") != size or
+                    row.get("link",{}).get("href") != base+"/data/"+str(file_id)):
+                raise ValueError("Unexpected CSIRO source file")
+            ds = gdal.Open("/vsicurl/"+row["link"]["href"])
+            band = ds.GetRasterBand(1) if ds else None
+            actual_nodata = band.GetNoDataValue() if band else None
+            reference = osr.SpatialReference()
+            reference.ImportFromEPSG(9473)
+            if (not ds or ds.GetDriver().ShortName != "GTiff" or ds.RasterCount != 1 or
+                    (ds.RasterXSize,ds.RasterYSize) != (308000,449000) or
+                    ds.GetGeoTransform() != (595000,5,0,-1000000,0,-5) or
+                    not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(reference) or
+                    band.DataType != data_type or actual_nodata is None or
+                    (math.isnan(nodata) and not math.isnan(actual_nodata)) or
+                    (not math.isnan(nodata) and actual_nodata != nodata)):
+                raise ValueError("Unexpected CSIRO COG layout")
+            datasets.append(ds)
+        left,top,width,height = spec["projectedWindow"]
+        xoff = (left-595000)//5
+        yoff = (-1000000-top)//5
+        if (left%5 or top%5 or min(xoff,yoff,width,height)<=0 or
+                xoff+width>308000 or yoff+height>449000 or width*height>120000000):
+            raise ValueError("Invalid CSIRO estuary window")
+        out = gdal.GetDriverByName("GTiff").Create(str(path),width,height,1,gdal.GDT_Float32,
+            options=["TILED=YES","COMPRESS=DEFLATE","PREDICTOR=3","BIGTIFF=IF_SAFER"])
+        reference = osr.SpatialReference()
+        reference.ImportFromEPSG(9473)
+        out.SetSpatialRef(reference)
+        out.SetGeoTransform((left,5,0,top,0,-5))
+        output = out.GetRasterBand(1)
+        output.SetNoDataValue(float("nan"))
+        source_hash = hashlib.sha256()
+        raster_hash = hashlib.sha256()
+        counts = [0]*8
+        negative = [0]*8
+        allowed = np.asarray(spec["allowedFlags"],dtype=np.uint8)
+        if list(allowed) != [1,2,3,4,5]:
+            raise ValueError("Unreviewed CSIRO source classes")
+        for start in range(0,height,256):
+            rows = min(256,height-start)
+            elevation = datasets[0].GetRasterBand(1).ReadAsArray(
+                xoff,yoff+start,width,rows).astype("<f4",copy=False)
+            flags = datasets[1].GetRasterBand(1).ReadAsArray(
+                xoff,yoff+start,width,rows).astype("u1",copy=False)
+            source_hash.update(elevation.tobytes())
+            source_hash.update(flags.tobytes())
+            below = np.isfinite(elevation) & (elevation < 0)
+            for value in range(8):
+                selected = flags == value
+                counts[value] += int(selected.sum())
+                negative[value] += int((below & selected).sum())
+            keep = below & np.isin(flags,allowed)
+            filtered = np.where(keep,elevation,np.nan).astype("<f4")
+            raster_hash.update(filtered.tobytes())
+            output.WriteArray(filtered,0,start)
+        output = None
+        out = None
+    datasets.clear()
+    if (source_hash.hexdigest() != source["sha256"] or
+            raster_hash.hexdigest() != source["rasterSha256"] or
+            counts != spec["flagCounts"] or negative != spec["negativeFlagCounts"]):
+        path.unlink(missing_ok=True)
+        raise ValueError("Unexpected CSIRO estuary samples or source mask")
+
+
 def acquire(cache, source, refresh, archives=None):
     # Some providers replace the raster at a stable URL. A restored cache
     # can contain earlier editions. Never select one by dataset name alone.
@@ -439,6 +561,8 @@ def acquire(cache, source, refresh, archives=None):
             whole_japan_window(source,tmp)
         elif "numericGrid" in source:
             reviewed_numeric(source,tmp)
+        elif source.get("csiroEstuaryWindow"):
+            csiro_estuary_window(source,tmp)
         else:
             subprocess.run(["bash", str(ROOT/"tools/sources.sh"), "depth",
                             source["url"], str(tmp)], check=True)
