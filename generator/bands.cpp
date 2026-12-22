@@ -375,7 +375,7 @@ void publishBands(const File &src, const File &cache, const File &out,
                           {"regionalCorrections", true},
                           {"approachToleranceDegrees", .000045}};
   cat["broadSurface"] = {{"source", "OSMSHP"},
-                         {"levels", {"crude", "low", "medium"}},
+                         {"levels", broadLevels},
                          {"toleranceDegrees", broadTolerance},
                          {"regionalWaterCorrections", true}};
   cat["frontagePolicy"] = 2;

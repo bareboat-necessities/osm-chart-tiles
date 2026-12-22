@@ -36,6 +36,28 @@ JSON
 "$exe" pack "$out" "$root/work" test
 "$exe" bands "$root/work" "$root" "$root/result"
 index=$root/result/catalog.json
+# Distinct synthetic coasts ensure the encoder uses the advertised
+# level for each band. A metadata-only change must fail this test.
+(
+    cp -r "$OSEA_CONFIG" "$root/levels"
+    export OSEA_CONFIG=$root/levels
+    for spec in low:4.21 medium:4.22 high:4.23; do
+        name=${spec%:*}
+        "$surface" "$root/shp/$name.shp" 3 51 "${spec#*:}" 53
+        sums=$(cd "$root/shp"; sha256sum "$name".* |
+            jq -Rn '[inputs|split("  ")|{key:.[1],value:.[0]}]|from_entries')
+        jq --arg name "$name" --argjson sums "$sums" '.levels[$name].components=$sums' \
+            "$OSEA_CONFIG/basemap.json" > "$root/level.json"
+        mv "$root/level.json" "$OSEA_CONFIG/basemap.json"
+    done
+    "$exe" bands "$root/work" "$root" "$root/levels-result"
+    for spec in 5000000:42100000 1000000:42200000 350000:42300000; do
+        "$charts" "$root/levels-result/catalog.json" --scale "${spec%:*}" --surfaces-only --dump \
+            --bounds 4.20 52.20 4.24 52.22 |
+            jq -se --argjson x "${spec#*:}" 'any(.[] | select(.type=="LandArea") | .edges[]?;
+              . as $p | any(range(1;length;2);$p[.]==$x))' >/dev/null
+    done
+)
 # Neither the number of workers nor the 15-degree area partition can
 # alter pack order, catalog metadata, or relative byte offsets.
 "$exe" bands "$root/work" "$root" "$root/serial" 1
@@ -134,7 +156,8 @@ for scale in 90000 22000 5000; do
     expect 'length>0' "$root/shore-$scale"
     if (( scale==5000 )); then cmp "$root/shore-22000" "$root/shore-$scale"; fi
 done
-expect '.bands[4].above==0 and .bands[4].grid==0.25 and .detailSurface.source=="OSMSHP Full" and .broadSurface.levels==["crude","low","medium"]' "$index"
+expect '.bands[4].above==0 and .bands[4].grid==0.25 and .detailSurface.source=="OSMSHP Full" and .broadSurface.levels==["low","medium","high"] and
+        .broadSurface.toleranceDegrees==[0.0015,0.00045,0.0001125]' "$index"
 reject "$charts" "$root/work/catalog.json" --catalog-only
 expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
@@ -227,6 +250,17 @@ check_bands "$state/active.json" "$index"
         def broad: [.tiles[]|select(.id|startswith("b4_")|not)];
         broad==($full[0]|broad)' "$limited" >/dev/null
 )
+# The only permitted same-input shoreline change is the reviewed step up.
+jq '.broadSurface.levels=["crude","low","medium"] |
+    .broadSurface.toleranceDegrees=[0.006,0.0015,0.00045] |
+    .generation="previous" | .tiles[0].sha256="previous"' "$index" > "$root/coarser"
+compare_bands "$root/coarser" "$index"
+reject compare_bands "$index" "$root/coarser"
+for change in '.tiles[-1].sha256="other"' '.tiles[0].depth={}' '.tiles[0].features[0]+=1' \
+              '.broadSurface.levels[2]="full"' '.broadSurface.toleranceDegrees[1]=0.1'; do
+    jq "$change" "$index" > "$root/wrong-surface"
+    reject check_bands "$root/coarser" "$root/wrong-surface"
+done
 # A band table change must preserve broad slices and both detail endpoints.
 jq '.bands[4].above=100 | .bands+=[{above:0}] |
     (.tiles[]|select(.id|startswith("b4_")).features) |= [.[0],.[0],.[1]]' "$index" > "$root/other-table"

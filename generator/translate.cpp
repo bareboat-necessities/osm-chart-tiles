@@ -358,7 +358,7 @@ SheetReader sheetReader(const File &cache) {
   GDALAllRegister();
   auto levels = cfg("basemap").at("levels");
   vector<Sheet> sheets;
-  for (auto name : {"crude", "low", "medium"}) {
+  for (auto name : broadLevels) {
     File shape;
     for (auto &[key, value] : levels.at(name).at("components").items()) {
       auto file = cache / "shp" / key;

@@ -158,6 +158,19 @@ check_bands() {
             all($counts|keys[]; $counts[.] >= $old.features[.]) and
             .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
             .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
+        # A shoreline-only rebuild may repack B1–B3, but cannot change
+        # their coverage, depth attachments, counts or any detailed chart.
+        def fixed_part:
+            del(.generation,.broadSurface) |
+            .assets |= with_entries(select(.value.band==4)) |
+            (.tiles[] | select(.id|test("^b[123]_"))) |= del(.pack,.offset,.length,.sha256);
+        def finer_shore:
+            $prior[0].broadSurface == {source:"OSMSHP",levels:["crude","low","medium"],
+                toleranceDegrees:[0.006,0.0015,0.00045],regionalWaterCorrections:true} and
+            .broadSurface == {source:"OSMSHP",levels:["low","medium","high"],
+                toleranceDegrees:[0.0015,0.00045,0.0001125],regionalWaterCorrections:true} and
+            .generation != $prior[0].generation and
+            (fixed_part == ($prior[0] | fixed_part));
         . as $next | .tiles | INDEX(.id) as $rows |
         ([range($baseline[0];$baseline[2];15) as $x | range($baseline[1];$baseline[3];15) as $y |
            [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
@@ -170,6 +183,7 @@ check_bands() {
         ($sameInput and $prior[0].detailExclusionsSha256 != $next.detailExclusionsSha256) as $repack |
         ($sameInput and ($repack|not)) as $same |
         ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
+        (($sameInput|not) or $next.broadSurface==$prior[0].broadSurface or ($next|finer_shore)) and
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
         ($next.localEvaluation != true) and $next.format==6 and $next.schema==6 and $next.passagePolicy==2 and
@@ -513,6 +527,12 @@ compare_bands() {
         if ! jq -e --slurpfile next "$next" '.bands==$next[0].bands' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
             echo "Updated band table with identical broad slices, Approach counts and full detail"
+            return 0
+        fi
+        if ! jq -e --slurpfile next "$next" '.broadSurface==$next[0].broadSurface' "$prior" >/dev/null; then
+            check_bands "$prior" "$next" || return 1
+            public_assets "$next" || return 1
+            echo "Verified finer B1–B3 shorelines with unchanged detail and depth references"
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then
