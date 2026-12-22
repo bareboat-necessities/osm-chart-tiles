@@ -35,7 +35,10 @@ def validate(path, record):
             left, top, cols, rows = record["projectedWindow"]
             reference = osr.SpatialReference()
             reference.SetFromUserInput(record["horizontalDatum"])
-            if (not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(reference) or
+            # The sample hash does not cover an independent validity mask.
+            # Only the reviewed NoData value may suppress projected pixels.
+            if (band.GetMaskFlags() != gdal.GMF_NODATA or
+                    not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(reference) or
                     ds.GetGeoTransform() != (left,1,0,top,0,-1) or
                     (width,height) != (cols,rows) or ds.RasterCount != 1 or
                     band.DataType != gdal.GDT_Float32 or band.GetNoDataValue() != record["noData"]):
@@ -183,6 +186,9 @@ def acquire(cache, source, refresh):
                             source["url"], str(tmp)], check=True)
         validate(tmp,source)
         tmp.replace(path)
+        if "projectedWindow" in source:
+            # Sidecars are resolved by filename. Reopen the actual cache key.
+            validate(path,source)
     else:
         validate(path,source)
     if source["hashDomain"] == "north-first LAT float32le":

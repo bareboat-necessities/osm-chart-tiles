@@ -68,10 +68,19 @@ contains no synthetic soundings. NAP and LAT stay distinct. The overlapping
 Amsterdam and IJmuiden extents are partitioned at 4.53° E without blending.
 This can leave unknown water where the assigned grid has gaps.
 
-Set OSEA_ENABLE_NL_RWS_GRIDS=OFF to exclude acquisition and generation.
+Set `OSEA_ENABLE_NL_RWS_GRIDS=OFF` to exclude acquisition and generation.
 The registry pins whole TIFF bytes or a native projected window specified
 as left, top, columns and rows. Window hashes cover uncompressed row-major
 little-endian Float32 elevations including NoData. Verify RD New, pixel
-alignment and size before hashing. An upstream change at the same URL
+alignment, size and a validity mask derived solely from NoData before
+hashing. An upstream change at the same URL
 requires a new review before a clean build can use it. A restored cache
 can reuse only the pinned edition. Never remove checksum checks to refresh.
+
+If an enabled grid is unavailable, keep the current publication and restore
+the verified input or review a new edition. A failed fetch must never
+silently remove a supplement. Before promoting a catalog with new source
+IDs, verify that the released BBN reader and the current installer accept
+the candidate. Older readers reject the entire catalog and require an
+upgrade. For a rebuild of the same working snapshot, replay must reproduce
+the old catalog byte for byte even when only processing fingerprints change.

@@ -469,9 +469,9 @@ require_current_input() {
         return 1
     fi
 }
-# Model additions must preserve the independently rebuilt geography and
+# Model updates must preserve the independently rebuilt geography and
 # surveys. For an existing modeled product also reconstruct its exact bytes.
-added_europe_models() (
+verify_europe_models() (
     local prior=$1 next=$2 surveys=$3 replay
     [[ $market == europe && -s $surveys ]] || return 1
     python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" || return 1
@@ -516,8 +516,8 @@ compare_bands() {
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then
-            if added_europe_models "$prior" "$next" "${3:-}"; then
-                echo "Verified added European models with identical geography and survey supplements"
+            if verify_europe_models "$prior" "$next" "${3:-}"; then
+                echo "Verified European model update with identical geography and survey supplements"
                 return 0
             fi
             echo "Catalog mismatch for the same working snapshot" >&2

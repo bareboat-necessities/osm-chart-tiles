@@ -128,6 +128,21 @@ inline Layers::mapped_type previousLayers(const Bytes& pack, const Json& previou
     return layers;
 }
 
+// A tool change can refresh processing fingerprints even when an optional
+// group is disabled. Never allow a dropped source or hide a mismatch when
+// all headers are unchanged. The replay still has to match byte for byte.
+inline bool canReplayModels(const Json& previous, const Json& current) {
+    if (previous == current) return false;
+    for (const auto& [id, header] : previous.items()) {
+        if (!current.contains(id)) return false;
+        auto updated = current.at(id);
+        if (header.contains("processingSha256"))
+            updated.at("processingSha256") = header.at("processingSha256");
+        if (updated != header) return false;
+    }
+    return true;
+}
+
 // The caller supplies a disposable copy of the independently generated
 // surveys-only catalog. Reuse the production attachment and encoding path.
 inline void replayExistingModels(const fs::path& prior, const fs::path& next, const fs::path& copy) {
@@ -138,7 +153,7 @@ inline void replayExistingModels(const fs::path& prior, const fs::path& next, co
         verifyAndRemoveGeneration(catalog);
     }
     candidate.verifyModeledDepths();
-    check(candidate.metadata.at("hydrography").size() > previous.size());
+    check(canReplayModels(previous, candidate.metadata.at("hydrography")));
     std::map<std::string, const osea::Tile*> tiles;
     for (const auto& tile : candidate.tiles) tiles.emplace(tile.id, &tile);
     attachTiles(copy, [&](const std::string& id) {

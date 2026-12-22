@@ -298,6 +298,19 @@ else:
             except ValueError:
                 continue
             raise AssertionError("Accepted a shifted or altered elevation window")
+        # Same samples, georeference and NoData, but a second validity plane
+        # could silently remove all coverage during GDALReprojectImage.
+        with gdal.config_option("GDAL_TIFF_INTERNAL_MASK","YES"):
+            ds = gdal.Open(str(path),gdal.GA_Update)
+            ds.CreateMaskBand(gdal.GMF_PER_DATASET)
+            ds.GetRasterBand(1).GetMaskBand().Fill(0)
+            ds = None
+        try:
+            validate(path,record)
+        except ValueError as error:
+            assert "projected elevation window" in str(error)
+        else:
+            raise AssertionError("Accepted an unpinned projected validity mask")
 
 # The canonical LAT sample-plane hash does not cover GDAL's NoData metadata.
 # Simulate identical samples with changed or missing NoData, which must fail

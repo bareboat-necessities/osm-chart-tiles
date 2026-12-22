@@ -49,6 +49,17 @@ int main() {
         auto prior=sample;
         prior.source["processingSha256"]=std::string(64,'a');
         Json headers={{id,prior.source}};
+        Json updated={{id,sample.source}};
+        check(canReplayModels(headers,updated));
+        check(!canReplayModels(headers,headers));
+        auto changed=updated;
+        changed[id]["datum"]="different";
+        check(!canReplayModels(headers,changed));
+        updated["another-grid"]=sample.source;
+        check(canReplayModels(headers,updated));
+        updated.erase(id);
+        check(!canReplayModels(headers,updated));
+        check(encode(previousLayers(frame,headers).at(id))==encode(prior));
         auto mixed=frame;
         auto extra=sample;
         extra.source["dataset"]="another-grid";
