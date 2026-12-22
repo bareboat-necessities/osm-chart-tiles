@@ -79,5 +79,17 @@ def verify(market, path, check_files=False):
     require(used==set(headers) and (bool(used)==("hydrography" in catalog)))
 
 
+def coverage_floor(prior, candidate):
+    """A reviewed model expansion may replace layers, not lose depth cells."""
+    before=json.loads(prior.read_text())
+    after=json.loads(candidate.read_text())
+    covered={row["id"] for row in after["tiles"] if row.get("depth")}
+    lost={row["id"] for row in before["tiles"] if row.get("depth")} - covered
+    if lost:
+        raise ValueError(f"Depth coverage regressed in {len(lost)} cells, including {min(lost)}")
+
+
 if __name__=="__main__":
     verify(sys.argv[1],Path(sys.argv[2]),"--files" in sys.argv)
+    if "--coverage-floor" in sys.argv:
+        coverage_floor(Path(sys.argv[sys.argv.index("--coverage-floor")+1]), Path(sys.argv[2]))

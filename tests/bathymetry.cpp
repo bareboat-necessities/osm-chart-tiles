@@ -3,6 +3,12 @@
 
 int main() {
     GDALAllRegister();
+    check(samplingDensity(Json{{"resolutionMetres",463}},4)==239);
+    check(samplingDensity(Json{{"sampleDensity",6000}},1)==32);
+    check(samplingDensity(Json{{"sampleDensity",6000}},2)==96);
+    check(samplingDensity(Json{{"sampleDensity",6000}},3)==240);
+    check(samplingDensity(Json{{"sampleDensity",6000}},4)==6000);
+    check(samplingDensity(Json{{"detailDensity",1800}},4)==1800);
     Block saddle;
     saddle.shapes.push_back({Json{{"layer","DEPARE"}},
         {{{0,0},{10000,0},{5000,5000},{10000,10000},{0,10000},{5000,5000},{0,0}}},true});

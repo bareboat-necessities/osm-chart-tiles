@@ -172,3 +172,29 @@ the clipped footprint, source policy, processing code and GDAL release.
 Only trust caches from the corresponding protected workflow.
 
 See [European depth supplements](europe-bathymetry.md) for sources and validation limits.
+
+### Source-aware depth bands
+
+Overview and General use bounded coarse lattices. Coastal uses up to 240
+samples/degree. The shared physical Approach/Harbor tile selects a reviewed
+per-source density (for example 1800 for NIED, 3000 for Perth, 6000 for the
+Baltic 10 m model). Coarser inputs retain coarser grids. Source-local density
+does not apply at broad scales; the clipping envelope plus a two-pixel halo
+bounds memory and preserves neighboring cell seams. Source resolution is not
+survey accuracy. Harbor and Approach share the same physical attachment; BBN
+uses its existing portrayal and scale filtering, without any new provider.
+
+Enable broad and fine bands where the reviewed input supports them. Retain
+GEBCO for Overview, General and deep Coastal context, not Approach/Harbor.
+NIED's mixed-source native lattice extends to fine charts only with 20 m
+and coarser levels; its datum and GEBCO-infill limitation remain explicit.
+The Australian 250 m model provides only coarse context on the fine
+physical band. Regional European and local models use source-specific
+levels and mask NoData; exact ownership overlaps are never blended across
+vertical references. BSH's Baltic 10 m raster has a distinct unverified
+native datum and is not assumed to match the 50 m NHN models.
+
+An expanded model release must verify every candidate attachment and preserve
+the previously covered depth cells. The European same-geography comparison
+recreates the new catalog from the independently built survey-only snapshot;
+old catalog headers are not authorized by the new registry.

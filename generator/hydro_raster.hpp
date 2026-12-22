@@ -134,15 +134,29 @@ Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
 
 // A common angular lattice and two pixels of halo keep sampling identical
 // either side of chart boundaries, even when the source CRS is projected.
+int samplingDensity(const Json& meta,unsigned band) {
+    // Keep one deterministic angular lattice per source and physical band.
+    // Native nominal resolution is not a statement of survey accuracy.
+    // Fine local models no longer force their detail lattice on 15-degree
+    // overview cells. Coarse sources are never upsampled for Harbor.
+    check(band>=1 && band<=4);
+    const auto resolution=meta.value("resolutionMetres",0.);
+    const int native=resolution>0 ?
+        int(std::clamp(111000./resolution,1.,10000.)) : 1200;
+    const int detail=meta.value("sampleDensity",meta.value("detailDensity",native));
+    check(detail>0 && detail<=10000);
+    if(band==4) return detail;
+    return std::min(detail,std::array{32,96,240}.at(band-1));
+}
 Dataset sampleGrid(const Source& src, Box b, const OGRGeometry& clip,unsigned band) {
-    const int density=src.meta.value("sampleDensity",std::array{32,96,240,src.meta.value("detailDensity",1200)}.at(band-1));
+    const int density=samplingDensity(src.meta,band);
     check(density>0 && density<=10000);
     const double step=1./density;
     int x0=-2,y0=-2,x1=int(std::round((b[2]-b[0])*density))+2,
         y1=int(std::round((b[3]-b[1])*density))+2;
     // Local high-resolution surveys require a finer lattice, but allocate
     // only the source intersection and halo, not the whole physical tile.
-    if(src.meta.contains("sampleDensity")) {
+    {
         OGREnvelope env;
         clip.getEnvelope(&env);
         x0=std::max(x0,int(std::floor((env.MinX-b[0])*density))-2);

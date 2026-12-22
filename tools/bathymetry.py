@@ -239,6 +239,65 @@ def vector_grid(path, source, work):
     return out
 
 
+def xyz_grid(path, source, work):
+    """Decimate a reviewed, sparse XYZ pixel lattice without filling holes."""
+    from itertools import islice
+    import shutil
+    import numpy as np
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    spec = source["xyzArchive"]
+    left, bottom, right, top = spec["projectedBounds"]
+    step = spec["step"]
+    width, height = (right-left-1)//step+1, (top-bottom-1)//step+1
+    if not (1 <= step <= 100 and 0 < width*height <= 25000000):
+        raise ValueError("Invalid XYZ output grid")
+    values = np.full((height,width),np.nan,dtype=np.float32)
+    with zipfile.ZipFile(path) as archive:
+        for member in spec["members"]:
+            with tempfile.TemporaryFile(dir=work) as nested:
+                with archive.open(member+".zip") as compressed:
+                    shutil.copyfileobj(compressed,nested)
+                nested.seek(0)
+                with zipfile.ZipFile(nested) as grid, grid.open(member) as lines:
+                    while batch := list(islice(lines,100000)):
+                        rows = np.loadtxt(batch,dtype=np.float64,ndmin=2)
+                        if rows.shape[1] != 3 or not np.isfinite(rows).all():
+                            raise ValueError("Invalid XYZ sample")
+                        x,y,z = rows.T
+                        ix,iy = x-left-.5,top-y-.5
+                        if (not np.equal(ix,np.floor(ix)).all() or
+                            not np.equal(iy,np.floor(iy)).all() or
+                            (ix<0).any() or (iy<0).any() or
+                            (ix>=right-left).any() or (iy>=top-bottom).any() or
+                            (np.abs(z)>12000).any()):
+                            raise ValueError("XYZ sample outside reviewed lattice")
+                        keep=(ix%step==0)&(iy%step==0)
+                        col,row=(ix[keep]//step).astype(int),(iy[keep]//step).astype(int)
+                        z=z[keep].astype(np.float32)
+                        if len(np.unique(row*width+col)) != len(row):
+                            raise ValueError("Duplicate XYZ sample")
+                        previous=values[row,col]
+                        if np.any(np.isfinite(previous)&(previous!=z)):
+                            raise ValueError("Conflicting XYZ sample")
+                        values[row,col]=z
+    if not np.isfinite(values).any():
+        raise ValueError("Empty reviewed XYZ grid")
+    out=work/(source["dataset"]+".tif")
+    ds=gdal.GetDriverByName("GTiff").Create(str(out),width,height,1,gdal.GDT_Float32,
+                                            options=["TILED=YES","COMPRESS=DEFLATE"])
+    sr=osr.SpatialReference()
+    sr.SetFromUserInput(source["horizontalDatum"])
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform((left+.5-step/2,step,0,top-.5+step/2,0,-step))
+    rb=ds.GetRasterBand(1)
+    rb.SetNoDataValue(float("nan"))
+    rb.WriteArray(values)
+    rb=None
+    ds=None
+    return out
+
+
 def acquire_sources(cache, sources, refresh):
     # GMT files are independent single streams. Keep archive extraction
     # and GDAL plane validation sequential to bound scratch space and RAM.
@@ -287,7 +346,12 @@ def main(work):
 def affected_sources(sources, catalog):
     """Follow physical tile co-ownership when introducing a new masked grid."""
     headers = catalog.get("hydrography", {})
-    selected = {s["dataset"] for s in sources if s["dataset"] not in headers}
+    def changed(source):
+        previous = headers.get(source["dataset"])
+        return previous is None or {
+            k:v for k,v in previous.items() if k != "processingSha256"
+        } != source
+    selected = {s["dataset"] for s in sources if changed(s)}
     masks = [s for s in sources if s["dataset"] in selected and s.get("validFootprint")]
     groups = []
     for tile in catalog["tiles"]:
@@ -330,6 +394,13 @@ def generate(args, work):
                and (not s.get("localOnly") or args.local_evaluation)
                and ("vector" not in s or options["contours"])
                and enabled(s["switch"])]
+    # Prefer regional and local grids over broad contextual fallbacks.
+    # Within an input group retain the reviewed source order; different
+    # vertical datums remain independent, never blended.
+    priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":1,
+                "DE_BAW_TRAVE":0, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
+                "EMODNET":4, "GEBCO_FALLBACK":5}
+    sources.sort(key=lambda s:priority.get(s["switch"], 0))
     rebuild = []
     if getattr(args,"update_models",False):
         sources, rebuild = affected_sources(sources, json.loads(args.catalog.read_text()))
@@ -338,6 +409,8 @@ def generate(args, work):
             path = vector_grid(path,source,work)
         elif "netcdfSlice" in source:
             path = reviewed_slice(path,source,work)
+        elif "xyzArchive" in source:
+            path = xyz_grid(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",

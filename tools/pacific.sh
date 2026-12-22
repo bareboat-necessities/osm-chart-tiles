@@ -88,6 +88,7 @@ case "$2" in
         open_release "$catalog_tag" create
         publication_baseline working/catalog.json
         check_bands "$state/active.json" "$next"
+        python3 tools/check-depth.py "$market" "$next" --coverage-floor "$state/active.json"
         # The workflow serializes both scheduled runs and retries. A retry
         # may own older artifacts even after acquiring the writer slot.
         check_country_dates "$state/active.json" "$next"

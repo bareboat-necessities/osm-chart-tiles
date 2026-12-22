@@ -503,9 +503,21 @@ verify_europe_models() (
         all($base.tiles[] | select(has("depth")); .depth == $rows[.id].depth)
     ' "$next" >/dev/null || return 1
     if cmp -s "$prior" "$surveys"; then return 0; fi
-    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$prior" || return 1
     replay=$(mktemp -d) || return 1
     trap 'rm -rf "$replay"' EXIT
+    # A reviewed registry or sampling-policy expansion may change the
+    # geometry of every modeled frame. The immutable prior is a coverage
+    # floor, not a candidate satisfying the new registry. Independently
+    # validate its inventory, preserve all previous depth-covered cells,
+    # and reproduce the new product from the frozen survey-only catalog.
+    if ! python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$prior"; then
+        public_inventory "$prior" || return 1
+        python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" --coverage-floor "$prior" || return 1
+        cp "$surveys" "$replay/catalog.json" &&
+            /usr/bin/python3 tools/bathymetry.py europe "$replay/catalog.json" &&
+            cmp -s "$next" "$replay/catalog.json"
+        return $?
+    fi
     # A finer mask can legitimately clip existing model blocks. Rebuild
     # both sides from the same pinned inputs and surveys. Never discard
     # old layers from the candidate and call the result an exact replay.

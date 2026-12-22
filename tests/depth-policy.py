@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as d:
                 raise AssertionError("European source policy bypass")
 
     attempt(base,True)
-    for key in ("de-bsh-north-50m","de-bsh-baltic-50m","nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
+    for key in ("de-baw-trave-2023","de-bsh-baltic-10m","de-bsh-north-50m","de-bsh-baltic-50m","nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
         s=next(x for x in registry if x["dataset"]==key)
         t=copy.deepcopy(base)
         band=4
@@ -170,6 +170,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(bsh)==2 and len({s["rasterSha256"] for s in bsh})==2
     assert all(s["validFootprint"] and s["datum"]=="DHHN2016 (EPSG:7837)" for s in bsh)
     assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
+    assert standard - queued(OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF")=={"de-bsh-baltic-10m"}
     grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
     assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
     assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
@@ -179,7 +180,7 @@ with tempfile.TemporaryDirectory() as tmp:
         for other in grids[:i]:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
-    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
                   OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
@@ -373,9 +374,9 @@ with tempfile.TemporaryDirectory() as d:
 # Adding a masked grid must reclip the existing mosaic even when a third
 # dataset only shares a tile outside the mask. Keep survey tiles intact.
 affected = generate.__globals__["affected_sources"]
-sources = [dict(dataset=k) for k in ("fine","lat","strip","distant")]
+sources = [dict(dataset=k,kind="modeled") for k in ("fine","lat","strip","distant")]
 sources[0].update(validFootprint=True,bounds=[0,0,0.25,0.25],bands=[[],[],[],[5]])
-headers = {k:dict(kind="modeled") for k in ("lat","strip","distant")}
+headers = {s["dataset"]:s.copy() for s in sources[1:]}
 headers["survey"] = dict(kind="survey")
 live = dict(hydrography=headers,assets={"a":{"band":4}},bands=[{},{},{},{"grid":0.25}],
             tiles=[dict(id="b4_0_0.osea",pack="a",depth=dict(source="lat")),
@@ -389,3 +390,48 @@ except ValueError:
     pass
 else:
     raise AssertionError("Incomplete set of model inputs")
+
+# A candidate may change source ownership, but cannot silently drop a
+# previously published depth-covered cell during a reviewed policy expansion.
+floor = runpy.run_path("tools/check-depth.py")["coverage_floor"]
+with tempfile.TemporaryDirectory() as d:
+    prior, candidate = Path(d)/"prior.json", Path(d)/"next.json"
+    prior.write_text(json.dumps({"tiles":[{"id":"a","depth":{"source":"old"}},{"id":"b"}]}))
+    candidate.write_text(json.dumps({"tiles":[{"id":"a","depth":{"source":"new"}},{"id":"b","depth":{"source":"new"}}]}))
+    floor(prior,candidate)
+    candidate.write_text(json.dumps({"tiles":[{"id":"a"},{"id":"b","depth":{"source":"new"}}]}))
+    try:
+        floor(prior,candidate)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted a regression in published depth coverage")
+
+# XYZ acquisition must preserve absent cells and the original vertical
+# values. The output centers exactly match the selected original samples.
+import io, zipfile
+from osgeo import gdal
+xyz = generate.__globals__["xyz_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:25832",
+         "xyzArchive":{"projectedBounds":[0,0,4,4],"step":2,"members":["a.xyz"]}}
+    path=root/"a.zip"
+    def make_archive(lines):
+        inner=io.BytesIO()
+        with zipfile.ZipFile(inner,"w") as z: z.writestr("a.xyz",lines)
+        with zipfile.ZipFile(path,"w") as z: z.writestr("a.xyz.zip",inner.getvalue())
+    make_archive("0.5 3.5 -5\n1.5 2.5 -9\n2.5 1.5 -10\n")
+    ds=gdal.Open(str(xyz(path,src,root)))
+    assert ds.GetGeoTransform()==(-.5,2,0,4.5,0,-2)
+    assert ds.ReadAsArray()[0,0]==-5 and ds.ReadAsArray()[1,1]==-10
+    import math
+    assert math.isnan(ds.ReadAsArray()[1,0])
+    ds=None
+    make_archive("0.6 3.5 -5\n")
+    try:
+        xyz(path,src,root)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid XYZ lattice accepted")

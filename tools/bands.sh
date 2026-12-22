@@ -171,6 +171,7 @@ compare|publish)
     open_release "$catalog_tag" create
     publication_baseline "$input"
     check_bands "$state/active.json" "$next"
+    python3 tools/check-depth.py europe "$next" --coverage-floor "$state/active.json"
     shopt -s nullglob
     for file in results/band-*/*.pack; do mv "$file" charts/; done
     # Keep the failing phase visible without tracing credentials or URLs.

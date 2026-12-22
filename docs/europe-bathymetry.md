@@ -13,6 +13,7 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 | Source | Scope and limitations |
 | --- | --- |
 | BSH North Sea and Baltic 50 m | Coastal contours at 5, 10, 20, 30 and 50 m. Shared Approach and Harbor geometry starts at 2 m. BSH heights are negated in DHHN2016 without tide correction. The North Sea sentinel is -99999. Baltic zero padding is conservatively excluded. Only sampled pixels take precedence over EMODnet. HE622 attachments and the Fehmarn strip retain priority. Disable both grids with `OSEA_ENABLE_DE_BSH=OFF`. |
+| BAW Trave | 1 m XYZ model decimated to original samples on a 5 m lattice, DHHN92 (EPSG:5783). Valid pixels first, no invented measurements, preserve unknown survey currency. Coastal and shared Approach/Harbor. |
 | GEBCO | Regional overview and general context only. |
 | Kartverket | Nine selected 50 m grid windows in Norway. Exclude voids and land. Treat vertical reference as unverified. |
 | Syke | Inland isolines in the Saimaa window only where detail cells survive the standard geography filter. This does not add coastal coverage. |
@@ -23,7 +24,7 @@ The registry in config/bathymetry.json records bounds, source versions, digests 
 | BSBD | Excluded due to electronic display restrictions. |
 | Traficom, Danish DDM50, Spanish MBAR24 | Excluded pending clearance of product-specific usage restrictions. |
 | ICGC Catalonia | Candidate vector input, generally CC BY 4.0; feature queries returned attributes but null geometry in December 2026, and the technical specification download failed. Excluded. |
-| German Baltic DTM 10 m | [Official source metadata](https://gdi.bsh.de/de/metadata/Digital-Terain-Model-of-the-Baltic-Sea-10-m.xml) grants CC BY 4.0 but explicitly does not permit navigational use. Excluded pending separate visualization-product review. |
+| German Baltic DTM 10 m | [Official source metadata](https://gdi.bsh.de/de/metadata/Digital-Terain-Model-of-the-Baltic-Sea-10-m.xml) grants CC BY 4.0 but prohibits navigational use. Context only, Coastal and shared Approach/Harbor, unknown native vertical reference retained. Sampled on 6000 samples/degree in detail, roughly 11–19 m at Baltic latitudes. Only valid pixels displace the 50 m or EMODnet layers. |
 | Gulf of Lions (2003) | CC BY 3.0 shapefiles have no coordinate reference system declaration or verified vertical datum. Excluded. |
 | Other national and regional models | Disabled pending source, rights and quality checks. |
 

@@ -30,16 +30,42 @@
     "changes": "Clipped, resampled on WGS84 lattice, derived vectors, no vertical conversion",
     "switch": "JP_GTTM",
     "bands": [
-      [],
-      [],
       [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
         50,
         100,
         200,
         500
       ],
-      []
-    ]
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800
   },
   {
     "dataset": "nied-eastJapan-2020",
@@ -72,16 +98,42 @@
     "changes": "Clipped, resampled on WGS84 lattice, derived vectors, no vertical conversion",
     "switch": "JP_GTTM",
     "bands": [
-      [],
-      [],
       [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
         50,
         100,
         200,
         500
       ],
-      []
-    ]
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800
   },
   {
     "dataset": "nied-japanSea-2020",
@@ -114,16 +166,97 @@
     "changes": "Clipped, resampled on WGS84 lattice, derived vectors, no vertical conversion",
     "switch": "JP_GTTM",
     "bands": [
-      [],
-      [],
       [
+        200,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        20,
+        30,
         50,
         100,
         200,
         500
       ],
-      []
-    ]
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500,
+        1000
+      ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 56,
+    "detailDensity": 1800
+  },
+  {
+    "dataset": "au-peterborough-port-fairy-2018",
+    "region": "australia",
+    "source": "Deakin University Marine Mapping Lab / Geoscience Australia / AusSeabed",
+    "edition": "2018 survey; 2022-12-05 file date",
+    "survey": "2018-05-28 to 2018-06-19, Victorian Coastal Monitoring Program multibeam derived grid",
+    "datum": "MSL",
+    "horizontalDatum": "EPSG:32754",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "2 m survey-derived grid, display resampled; no individual soundings and unknown subsequent seabed change",
+    "noData": 3.4e+38,
+    "sign": -1,
+    "bounds": [
+      142.1637,
+      -38.4582,
+      142.394,
+      -38.3567
+    ],
+    "sha256": "4bcd6202414f446adc81c0e5483aba0d03385a0b760da83cba5578403af11015",
+    "hashDomain": "zip",
+    "url": "https://files.ausseabed.gov.au/survey/Peterborough%20to%20Port%20Fairy%202018%202m.zip",
+    "doi": "https://ecat.ga.gov.au/geonetwork/srv/api/records/03bd98e0-ea5f-4071-bb4a-d87ec9232d5e",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Not for navigation. Historical modeled depths from a survey-derived DEM.",
+    "changes": "Clip to the reviewed metadata footprint; mask, reproject and negate elevations; sample on shared detail lattice.",
+    "switch": "AU_AUSSEABED",
+    "bands": [
+      [],
+      [],
+      [
+        20,
+        30,
+        50
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30,
+        50
+      ]
+    ],
+    "member": "Peterborough_to_Port_Fairy_Multibeam_Survey__20180010S__2018_2m_MSL_cog.tif",
+    "rasterSha256": "9d979ec5b0a8c25a81611c782de02f5c5d36d374607d93451fccd0a35bcf651d",
+    "resolutionMetres": 2,
+    "detailDensity": 6000,
+    "validFootprint": true
   },
   {
     "dataset": "ga-perth-2026",
@@ -157,8 +290,17 @@
     "switch": "AU_AUSBATHYTOPO",
     "bands": [
       [],
-      [],
       [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
+      [
+        10,
         20,
         30,
         50,
@@ -176,7 +318,10 @@
       ]
     ],
     "member": "AusBathyTopo_Perth_2026_30m/AusBathyTopo_Perth_2026_30m_MSL_cog.tif",
-    "rasterSha256": "a4e448f5305a770fb5cddf2538810f85ad7e80f9a5a1a3698d1e4887c4bed79f"
+    "rasterSha256": "a4e448f5305a770fb5cddf2538810f85ad7e80f9a5a1a3698d1e4887c4bed79f",
+    "validFootprint": true,
+    "resolutionMetres": 30,
+    "detailDensity": 3000
   },
   {
     "dataset": "ga-australia-2026",
@@ -209,7 +354,12 @@
     "changes": "Clipped, resampled and negated to depth in metres, derived vectors",
     "switch": "AU_AUSBATHYTOPO",
     "bands": [
-      [],
+      [
+        200,
+        1000,
+        2000,
+        4000
+      ],
       [
         50,
         100,
@@ -220,16 +370,25 @@
         4000
       ],
       [
+        20,
         30,
         50,
         100,
         200,
         500
       ],
-      []
+      [
+        30,
+        50,
+        100,
+        200,
+        500
+      ]
     ],
     "member": "AusBathyTopo_Australia_2026_250m/AusBathyTopo_Australia_2026_250m_MSL_cog.tif",
-    "rasterSha256": "105e3fa5db779f3d37f37451305fc66ba2bcf491918f07f3875bd9efe304baea"
+    "rasterSha256": "105e3fa5db779f3d37f37451305fc66ba2bcf491918f07f3875bd9efe304baea",
+    "validFootprint": true,
+    "resolutionMetres": 250
   },
   {
     "dataset": "gebco-2026-japan",
@@ -269,6 +428,7 @@
         4000
       ],
       [
+        50,
         100,
         200,
         500,
@@ -280,10 +440,13 @@
         50,
         100,
         200,
-        500
+        500,
+        1000
       ],
       []
-    ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 463
   },
   {
     "dataset": "gebco-2026-australia",
@@ -323,6 +486,7 @@
         4000
       ],
       [
+        50,
         100,
         200,
         500,
@@ -334,10 +498,13 @@
         50,
         100,
         200,
-        500
+        500,
+        1000
       ],
       []
-    ]
+    ],
+    "validFootprint": true,
+    "resolutionMetres": 463
   },
   {
     "dataset": "gebco-2026-europe",
@@ -377,6 +544,7 @@
         4000
       ],
       [
+        50,
         100,
         200,
         500,
@@ -384,10 +552,16 @@
         2000,
         4000
       ],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
       []
     ],
-    "resolutionMetres": 463
+    "resolutionMetres": 463,
+    "validFootprint": true
   },
   {
     "dataset": "no-bergen",
@@ -421,8 +595,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -434,7 +620,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-geiranger",
@@ -468,8 +655,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -481,7 +680,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-kristiansand",
@@ -515,8 +715,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -528,7 +740,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-lofoten",
@@ -562,8 +775,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -575,7 +800,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-oslo",
@@ -609,8 +835,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -622,7 +860,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-sognefjord",
@@ -656,8 +895,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -669,7 +920,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-stavanger",
@@ -703,8 +955,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -716,7 +980,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-tromso",
@@ -750,8 +1015,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -763,7 +1040,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "dataset": "no-trondheim",
@@ -797,8 +1075,20 @@
     "switch": "NO_KARTVERKET",
     "bands": [
       [],
-      [],
-      [],
+      [
+        100,
+        200,
+        500,
+        1000
+      ],
+      [
+        20,
+        30,
+        50,
+        100,
+        200,
+        500
+      ],
       [
         10,
         20,
@@ -810,7 +1100,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 50
+    "resolutionMetres": 50,
+    "validFootprint": true
   },
   {
     "region": "europe",
@@ -828,7 +1119,9 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        20
+      ],
       [
         15,
         20,
@@ -853,7 +1146,8 @@
     "url": "https://download.pangaea.de/dataset/938628/files/L13l_EPSG4326.tif",
     "doi": "https://doi.org/10.1594/PANGAEA.938628",
     "changes": "Clipped, resampled to a 0.0001 degree lattice, negated to metres and contoured",
-    "switch": "DE_FEHMARN"
+    "switch": "DE_FEHMARN",
+    "validFootprint": true
   },
   {
     "region": "europe",
@@ -871,7 +1165,9 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        20
+      ],
       [
         2,
         5,
@@ -884,7 +1180,7 @@
     "resolutionMetres": 10,
     "hashDomain": "NetCDF",
     "dataset": "es-socib-cala-millor",
-    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "source": "SOCIB; Soriano-González et al. (2026)",
     "survey": "High-resolution coastal topobathymetries, 2024-10-01",
     "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
     "noData": -999,
@@ -911,7 +1207,8 @@
         2,
         8
       ]
-    }
+    },
+    "validFootprint": true
   },
   {
     "region": "europe",
@@ -929,7 +1226,9 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        20
+      ],
       [
         2,
         5,
@@ -942,7 +1241,7 @@
     "resolutionMetres": 10,
     "hashDomain": "NetCDF",
     "dataset": "es-socib-muro",
-    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "source": "SOCIB; Soriano-González et al. (2026)",
     "survey": "High-resolution coastal topobathymetries, 2024-06-05",
     "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
     "noData": -999,
@@ -969,7 +1268,8 @@
         2,
         8
       ]
-    }
+    },
+    "validFootprint": true
   },
   {
     "region": "europe",
@@ -987,7 +1287,9 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        20
+      ],
       [
         2,
         5,
@@ -1000,7 +1302,7 @@
     "resolutionMetres": 10,
     "hashDomain": "NetCDF",
     "dataset": "es-socib-son-bou",
-    "source": "SOCIB; Soriano-Gonz\u00e1lez et al. (2026)",
+    "source": "SOCIB; Soriano-González et al. (2026)",
     "survey": "High-resolution coastal topobathymetries, 2024-10-23",
     "quality": "10 m interpolated survey grid, selected latest time slice and QC 1/2/8; no soundings",
     "noData": -999,
@@ -1027,7 +1329,132 @@
         2,
         8
       ]
+    },
+    "validFootprint": true
+  },
+  {
+    "dataset": "de-baw-trave-2023",
+    "region": "europe",
+    "source": "Dr. Guntram Seiß, Bundesanstalt für Wasserbau (BAW)",
+    "edition": "2023 sounding inventory, 2024-12-11 compilation",
+    "survey": "1991–2023 echo surveys, raster interpolation with historical 50 m infill",
+    "datum": "DHHN92 (EPSG:5783)",
+    "horizontalDatum": "EPSG:25832",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "1 m interpolated model, mixed survey vintages; sample every 5 m before portrayal; no individual soundings",
+    "noData": "NaN",
+    "sign": -1,
+    "bounds": [
+      10.645373,
+      53.84353,
+      10.974481,
+      54.024937
+    ],
+    "sha256": "fca770bb5c06a739c912268c5acbb1ecef5a7b9ab628976f7d0da4aa7d7eb169",
+    "hashDomain": "zip",
+    "url": "https://dl.datenrepository.baw.de/8000/8003/B3955.02.12.00011/DGM_Trave_BAW_2023.zip",
+    "doi": "https://doi.org/10.48437/0bda38-efde51",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed. Not for navigation. DHHN92 NHN heights, not chart datum.",
+    "changes": "Decimate the original 1 m pixel centers to a 5 m lattice without interpolation; mask absent pixels, negate and reproject for contextual depth.",
+    "switch": "DE_BAW_TRAVE",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30
+      ],
+      [
+        2,
+        3,
+        5,
+        10,
+        15,
+        20,
+        30
+      ]
+    ],
+    "resolutionMetres": 5,
+    "detailDensity": 8000,
+    "validFootprint": true,
+    "xyzArchive": {
+      "projectedBounds": [
+        608253,
+        5967368,
+        629341,
+        5988100
+      ],
+      "step": 5,
+      "members": [
+        "DGM_Trave_1m_Teil1.xyz",
+        "DGM_Trave_1m_Teil2.xyz",
+        "DGM_Trave_1m_Teil3.xyz",
+        "DGM_Trave_1m_Teil4.xyz",
+        "DGM_Trave_1m_Teil5.xyz",
+        "DGM_Trave_1m_Teil6.xyz",
+        "DGM_Trave_1m_Teil7.xyz",
+        "DGM_Trave_1m_Teil8.xyz"
+      ]
     }
+  },
+  {
+    "dataset": "de-bsh-baltic-10m",
+    "region": "europe",
+    "source": "Quelle: Bundesamt für Seeschifffahrt und Hydrographie",
+    "edition": "2025-12-17 file date; metadata 2026-08-26",
+    "survey": "1981-03-02 to 2025-03-07, mixed survey data and digitised charts",
+    "datum": "BSH native (unverified)",
+    "horizontalDatum": "EPSG:25832",
+    "factor": 1,
+    "units": "m",
+    "kind": "modeled",
+    "quality": "10 m input grid, derived from mixed historic chart and survey data; effective resolution and vertical reference unknown; no soundings",
+    "noData": -3.4028234663852886e+38,
+    "sign": -1,
+    "bounds": [
+      9.0,
+      53.36,
+      15.32,
+      55.5
+    ],
+    "sha256": "2ada8caee521594f37f4e4178234f177329cc5534954132f3142c03a449347ff",
+    "hashDomain": "GeoTIFF",
+    "url": "https://gdi.bsh.de/de/data/Digital-Terain-Model-of-the-Baltic-Sea-10-m.tiff",
+    "doi": "https://gdi.bsh.de/de/metadata/Digital-Terain-Model-of-the-Baltic-Sea-10-m.xml",
+    "license": "https://creativecommons.org/licenses/by/4.0/",
+    "redistribution": "approved",
+    "navigationSuitable": false,
+    "restrictions": "Partially surveyed. Not for navigation. Native vertical reference unverified.",
+    "changes": "Masked, clipped, reprojected and negated to contextual depth; detail resampled on approximately 11–19 m WGS84 lattice; no vertical conversion.",
+    "switch": "DE_BSH_BALTIC_10M",
+    "bands": [
+      [],
+      [],
+      [
+        10,
+        20,
+        30,
+        40
+      ],
+      [
+        5,
+        10,
+        15,
+        20,
+        30,
+        40
+      ]
+    ],
+    "resolutionMetres": 10,
+    "detailDensity": 6000,
+    "validFootprint": true,
+    "rollingUrl": true
   },
   {
     "dataset": "de-bsh-north-50m",
@@ -1063,13 +1490,21 @@
     "switch": "DE_BSH",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500
+      ],
       [
         5,
         10,
         20,
         30,
-        50
+        50,
+        100,
+        200,
+        500
       ],
       [
         2,
@@ -1084,7 +1519,8 @@
         30,
         40,
         50,
-        60
+        60,
+        100
       ]
     ],
     "resolutionMetres": 50,
@@ -1126,13 +1562,21 @@
     "switch": "DE_BSH",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500
+      ],
       [
         5,
         10,
         20,
         30,
-        50
+        50,
+        100,
+        200,
+        500
       ],
       [
         2,
@@ -1147,7 +1591,8 @@
         30,
         40,
         50,
-        60
+        60,
+        100
       ]
     ],
     "resolutionMetres": 50,
@@ -1187,7 +1632,15 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         50,
         100,
@@ -1203,7 +1656,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-finland",
@@ -1237,9 +1691,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1257,7 +1720,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-denmark",
@@ -1291,9 +1755,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1311,7 +1784,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-german-baltic",
@@ -1345,9 +1819,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1365,7 +1848,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-gdansk",
@@ -1399,9 +1883,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1419,7 +1912,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-catalonia",
@@ -1453,9 +1947,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1473,7 +1976,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-riviera",
@@ -1507,9 +2011,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1527,7 +2040,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-adriatic",
@@ -1561,9 +2075,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1581,7 +2104,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-dalmatia",
@@ -1615,9 +2139,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1635,7 +2168,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-aegean",
@@ -1669,9 +2203,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1689,7 +2232,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-corsica",
@@ -1723,9 +2267,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1743,7 +2296,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-ionian",
@@ -1777,9 +2331,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1797,7 +2360,8 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "emodnet-balearic",
@@ -1831,9 +2395,18 @@
     "switch": "EMODNET",
     "bands": [
       [],
-      [],
+      [
+        50,
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        4000
+      ],
       [
         20,
+        30,
         50,
         100,
         200,
@@ -1851,12 +2424,13 @@
         1000
       ]
     ],
-    "resolutionMetres": 116
+    "resolutionMetres": 116,
+    "validFootprint": true
   },
   {
     "dataset": "fi-syke",
     "region": "europe",
-    "source": "Syke, J\u00e4rvien ja jokien syvyysaineisto",
+    "source": "Syke, Järvien ja jokien syvyysaineisto",
     "edition": "2016-10-04",
     "survey": "Finnish lake and river depth profiles, mixed survey dates",
     "datum": "Local lake reference, unverified",
@@ -1940,7 +2514,11 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        10,
+        20,
+        30
+      ],
       [
         1,
         2,
@@ -1957,7 +2535,8 @@
     ],
     "sampleDensity": 6000,
     "resolutionMetres": 19,
-    "rollingUrl": true
+    "rollingUrl": true,
+    "validFootprint": true
   },
   {
     "dataset": "nl-rws-zd-zeetoegangsgeul-ijmuiden-lat",
@@ -1992,7 +2571,11 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        10,
+        20,
+        30
+      ],
       [
         1,
         2,
@@ -2009,7 +2592,8 @@
     ],
     "sampleDensity": 6000,
     "resolutionMetres": 19,
-    "rollingUrl": true
+    "rollingUrl": true,
+    "validFootprint": true
   },
   {
     "dataset": "nl-rws-zd-zuid-nap",
@@ -2044,7 +2628,11 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        10,
+        20,
+        30
+      ],
       [
         1,
         2,
@@ -2067,7 +2655,8 @@
       3872,
       3769
     ],
-    "rollingUrl": true
+    "rollingUrl": true,
+    "validFootprint": true
   },
   {
     "dataset": "nl-rws-nn-waddenzee-nap",
@@ -2102,7 +2691,11 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        10,
+        20,
+        30
+      ],
       [
         1,
         2,
@@ -2125,7 +2718,8 @@
       4128,
       4154
     ],
-    "rollingUrl": true
+    "rollingUrl": true,
+    "validFootprint": true
   },
   {
     "dataset": "nl-rws-zd-zeetoegangsgeul-rotterdam-lat",
@@ -2160,7 +2754,11 @@
     "bands": [
       [],
       [],
-      [],
+      [
+        10,
+        20,
+        30
+      ],
       [
         1,
         2,
@@ -2183,6 +2781,7 @@
       4862,
       4432
     ],
-    "rollingUrl": true
+    "rollingUrl": true,
+    "validFootprint": true
   }
 ]
