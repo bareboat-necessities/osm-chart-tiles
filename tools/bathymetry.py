@@ -373,6 +373,72 @@ def xyz_grid(path, source, work):
     return out
 
 
+def esri_ascii_grid(path, source, work):
+    """Decimate original ESRI-ASCII cells while streaming a large zip member."""
+    import numpy as np
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    spec = source["esriAsciiArchive"]
+    step = spec["step"]
+    if not (1 <= step <= 100):
+        raise ValueError("Invalid ESRI-ASCII sampling step")
+    digest = hashlib.sha256()
+    with zipfile.ZipFile(path) as archive, archive.open(spec["member"]) as lines:
+        header = {}
+        for _ in range(6):
+            raw = lines.readline()
+            digest.update(raw)
+            fields = raw.decode("ascii").split()
+            if len(fields) != 2:
+                raise ValueError("Invalid ESRI-ASCII header")
+            header[fields[0].lower()] = float(fields[1])
+        required = {"ncols", "nrows", "xllcorner", "yllcorner", "cellsize", "nodata_value"}
+        if set(header) != required:
+            raise ValueError("Unexpected ESRI-ASCII header")
+        cols, rows = int(header["ncols"]), int(header["nrows"])
+        if (header["ncols"] != cols or header["nrows"] != rows or
+                header["cellsize"] != 1 or header["nodata_value"] != source["noData"] or
+                [header["xllcorner"], header["yllcorner"], cols, rows] != spec["grid"] or
+                cols * rows > 1500000000):
+            raise ValueError("Unexpected ESRI-ASCII grid")
+        width, height = (cols - 1) // step + 1, (rows - 1) // step + 1
+        values = np.empty((height, width), dtype=np.float32)
+        count = row_count = 0
+        for row, raw in enumerate(lines):
+            row_count = row + 1
+            digest.update(raw)
+            if row >= rows:
+                raise ValueError("Extra ESRI-ASCII rows")
+            if row % step:
+                continue
+            samples = np.fromstring(raw, sep=" ", dtype=np.float32)
+            if len(samples) != cols:
+                raise ValueError("Invalid ESRI-ASCII row")
+            selected = samples[::step]
+            valid = selected != source["noData"]
+            if not np.isfinite(selected[valid]).all() or (np.abs(selected[valid]) > 12000).any():
+                raise ValueError("Invalid ESRI-ASCII elevation")
+            values[count] = selected
+            count += 1
+        if row_count != rows or count != height or digest.hexdigest() != source["rasterSha256"]:
+            raise ValueError("Unexpected ESRI-ASCII member")
+    out = work / (source["dataset"] + ".tif")
+    ds = gdal.GetDriverByName("GTiff").Create(str(out), width, height, 1, gdal.GDT_Float32,
+                                                options=["TILED=YES", "COMPRESS=DEFLATE"])
+    sr = osr.SpatialReference()
+    sr.SetFromUserInput(source["horizontalDatum"])
+    ds.SetSpatialRef(sr)
+    left, bottom = header["xllcorner"], header["yllcorner"]
+    top = bottom + rows
+    ds.SetGeoTransform((left + .5 - step / 2, step, 0, top - .5 + step / 2, 0, -step))
+    band = ds.GetRasterBand(1)
+    band.SetNoDataValue(source["noData"])
+    band.WriteArray(values)
+    band = None
+    ds = None
+    return out
+
+
 def acquire_sources(cache, sources, refresh):
     # GMT files are independent single streams. Keep archive extraction
     # and GDAL plane validation sequential to bound scratch space and RAM.
@@ -486,6 +552,8 @@ def generate(args, work):
             path = reviewed_slice(path,source,work)
         elif "xyzArchive" in source:
             path = xyz_grid(path,source,work)
+        elif "esriAsciiArchive" in source:
+            path = esri_ascii_grid(path,source,work)
         processing = json.dumps([source,options],sort_keys=True).encode()
         source["processingSha256"]=hashlib.sha256(processing+b"".join(
             (ROOT/name).read_bytes() for name in ("generator/bathymetry.cpp",

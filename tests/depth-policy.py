@@ -437,6 +437,31 @@ with tempfile.TemporaryDirectory() as d:
     else:
         raise AssertionError("Invalid XYZ lattice accepted")
 
+# A very large ASCII member is sampled directly from the compressed stream.
+# Keep original cells and missing values, and pin the complete member bytes.
+ascii_grid = generate.__globals__["esri_ascii_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    raw=(b"ncols 5\nnrows 4\nxllcorner 0\nyllcorner 0\ncellsize 1\n"
+         b"NODATA_value -99999\n1 2 3 4 5\n6 7 8 9 10\n"
+         b"11 12 13 14 15\n-99999 17 18 19 20\n")
+    path=root/"a.zip"
+    with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("grid.asc",raw)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:32752","noData":-99999,
+         "rasterSha256":hashlib.sha256(raw).hexdigest(),
+         "esriAsciiArchive":{"member":"grid.asc","grid":[0,0,5,4],"step":2}}
+    ds=gdal.Open(str(ascii_grid(path,src,root)))
+    assert ds.GetGeoTransform()==(-.5,2,0,4.5,0,-2)
+    assert ds.ReadAsArray().tolist()==[[1,3,5],[11,13,15]]
+    ds=None
+    try:
+        ascii_grid(path,dict(src,rasterSha256="0"*64),root)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Changed ESRI-ASCII member accepted")
+
 # The WholeJapan window digest is over the native north-first plane. Both
 # the horizontal CRS and node registration are part of its trust boundary.
 from osgeo import osr
