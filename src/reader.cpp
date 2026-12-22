@@ -37,6 +37,8 @@ const DepthRule& depthRule(std::string_view id) {
     {"no-stavanger","Kartverket native, unverified",14,"europe","de50cc04a6ee2abfcc719e465a86cfb60de2d86b34c3e6f72c3ea741aabf21de"},
     {"no-tromso","Kartverket native, unverified",14,"europe","c420b733d4767019beff0037f7316f780010c2d14b94daf2187325057943b806"},
     {"no-trondheim","Kartverket native, unverified",14,"europe","c062549068184f24cfeb7190e02ff534773b4445568242d1ef77f153dbd6e7b8"},
+    {"no-bodo","Kartverket native, unverified",14,"europe","3939b6049551f92d4e0a183e37678136aa4005b8ec2170642b3d6771f6b9794e"},
+    {"no-harstad","Kartverket native, unverified",14,"europe","67a5b92e2c6381c99b2fd9824908904aef429d8456fd8e3025d1292ab2131326"},
     {"de-fehmarn-l13","Unverified survey reference",12,"europe","501da3107497b1394369372fb39fc58fcf9be597cd80c63900eb7db8a29e1bde"},
     {"es-socib-cala-millor","Geoid height, local reference",12,"europe","4bc276705f0adf57feeaa6490936b1cf7ec4c258ea27e69bb3ba0042b084763d"},
     {"es-socib-muro","Geoid height, local reference",12,"europe","9791cbcaefdcb150f38e36d6c545e0918eb8c869f4ece59b315f4eeecd288748"},
