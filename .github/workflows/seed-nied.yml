@@ -1,0 +1,74 @@
+name: Seed private NIED grid cache
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+concurrency: private-nied-seed
+jobs:
+  seed:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMAGE: ghcr.io/bareboat-necessities/bbn-nied-grids
+      API: /orgs/bareboat-necessities/packages/container/bbn-nied-grids
+    steps:
+      - name: Bootstrap with an empty marker and require private visibility
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          mkdir marker
+          echo 'NIED GtTM 2020. Context only. Not for navigation.' > marker/NOTICE
+          printf 'FROM scratch\nCOPY NOTICE /NOTICE\n' > marker/Dockerfile
+          docker build --provenance=false -t "$IMAGE:privacy-check" marker
+          docker push "$IMAGE:privacy-check"
+          for i in {1..8}; do
+            visibility=$(gh api "$API" --jq .visibility || true)
+            if [[ $visibility == private ]]; then echo "Confirmed private GHCR package"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::Private visibility not verified. No grids uploaded."
+          exit 1
+      - name: Verify pinned NIED grids and publish one compressed layer per input
+        shell: bash
+        run: |
+          set -euo pipefail
+          seed() (
+            set -euo pipefail
+            name=$1 url=$2 sha=$3
+            tag="$IMAGE:sha256-$sha"
+            if docker manifest inspect "$tag" >/dev/null 2>&1; then echo "Already seeded $name"; exit 0; fi
+            mkdir "$name"
+            cd "$name"
+            echo "Fetching $name"
+            curl -fsSL --proto '=https' --connect-timeout 25 --max-time 5400 --retry 2 --speed-limit 1024 --speed-time 120 "$url" -o grid &
+            pid=$!
+            while kill -0 "$pid" 2>/dev/null; do
+              echo "$name $(stat -c%s grid 2>/dev/null || echo 0) bytes"
+              sleep 45
+            done
+            wait "$pid"
+            echo "$sha  grid" | sha256sum -c -
+            printf 'FROM scratch\nLABEL org.opencontainers.image.description="NIED GtTM 2020 CC BY 4.0 https://doi.org/10.17598/NIED.0021, unchanged, not for navigation"\nCOPY grid /grid\n' > Dockerfile
+            docker build --provenance=false -t "$tag" .
+            rm grid
+            test "$(gh api "$API" --jq .visibility)" = private
+            docker push "$tag"
+            test "$(gh api "$API" --jq .visibility)" = private
+            echo "Published private $name"
+          )
+          pids=()
+          seed nied-nankaiTrough-2020 https://kiyuu.bosai.go.jp/GtTM/TwDB/nankaiTrough.grd ef67ea90fcf8baea2a098db81e37515f75fcaea9c054c65e2a89b723fd1b72e3 &
+          pids+=("$!")
+          seed nied-eastJapan-2020 https://kiyuu.bosai.go.jp/GtTM/TwDB/eastJapan.grd c7fc32f52d002eac159be5495cd54c2d0d835916dd591612a7bbb0579a7c8b25 &
+          pids+=("$!")
+          seed nied-japanSea-2020 https://kiyuu.bosai.go.jp/GtTM/TwDB/japanSea.grd 7b06e3523a7c620e3ff89de344c83f7b4ee92df28542e55dcbbebb4578cfa3b9 &
+          pids+=("$!")
+          status=0
+          for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+          exit "$status"
+      - if: always()
+        run: docker logout ghcr.io
