@@ -105,3 +105,7 @@ Darwin Harbour 2010/2011 (GA GeoCat 83182, current CC BY 4.0 with original Commo
 AHO public reference surfaces Hobart (two MSL sites) and Rottnest (one MSL site), CC BY 4.0: small 0.5/1 m calibration grids, source CRS retained, no ellipsoid-only or duplicate LAT surfaces, no operational navigation. Other reviewed reference archives without readable elevation grid members remain excluded until open raster export is available.
 
 Additional HIPP public 30 m SDTP models: SI1004, SI1012, SI1035, SI1031, SI1030, SI1023 and SI1048. Commonwealth of Australia (Australian Hydrographic Office), Geoscience Australia / AusSeabed. CC BY 4.0. Exact source links and hashes are in the registry. Not for navigation; retain the separate MSL reference and original valid footprints. The original high-resolution inputs and duplicate LAT/CSAR members are not redistributed.
+
+Irish INFOMAR 10/25 m numerical windows: Contains Irish Public Sector Data (Geological Survey Ireland & Marine Institute) licensed under a Creative Commons Attribution 4.0 International (CC BY 4.0) licence. LAT reference, numeric samples from the official ImageServer, zero padding removed; not for navigation. Registry lists pinned sample hashes and exact exported lattices.
+
+SHOM coastal topo-bathymetric grids: individual French data.gouv.fr records under Licence Ouverte 2.0, credit Shom and the named dataset; MSL/NM BAG elevation only (not PBMA or uncertainty). Exact package/member digests and title per registry. Contextual display, not navigation.

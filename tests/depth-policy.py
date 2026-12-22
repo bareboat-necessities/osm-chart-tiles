@@ -172,6 +172,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
     assert standard - queued(OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF")=={"de-bsh-baltic-10m"}
     assert standard - queued(OSEA_ENABLE_EU_TRILAWATT="OFF")=={s["dataset"] for s in registry if s["switch"]=="EU_TRILAWATT"}
+    for switch in ("IE_INFOMAR", "FR_SHOM"):
+        admitted = [s for s in registry if s["switch"]==switch]
+        assert admitted and all(s["validFootprint"] and not s["navigationSuitable"] for s in admitted)
+        assert standard - queued(**{"OSEA_ENABLE_"+switch:"OFF"}) == {s["dataset"] for s in admitted}
     grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
     assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
     assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
@@ -182,7 +186,7 @@ with tempfile.TemporaryDirectory() as tmp:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
     assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_EU_TRILAWATT="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
-                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
+                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF", OSEA_ENABLE_IE_INFOMAR="OFF", OSEA_ENABLE_FR_SHOM="OFF",
                   OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()
@@ -334,6 +338,39 @@ else:
             assert "projected elevation window" in str(error)
         else:
             raise AssertionError("Accepted an unpinned projected validity mask")
+
+    with tempfile.TemporaryDirectory() as d:
+        import numpy as np
+        path = Path(d)/"geographic.tif"
+        ds = gdal.GetDriverByName("GTiff").Create(str(path),3,2,1,gdal.GDT_Float32)
+        crs = osr.SpatialReference()
+        crs.ImportFromEPSG(4326)
+        ds.SetSpatialRef(crs)
+        gt = [-6.5,.001,0,53.5,0,-.001]
+        ds.SetGeoTransform(gt)
+        samples = np.array([[-5,0,-20],[-10,1,-15]],dtype="<f4")
+        ds.GetRasterBand(1).WriteArray(samples)
+        ds = None
+        record = dict(dataset="geographic-fixture",hashDomain="north-first geographic elevation float32le",
+                      noData=0,bounds=[-6.5,53.498,-6.497,53.5],geographicGrid=gt+[3,2],
+                      sha256=hashlib.sha256(samples.tobytes()).hexdigest())
+        validate(path,record)
+        for change in (dict(geographicGrid=[-6.49]+gt[1:]+[3,2]),
+                       dict(noData=-9999),dict(sha256="a"*64)):
+            try:
+                validate(path,dict(record,**change))
+            except ValueError:
+                continue
+            raise AssertionError("Accepted altered geographic export")
+        ds = gdal.Open(str(path),gdal.GA_Update)
+        ds.GetRasterBand(1).SetNoDataValue(0)
+        ds = None
+        try:
+            validate(path,record)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Accepted unpinned geographic validity metadata")
 
 # The canonical LAT sample-plane hash does not cover GDAL's NoData metadata.
 # Simulate identical samples with changed or missing NoData, which must fail

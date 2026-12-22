@@ -32,7 +32,7 @@ def gdal_options(gdal, options):
 
 
 def validate(path, record):
-    if record["hashDomain"] in ("zip","GMT classic NetCDF","GeoTIFF","NetCDF"):
+    if record["hashDomain"] in ("zip","7z","GMT classic NetCDF","GeoTIFF","NetCDF"):
         with path.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
     else:
@@ -56,6 +56,25 @@ def validate(path, record):
                     (width,height) != (cols,rows) or ds.RasterCount != 1 or
                     band.DataType != gdal.GDT_Float32 or band.GetNoDataValue() != record["noData"]):
                 raise ValueError("Unexpected projected elevation window")
+        elif record["hashDomain"] == "north-first geographic elevation float32le":
+            # Numeric image service exports are not map screenshots. Pin
+            # the returned lattice and sample plane, not volatile TIFF tags.
+            from osgeo import osr
+            expected = record["geographicGrid"]
+            sr = osr.SpatialReference()
+            sr.ImportFromEPSG(4326)
+            sr.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            actual = ds.GetSpatialRef()
+            if actual:
+                actual.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+            if (ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
+                    (width,height) != tuple(expected[6:]) or
+                    not actual or not actual.IsSame(sr) or
+                    band.GetNoDataValue() is not None or
+                    band.GetMaskFlags() != gdal.GMF_ALL_VALID or
+                    record["noData"] != 0 or
+                    any(abs(a-b)>1e-10 for a,b in zip(ds.GetGeoTransform(),expected[:6]))):
+                raise ValueError("Unexpected numeric geographic elevation export")
         elif lat:
             expected = (x, 1/960, 0, north, 0, -1/960)
             nodata = band.GetNoDataValue()
@@ -241,7 +260,7 @@ def acquire(cache, source, refresh, archives=None):
         cache = cache / source["sha256"]
         cache.mkdir(exist_ok=True)
     path = cache / source["dataset"]
-    raster = path.with_suffix(".tif")
+    raster = path.with_suffix(".bag" if source.get("bagMember") else ".tif")
     if not refresh and "member" in source and raster.exists():
         with raster.open("rb") as f:
             if hashlib.file_digest(f,"sha256").hexdigest()==source["rasterSha256"]:
@@ -281,8 +300,16 @@ def acquire(cache, source, refresh, archives=None):
         return gmt_grid(path,source)
     if "member" in source:
         import shutil
-        with zipfile.ZipFile(path) as z, z.open(source["member"]) as stream, raster.with_suffix(".partial").open("wb") as out:
-            shutil.copyfileobj(stream,out)
+        partial = raster.with_suffix(".partial")
+        if source["hashDomain"] == "7z":
+            # Extract only the exact member to stdout; never expand archive
+            # paths or allow arbitrary archive contents to create files.
+            with partial.open("wb") as out:
+                subprocess.run(["bsdtar","-xOf",str(path.resolve()),"--",source["member"]],
+                               stdout=out,check=True)
+        else:
+            with zipfile.ZipFile(path) as z, z.open(source["member"]) as stream, partial.open("wb") as out:
+                shutil.copyfileobj(stream,out)
         with raster.with_suffix(".partial").open("rb") as f:
             if hashlib.file_digest(f,"sha256").hexdigest()!=source["rasterSha256"]:
                 raise ValueError("Unexpected GeoTIFF member")
@@ -293,6 +320,42 @@ def acquire(cache, source, refresh, archives=None):
             path.unlink()
         return raster
     return path
+
+
+def reviewed_bag(path, source, work):
+    """Use only the audited elevation band, with no vertical reprojection."""
+    from osgeo import gdal, osr
+    gdal.UseExceptions()
+    ds = gdal.Open(str(path))
+    band = ds.GetRasterBand(1)
+    sr = ds.GetSpatialRef()
+    horizontal = osr.SpatialReference()
+    horizontal.ImportFromEPSG(4326)
+    vertical = sr.GetAttrValue("VERT_CS") if sr else None
+    if sr:
+        sr = sr.Clone()
+        sr.StripVertical()
+        sr.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    horizontal.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+    # Legacy SHOM files encode WGS84 with a rounded inverse flattening
+    # and a non-authority WG84 name. The pinned metadata explicitly
+    # identifies the same WGS84 horizontal datum. Never accept another CRS.
+    legacy = (sr and sr.IsGeographic() and sr.GetAttrValue("DATUM")=="WGS_1984" and
+              abs(sr.GetSemiMajor()-6378137)<.001 and
+              abs(sr.GetInvFlattening()-298.257223563)<.00001 and
+              abs(sr.GetAngularUnits()-(math.pi/180))<1e-12 and
+              sr.GetAttrValue("PRIMEM",0)=="Greenwich" and
+              float(sr.GetAttrValue("PRIMEM",1))==0.0)
+    if (ds.GetDriver().ShortName != "BAG" or ds.RasterCount != 2 or
+            not sr or (not sr.IsSame(horizontal) and not legacy) or
+            vertical not in ("MSL","NM") or
+            band.DataType != gdal.GDT_Float32 or band.GetNoDataValue() != source["noData"]):
+        raise ValueError("Unexpected reviewed BAG layout")
+    out = work/(source["dataset"]+".tif")
+    result = gdal.Translate(str(out),ds,format="GTiff",bandList=[1],
+                            outputSRS="EPSG:4326",creationOptions=["TILED=YES","COMPRESS=DEFLATE"])
+    result = None
+    return out
 
 
 def vector_grid(path, source, work):
@@ -551,6 +614,8 @@ def generate(args, work):
     for source, path in acquire_sources(args.cache, sources, args.refresh):
         if "vector" in source:
             path = vector_grid(path,source,work)
+        elif source.get("bagMember"):
+            path = reviewed_bag(path,source,work)
         elif "netcdfSlice" in source:
             path = reviewed_slice(path,source,work)
         elif "xyzArchive" in source:
