@@ -11,7 +11,7 @@ ubuntu_apt() {
 ubuntu_build_packages() {
     ubuntu_apt "$@" install -y --no-install-recommends libssl-dev nlohmann-json3-dev libzstd-dev \
         libosmium2-dev libprotozero-dev libgeos-dev libgdal-dev libsqlite3-dev libexpat1-dev zlib1g-dev \
-        libcairo2-dev libxml2-dev osmium-tool jq fonts-dejavu-core
+        libcairo2-dev libxml2-dev osmium-tool jq fonts-dejavu-core python3-gdal
 }
 ubuntu_runtime_packages() {
     local gdal
