@@ -50,6 +50,12 @@ on:
       - config/detail-exclusions.json
 permissions:
   contents: read
+# Temporary. dl.datenrepository.baw.de has not answered since 23 December
+# 2026. Its four grids were never published, so omitting them removes nothing.
+# Delete this block once the server or the private depth cache supplies them.
+env:
+  OSEA_ENABLE_DE_BAW_TRAVE: 'OFF'
+  OSEA_ENABLE_EU_TRILAWATT: 'OFF'
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('bands-test-{0}', github.event.number) || 'european-scale-bands' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
