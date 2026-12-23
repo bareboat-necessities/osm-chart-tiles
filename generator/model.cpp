@@ -375,13 +375,17 @@ string maritimeLimit(const J &t) {
                                   "territorial_waters", "nation"})))
     return "TerritorialSeaArea";
   // boundary=maritime also groups fishing and protected areas.
-  if (boundary == "maritime" && !marked && level.empty())
+  if (boundary == "maritime" && level.empty() &&
+      (!marked || !str(t, "seamark:type").empty()))
     return "";
   return "AdministrationArea";
 }
-// Closed ways of these objects are rings of a line, never areas.
+// Closed ways of these objects are rings of a line, never areas. A structure
+// that also carries a limit keeps its own footprint.
 bool lineOnly(const J &t) {
-  return !maritimeLimit(t).empty() || str(t, "seamark:type") == "wall";
+  return str(t, "seamark:type") == "wall" ||
+         (str(t, "seamark:type").empty() && str(t, "man_made").empty() &&
+          !maritimeLimit(t).empty());
 }
 Roles classify(const J &t) {
   Roles out;

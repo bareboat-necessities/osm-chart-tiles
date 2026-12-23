@@ -207,6 +207,10 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     ([.[]|select(.id|startswith("w9/"))|.type]|unique)==["Coastline"] and
     ([.[]|select(.id|startswith("w10/"))|.type]|unique)==["RestrictedArea"] and
     $m["n1/osea:Nautical"]'
+# Structures and restricted areas keep their footprint beside a limit.
+rows '([.[]|select(.id=="w18/ShorelineConstruction" and .paths[0][0]==2)]|length)==1 and
+    ([.[]|select(.id=="w19/RestrictedArea" and .paths[0][0]==2)]|length)==1 and
+    all(.[];.type!="AdministrationArea" or (.id|startswith("w19/")|not))'
 # OpenSeaMap spellings and shapes with an exact S-101 class.
 rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     a("n2/OffshorePlatform").categoryOfOffshorePlatform==2 and

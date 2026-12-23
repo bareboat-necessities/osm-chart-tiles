@@ -660,7 +660,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   for (auto &[id, r] : rel.relations)
     if (r.emit && seeds.contains(id)) {
       Geo g;
-      bool limit = !maritimeLimit(r.tags).empty();
+      bool limit = lineOnly(r.tags);
       try {
         g = limit ? rel.limit(id) : rel.assemble(id);
       } catch (const std::invalid_argument &e) {

@@ -52,6 +52,14 @@
 <node id="50" version="1" lat="0.12" lon="0.34"/>
 <node id="51" version="1" lat="0.12" lon="0.36"/>
 <node id="52" version="1" lat="0.12" lon="0.4"/>
+<node id="53" version="1" lat="0.13" lon="0.42"/>
+<node id="54" version="1" lat="0.13" lon="0.45"/>
+<node id="55" version="1" lat="0.15" lon="0.45"/>
+<node id="56" version="1" lat="0.15" lon="0.42"/>
+<node id="57" version="1" lat="0.17" lon="0.42"/>
+<node id="58" version="1" lat="0.17" lon="0.45"/>
+<node id="59" version="1" lat="0.19" lon="0.45"/>
+<node id="60" version="1" lat="0.19" lon="0.42"/>
 <way id="1" version="1"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="12"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/><tag k="border_type" v="territorial"/></way>
 <way id="2" version="1"><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="13"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/><tag k="border_type" v="territorial"/></way>
 <way id="3" version="1"><nd ref="17"/><nd ref="18"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="4"/><tag k="border_type" v="baseline"/></way>
@@ -69,6 +77,8 @@
 <way id="15" version="1"><nd ref="47"/><nd ref="48"/><tag k="natural" v="cliff"/></way>
 <way id="16" version="1"><nd ref="49"/><nd ref="50"/><tag k="boundary" v="maritime"/><tag k="maritime" v="yes"/><tag k="admin_level" v="6"/><tag k="border_type" v="territorial"/></way>
 <way id="17" version="1"><nd ref="51"/><nd ref="52"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="2"/></way>
+<way id="18" version="1"><nd ref="53"/><nd ref="54"/><nd ref="55"/><nd ref="56"/><nd ref="53"/><tag k="man_made" v="breakwater"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/></way>
+<way id="19" version="1"><nd ref="57"/><nd ref="58"/><nd ref="59"/><nd ref="60"/><nd ref="57"/><tag k="boundary" v="maritime"/><tag k="maritime" v="yes"/><tag k="seamark:type" v="restricted_area"/></way>
 <relation id="20" version="1"><member type="way" ref="5" role="outer"/><member type="way" ref="8" role="outer"/><member type="way" ref="999" role="outer"/><tag k="type" v="boundary"/><tag k="boundary" v="maritime"/><tag k="border_type" v="eez"/></relation>
 <relation id="21" version="1"><member type="way" ref="1" role="outer"/><tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/></relation>
 </osm>
