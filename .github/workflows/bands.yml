@@ -276,15 +276,27 @@ jobs:
           source tools/ubuntu.sh
           ubuntu_apt update -qq
           ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
-      - uses: actions/cache@v4
+      # Many public servers supply these grids. Save them even when publishing
+      # fails, so a retry only needs the ones it could not fetch.
+      - id: depth
+        uses: actions/cache/restore@v4
         with:
           path: cache/depth
           key: europe-depth-${{ hashFiles('config/bathymetry.json', 'generator/hydro*.hpp', 'generator/bathymetry.cpp', 'tools/bathymetry.py', 'include/osea/hydro.hpp') }}
           restore-keys: europe-depth-
-      - name: Verify coverage and publish the catalog last
+      - id: publish
+        name: Verify coverage and publish the catalog last
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/bands.sh publish
+      # Keys are immutable. An incomplete set needs its own, which the prefix
+      # in restore-keys finds. Every cached grid is verified again before use.
+      - name: Keep verified depth sources
+        if: always() && steps.depth.outputs.cache-primary-key && steps.depth.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: cache/depth
+          key: ${{ steps.depth.outputs.cache-primary-key }}${{ steps.publish.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: v6-validation
