@@ -663,6 +663,19 @@ with tempfile.TemporaryDirectory() as d:
         pass
     else:
         raise AssertionError("WholeJapan node registration not validated")
+    # A separate mask could hide reviewed samples without changing the digest.
+    write_grid(0)
+    with generate.__globals__["gdal_options"](gdal,{"GDAL_TIFF_INTERNAL_MASK":"YES"}):
+        ds=gdal.Open(str(path),gdal.GA_Update)
+        ds.CreateMaskBand(gdal.GMF_PER_DATASET)
+        ds.GetRasterBand(1).GetMaskBand().WriteArray(np.array([[255,0],[255,255]],dtype="u1"))
+        ds=None
+    try:
+        validate(path,source)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("WholeJapan mask not validated")
 
 # Numeric source windows pin grid geometry and the exact negative-only plane.
 # An upstream raster change, wrong CRS/lattice, missing coverage or a partial

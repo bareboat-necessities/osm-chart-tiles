@@ -129,6 +129,7 @@ def validate(path, record):
                     ds.RasterCount != 1 or band.DataType != gdal.GDT_Float32 or
                     not ds.GetSpatialRef() or not ds.GetSpatialRef().IsSame(sr) or
                     nodata is None or not math.isnan(nodata) or
+                    band.GetMaskFlags() != gdal.GMF_NODATA or
                     any(abs(a-b)>1e-8 for a,b in zip(ds.GetGeoTransform(),expected))):
                 raise ValueError("Unexpected native WholeJapan grid")
         elif record["hashDomain"] == "north-first elevation int16le":
@@ -463,7 +464,8 @@ def csiro_estuary_window(source, path):
     }
     datasets = []
     options = {"GDAL_DISABLE_READDIR_ON_OPEN":"EMPTY_DIR","GDAL_HTTP_MULTIRANGE":"YES",
-               "GDAL_HTTP_MAX_RETRY":"5","GDAL_HTTP_RETRY_DELAY":"2"}
+               "GDAL_HTTP_MAX_RETRY":"5","GDAL_HTTP_RETRY_DELAY":"2",
+               "GDAL_HTTP_LOW_SPEED_LIMIT":"1024","GDAL_HTTP_LOW_SPEED_TIME":"120"}
     with gdal_options(gdal,options):
         for file_id,(name,size,data_type,nodata) in expected.items():
             row = files.get(file_id)
