@@ -1,6 +1,6 @@
 # OSEA 6 hydrographic experiments
 
-Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). All RWS, archived BSH and Sylt point experiments remain separate from publication.
+Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). Mixed-source RWS Inland ENC, archived BSH nautical vectors and Sylt point experiments remain separate from publication.
 
 ## Reproduce
 
@@ -35,7 +35,7 @@ The original DSID, sounding datum code, depth multiplier, group attributes and s
 
 ## Source restrictions
 
-The [source review](hydro-rights.md) distinguishes the EU Inland ENC open-data requirement from rights to every integrated feature and separates BSH nautical vectors from its INSPIRE grids. Do not redistribute the RWS evaluation inputs or derived blocks. No generalized terrain is converted to soundings.
+The [source review](hydro-rights.md) distinguishes the EU Inland ENC open-data requirement from rights to every integrated feature and separates BSH nautical vectors from its INSPIRE grids. Do not redistribute mixed-source RWS Inland ENC inputs or derived blocks. The separately licensed BSH 50 m grids supply modeled DHHN2016 contours and areas in German waters. No generalized terrain is converted to soundings.
 
 ## Complete European geography candidate
 
@@ -163,7 +163,7 @@ Small islands and mixed-source seams need visual review before release.
 
 Set any of OSEA_ENABLE_BATHYMETRY, OSEA_ENABLE_DEPTH_CONTOURS,
 OSEA_ENABLE_DEPTH_AREAS, OSEA_ENABLE_AU_AUSBATHYTOPO,
-OSEA_ENABLE_JP_GTTM or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
+OSEA_ENABLE_AU_AUSSEABED, OSEA_ENABLE_AU_IMAS_COMPOSITE, OSEA_ENABLE_GMRT, OSEA_ENABLE_UK_JNCC, OSEA_ENABLE_JP_GTTM, OSEA_ENABLE_EU_TRILAWATT or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
 environment to omit it. Unreviewed products have no switch. A changed
 checksum fails acquisition. Review metadata and rights, update the inventory
 and run python3 tools/depth-rules.py before accepting a new edition.
@@ -172,3 +172,30 @@ the clipped footprint, source policy, processing code and GDAL release.
 Only trust caches from the corresponding protected workflow.
 
 See [European depth supplements](europe-bathymetry.md) for sources and validation limits.
+
+### Source-aware depth bands
+
+Overview and General use bounded coarse lattices. Coastal uses up to 240
+samples/degree. The shared physical Approach/Harbor tile selects a reviewed
+per-source density (for example 1800 for NIED, 3000 for Perth, 6000 for the
+Baltic 10 m model). Coarser inputs retain coarser grids. Source-local density
+does not apply at broad scales; the clipping envelope plus a two-pixel halo
+bounds memory. Densities are rounded up to a multiple of four, so neighboring
+tiles share one sampling lattice and contours meet at their seams. Source resolution is not
+survey accuracy. Harbor and Approach share the same physical attachment; BBN
+uses its existing portrayal and scale filtering, without any new provider.
+
+Enable broad and fine bands where the reviewed input supports them. Retain
+GEBCO for Overview, General and deep Coastal context, not Approach/Harbor.
+NIED's mixed-source native lattice extends to fine charts only with 20 m
+and coarser levels; its datum and GEBCO-infill limitation remain explicit.
+The Australian 250 m model provides only coarse context on the fine
+physical band. Regional European and local models use source-specific
+levels and mask NoData; exact ownership overlaps are never blended across
+vertical references. BSH's Baltic 10 m raster has a distinct unverified
+native datum and is not assumed to match the 50 m NHN models.
+
+An expanded model release must verify every candidate attachment and preserve
+the previously covered depth cells. The European same-geography comparison
+recreates the new catalog from the independently built survey-only snapshot;
+old catalog headers are not authorized by the new registry.

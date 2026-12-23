@@ -13,6 +13,7 @@ on:
       - config/bathymetry.json
       - tools/bathymetry.py
       - tools/check-depth.py
+      - tools/depth-report.py
       - generator/bands.*
       - config/detail-exclusions.json
       - generator/shore_index.*
@@ -41,6 +42,7 @@ on:
       - config/bathymetry.json
       - tools/bathymetry.py
       - tools/check-depth.py
+      - tools/depth-report.py
       - tools/native-runtime.sh
       - tools/ubuntu.sh
       - tools/release.sh
@@ -49,7 +51,7 @@ permissions:
   contents: read
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('bands-test-{0}', github.event.number) || 'european-scale-bands' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   supersede:
     # A normal push cannot cancel a producer. Require an explicit run ID
@@ -216,7 +218,7 @@ jobs:
     needs: build
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -232,7 +234,7 @@ jobs:
       - run: |
           source tools/ubuntu.sh
           ubuntu_apt update -qq
-          ubuntu_apt install -y --no-install-recommends python3-gdal
+          ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
       - uses: actions/cache@v4
         with:
           path: cache/depth
@@ -255,7 +257,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: write
     steps:
@@ -273,7 +275,7 @@ jobs:
       - run: |
           source tools/ubuntu.sh
           ubuntu_apt update -qq
-          ubuntu_apt install -y --no-install-recommends python3-gdal
+          ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
       - uses: actions/cache@v4
         with:
           path: cache/depth

@@ -134,15 +134,32 @@ Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
 
 // A common angular lattice and two pixels of halo keep sampling identical
 // either side of chart boundaries, even when the source CRS is projected.
-Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,const Json& config) {
-    const int density=src.meta.value("sampleDensity",std::array{32,96,240,1200}.at(band-1));
+int samplingDensity(const Json& meta,unsigned band) {
+    // Keep one deterministic angular lattice per source and physical band.
+    // Native nominal resolution is not a statement of survey accuracy.
+    // Fine local models no longer force their detail lattice on 15-degree
+    // overview cells. Coarse sources are never upsampled for Harbor.
+    check(band>=1 && band<=4);
+    const auto resolution=meta.value("resolutionMetres",0.);
+    const int native=resolution>0 ?
+        int(std::clamp(111000./resolution,1.,10000.)) : 1200;
+    const int requested=meta.value("sampleDensity",meta.value("detailDensity",native));
+    check(requested>0 && requested<=10000);
+    // Chart grids start at tile corners. Only multiples of four fit a whole
+    // number of samples in 1.25 and 0.25 degree tiles, so neighbours align.
+    const int detail=(requested+3)/4*4;
+    if(band==4) return detail;
+    return std::min(detail,std::array{32,96,240}.at(band-1));
+}
+Dataset sampleGrid(const Source& src, Box b, const OGRGeometry& clip,unsigned band) {
+    const int density=samplingDensity(src.meta,band);
     check(density>0 && density<=10000);
     const double step=1./density;
     int x0=-2,y0=-2,x1=int(std::round((b[2]-b[0])*density))+2,
         y1=int(std::round((b[3]-b[1])*density))+2;
     // Local high-resolution surveys require a finer lattice, but allocate
     // only the source intersection and halo, not the whole physical tile.
-    if(src.meta.contains("sampleDensity")) {
+    {
         OGREnvelope env;
         clip.getEnvelope(&env);
         x0=std::max(x0,int(std::floor((env.MinX-b[0])*density))-2);
@@ -176,9 +193,49 @@ Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,con
         }
         check(raster->RasterIO(GF_Write,0,i,width,1,row.data(),width,1,GDT_Float32,0,0)==CE_None);
     }
+    if(!valid) return {};
+    return grid;
+}
+
+// Only claim sampled pixels. In particular a projected grid's enclosing
+// geographic rectangle may span other countries and entire unsurveyed bays.
+Geometry validCoverage(GDALRasterBand* band,const OGRGeometry& clip) {
+    auto driver=GetGDALDriverManager()->GetDriverByName("Memory");
+    if(!driver) driver=GetGDALDriverManager()->GetDriverByName("MEM");
+    check(driver);
+    Dataset ds(driver->Create("",0,0,0,GDT_Unknown,nullptr));
+    check(bool(ds));
+    auto layer=ds->CreateLayer("coverage",nullptr,wkbPolygon,nullptr);
+    // GDAL virtual mask bands can have no owning dataset and therefore
+    // no transform. Materialize just the byte mask of this bounded window.
+    auto mem=GetGDALDriverManager()->GetDriverByName("MEM");
+    Dataset pixels(mem->Create("",band->GetXSize(),band->GetYSize(),1,GDT_Byte,nullptr));
+    double gt[6];
+    check(pixels && band->GetDataset()->GetGeoTransform(gt)==CE_None &&
+          pixels->SetGeoTransform(gt)==CE_None);
+    auto mask=pixels->GetRasterBand(1);
+    check(GDALRasterBandCopyWholeRaster(band->GetMaskBand(),mask,nullptr,nullptr,nullptr)==CE_None);
+    check(layer && mask && GDALPolygonize(mask,mask,layer,-1,nullptr,nullptr,nullptr)==CE_None);
+    OGRMultiPolygon footprint;
+    for(auto&& feature:*layer) {
+        auto polygon=feature->GetGeometryRef();
+        check(polygon && footprint.addGeometry(polygon)==OGRERR_NONE);
+    }
+    Geometry valid(footprint.MakeValid());
+    check(bool(valid));
+    Geometry owned(valid->Intersection(&clip));
+    check(bool(owned));
+    return owned;
+}
+
+Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,const Json& config,
+             Geometry* owned=nullptr) {
     Block block;
     block.source=src.meta;
-    if(!valid) return block;
+    auto grid=sampleGrid(src,b,clip,band);
+    if(!grid) return block;
+    auto raster=grid->GetRasterBand(1);
+    if(owned) *owned=validCoverage(raster,clip);
     auto levels=src.meta.at("bands").at(band-1).get<std::vector<int>>();
     for(bool areas:{true,false})
         if(config.at(areas?"areas":"contours")==true)

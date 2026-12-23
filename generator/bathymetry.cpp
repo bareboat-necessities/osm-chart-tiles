@@ -3,7 +3,7 @@ namespace {
 // Key only on the grid, options, tile and clipped ownership. No PBF revision
 // participates. A corrupt cache entry fails closed, including an empty block.
 Block cachedWindow(const Source& src,const osea::Tile& tile,const OGRGeometry& clip,
-                   const Json& config,size_t& hits) {
+                   const Json& config,size_t& hits,Geometry* owned) {
     Bytes wkb(clip.WkbSize());
     check(clip.exportToWkb(wkbNDR,wkb.data())==OGRERR_NONE);
     const auto key=digest(tile.id+src.meta.at("processingSha256").get<std::string>()+
@@ -22,11 +22,15 @@ Block cachedWindow(const Source& src,const osea::Tile& tile,const OGRGeometry& c
         check(block.source==src.meta && block.points.empty());
         for(auto& shape:block.shapes)
             check(shape.attributes.at("layer")==(shape.polygon?"DEPARE":"DEPCNT"));
+        if(owned) {
+            auto grid=sampleGrid(src,tile.bounds,clip,tile.band);
+            if(grid) *owned=validCoverage(grid->GetRasterBand(1),clip);
+        }
         ++hits;
         return block;
     }
     auto block=src.meta.contains("vector") ? isolines(src,clip,tile.band) :
-        window(src,tile.bounds,clip,tile.band,config);
+        window(src,tile.bounds,clip,tile.band,config,owned);
     auto raw=encode(block);
     auto tmp=path.string()+".partial";
     save(tmp,digest(raw)+std::string(reinterpret_cast<const char*>(raw.data()),raw.size()));
@@ -66,20 +70,23 @@ int main(int argc,char** argv) try {
             Geometry clip(remaining->Intersection(&footprint));
             check(bool(clip));
             if(clip->getDimension()<2 || clip->IsEmpty()) continue;
-            auto block=cachedWindow(src,tile,*clip,config,hits);
+            const bool masked=src.meta.value("validFootprint",false);
+            Geometry owned;
+            auto block=cachedWindow(src,tile,*clip,config,hits,masked?&owned:nullptr);
             validateTopology(block);
             if(!block.shapes.empty()) {
                 for(auto& s:block.shapes) (s.polygon?areas:contours)++;
                 check(layers.emplace(src.meta.at("dataset").get<std::string>(),std::move(block)).second);
             }
             // Never join elevations across sources or interpolate through voids.
-            remaining.reset(remaining->Difference(&footprint));
+            if(masked && (!owned || owned->IsEmpty())) continue;
+            remaining.reset(remaining->Difference(masked?owned.get():&footprint));
             check(bool(remaining));
             if(remaining->IsEmpty()) break;
         }
         if(!layers.empty()) ++cells;
         return layers;
-    });
+    },nullptr,config.value("rebuild",Json::array()));
     std::cout<<Json{{"cacheHits",hits},{"tiles",cells},{"contours",contours},{"areas",areas}}<<'\n';
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';

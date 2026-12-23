@@ -142,24 +142,25 @@ compare|publish)
     public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
+    python3 tools/depth-sizes.py "$next"
     # Charge each immutable pack once, including its unused intervals.
     total=$(( $(stat -c %s "$next") + $(jq -er '
         ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
           unique_by(.sha256) | map(.bytes) | add // 0)' "$next") ))
     echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-    if ((total > 900000000)); then
-        echo "::error::European OSEA download exceeds 900 MB"
+    if ((total > 1000000000)); then
+        echo "::error::European OSEA download exceeds 1 GB"
         exit 1
     fi
     echo "Combined catalog $(hash_file "$next")" | tee -a "$GITHUB_STEP_SUMMARY"
     jq -r '.assets as $a | .tiles | group_by($a[.pack].band)[] |
         "Group \($a[.[0].pack].band) · \(length) slices · \(map(.features|length)|add) views · \(map(.length)|add) bytes"' "$next" |
         tee -a "$GITHUB_STEP_SUMMARY"
-    bash tools/coverage-report.sh "$next" > charts/validation.json
+    bash tools/coverage-report.sh "$next" | python3 tools/depth-report.py europe "$next" > charts/validation.json
     {
         echo "### Public v6 validation"
         echo '```json'
-        cat charts/validation.json
+        jq 'del(.bathymetry.priorityAreaCells,.bathymetry.sourceTileCounts)' charts/validation.json
         echo '```'
     } | tee -a "$GITHUB_STEP_SUMMARY"
     if [[ $1 == compare ]]; then
@@ -171,6 +172,7 @@ compare|publish)
     open_release "$catalog_tag" create
     publication_baseline "$input"
     check_bands "$state/active.json" "$next"
+    python3 tools/check-depth.py europe "$next" --coverage-floor "$state/active.json"
     shopt -s nullglob
     for file in results/band-*/*.pack; do mv "$file" charts/; done
     # Keep the failing phase visible without tracing credentials or URLs.

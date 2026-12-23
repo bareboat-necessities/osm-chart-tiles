@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as d:
                 raise AssertionError("European source policy bypass")
 
     attempt(base,True)
-    for key in ("nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
+    for key in ("de-baw-trave-2023","de-bsh-baltic-10m","de-bsh-north-50m","de-bsh-baltic-50m","nl-rws-zd-zuid-nap","nl-rws-zd-zeetoegangsgeul-rotterdam-lat","no-bergen","fi-syke","emodnet-stockholm","de-fehmarn-l13","es-socib-cala-millor"):
         s=next(x for x in registry if x["dataset"]==key)
         t=copy.deepcopy(base)
         band=4
@@ -166,6 +166,16 @@ with tempfile.TemporaryDirectory() as tmp:
                         and s["redistribution"]=="approved" and not s.get("localOnly")}
     assert "fi-syke" in standard and "no-oslo" in standard
     assert "emodnet-stockholm" in standard and "es-socib-cala-millor" in standard
+    bsh = [s for s in registry if s["switch"]=="DE_BSH"]
+    assert len(bsh)==2 and len({s["rasterSha256"] for s in bsh})==2
+    assert all(s["validFootprint"] and s["datum"]=="DHHN2016 (EPSG:7837)" for s in bsh)
+    assert standard - queued(OSEA_ENABLE_DE_BSH="OFF")=={s["dataset"] for s in bsh}
+    assert standard - queued(OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF")=={"de-bsh-baltic-10m"}
+    assert standard - queued(OSEA_ENABLE_EU_TRILAWATT="OFF")=={s["dataset"] for s in registry if s["switch"]=="EU_TRILAWATT"}
+    for switch in ("IE_INFOMAR", "FR_SHOM", "EMODNET_HR"):
+        admitted = [s for s in registry if s["switch"]==switch]
+        assert admitted and all(s["validFootprint"] and not s["navigationSuitable"] for s in admitted)
+        assert standard - queued(**{"OSEA_ENABLE_"+switch:"OFF"}) == {s["dataset"] for s in admitted}
     grids = [s for s in registry if s["switch"]=="NL_RWS_GRIDS"]
     assert len(grids)==5 and {s["datum"] for s in grids}=={"NAP","LAT"}
     assert standard - queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF")=={s["dataset"] for s in grids}
@@ -175,11 +185,71 @@ with tempfile.TemporaryDirectory() as tmp:
         for other in grids[:i]:
             a,b,c,d=other["bounds"]
             assert max(x,a)>=min(e,c) or max(y,b)>=min(n,d)
-    assert queued(OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
-                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF",
-                  OSEA_ENABLE_DE_FEHMARN="OFF") == {"gebco-2026-europe"}
+    assert queued(OSEA_ENABLE_DE_BSH="OFF", OSEA_ENABLE_DE_BSH_BALTIC_10M="OFF", OSEA_ENABLE_DE_BAW_TRAVE="OFF", OSEA_ENABLE_EU_TRILAWATT="OFF", OSEA_ENABLE_NL_RWS_GRIDS="OFF", OSEA_ENABLE_DEPTH_CONTOURS="OFF", OSEA_ENABLE_NO_KARTVERKET="OFF",
+                  OSEA_ENABLE_EMODNET="OFF", OSEA_ENABLE_ES_SOCIB="OFF", OSEA_ENABLE_IE_INFOMAR="OFF", OSEA_ENABLE_FR_SHOM="OFF", OSEA_ENABLE_EMODNET_HR="OFF",
+                  OSEA_ENABLE_DE_FEHMARN="OFF", OSEA_ENABLE_GMRT="OFF", OSEA_ENABLE_UK_JNCC="OFF") == {"gebco-2026-europe"}
     args.local_evaluation = True
     assert "emodnet-stockholm" in queued()
+
+    args.market = "australia"
+    args.local_evaluation = False
+    standard = queued()
+    ausseabed = [s for s in registry if s["switch"] == "AU_AUSSEABED"]
+    assert standard - queued(OSEA_ENABLE_AU_AUSSEABED="OFF") == {
+        s["dataset"] for s in ausseabed
+    }
+    carnarvon = [s for s in ausseabed
+                 if s["dataset"].startswith("au-carnarvon-shelf-2008-")]
+    assert len(carnarvon) == 6
+    assert len({s["sha256"] for s in carnarvon}) == 1
+    assert len({s["member"] for s in carnarvon}) == 6
+    assert len({s["rasterSha256"] for s in carnarvon}) == 6
+    assert all(s["datum"].startswith("MSL") and s["validFootprint"] and
+               s["nativeResolutionMetres"] == 3 and
+               "No soundings" in s["changes"] for s in carnarvon)
+    nsw = [s for s in ausseabed if s["dataset"].startswith("au-nsw-")]
+    assert len(nsw) == 5 and {s["datum"] for s in nsw} == {"AHD"}
+    assert sum("xyzFile" in s for s in nsw) == 4
+    assert all(s["validFootprint"] and not s["navigationSuitable"] and
+               "soundings" in s["changes"].lower() for s in nsw)
+    victoria = next(s for s in ausseabed
+                    if s["dataset"] == "au-victoria-nearshore-2008-2009")
+    assert victoria["datum"] == "Unverified source vertical reference"
+    assert victoria["horizontalDatum"] == "EPSG:3111"
+    assert victoria["resolutionMetres"] == 20 and victoria["validFootprint"]
+    assert victoria["archiveRaster"]["driver"] == "AIG"
+    assert victoria["bands"] == [[], [], [10,20,30], [5,10,15,20,30]]
+    assert "without vertical conversion" in victoria["changes"]
+    csiro = [s for s in ausseabed
+             if s["dataset"].startswith("au-csiro-estuary-")]
+    assert len(csiro) == 6
+    assert {s["dataset"] for s in csiro} == {
+        "au-csiro-estuary-brisbane-moreton-2025",
+        "au-csiro-estuary-gold-coast-2025",
+        "au-csiro-estuary-whitsundays-2025",
+        "au-csiro-estuary-mackay-2025",
+        "au-csiro-estuary-townsville-2025",
+        "au-csiro-estuary-cairns-2025",
+    }
+    assert len({s["sha256"] for s in csiro}) == len(csiro)
+    assert len({s["rasterSha256"] for s in csiro}) == len(csiro)
+    for s in csiro:
+        spec = s["csiroEstuaryWindow"]
+        assert s["doi"] == "https://doi.org/10.25919/1xzm-pw88"
+        assert s["datum"] == "AVWS (EPSG:9458)"
+        assert s["horizontalDatum"] == "GDA2020 / Australian Albers (EPSG:9473)"
+        assert s["hashDomain"] == "north-first filtered CSIRO float32le"
+        assert s["nativeResolutionMetres"] == 5
+        assert s["effectiveResolutionMetres"] == 20
+        assert s["bands"] == [[], [], [10,20,30,50], [3,5,10,15,20,30,50]]
+        assert spec["allowedFlags"] == [1,2,3,4,5]
+        assert sum(spec["flagCounts"]) == spec["projectedWindow"][2] * spec["projectedWindow"][3]
+        assert all(0 <= negative <= total for negative,total in
+                   zip(spec["negativeFlagCounts"], spec["flagCounts"]))
+        assert set(spec["allowedFlags"]).isdisjoint({0,6,7})
+        assert s["validFootprint"] and not s["navigationSuitable"]
+        assert "exclude interpolation" in s["changes"]
+        assert "No soundings" in s["changes"]
 
 if os.name == "posix":
     import fcntl
@@ -300,7 +370,7 @@ else:
             raise AssertionError("Accepted a shifted or altered elevation window")
         # Same samples, georeference and NoData, but a second validity plane
         # could silently remove all coverage during GDALReprojectImage.
-        with gdal.config_option("GDAL_TIFF_INTERNAL_MASK","YES"):
+        with runpy.run_path("tools/bathymetry.py")["gdal_options"](gdal, {"GDAL_TIFF_INTERNAL_MASK":"YES"}):
             ds = gdal.Open(str(path),gdal.GA_Update)
             ds.CreateMaskBand(gdal.GMF_PER_DATASET)
             ds.GetRasterBand(1).GetMaskBand().Fill(0)
@@ -311,6 +381,39 @@ else:
             assert "projected elevation window" in str(error)
         else:
             raise AssertionError("Accepted an unpinned projected validity mask")
+
+    with tempfile.TemporaryDirectory() as d:
+        import numpy as np
+        path = Path(d)/"geographic.tif"
+        ds = gdal.GetDriverByName("GTiff").Create(str(path),3,2,1,gdal.GDT_Float32)
+        crs = osr.SpatialReference()
+        crs.ImportFromEPSG(4326)
+        ds.SetSpatialRef(crs)
+        gt = [-6.5,.001,0,53.5,0,-.001]
+        ds.SetGeoTransform(gt)
+        samples = np.array([[-5,0,-20],[-10,1,-15]],dtype="<f4")
+        ds.GetRasterBand(1).WriteArray(samples)
+        ds = None
+        record = dict(dataset="geographic-fixture",hashDomain="north-first geographic elevation float32le",
+                      noData=0,bounds=[-6.5,53.498,-6.497,53.5],geographicGrid=gt+[3,2],
+                      sha256=hashlib.sha256(samples.tobytes()).hexdigest())
+        validate(path,record)
+        for change in (dict(geographicGrid=[-6.49]+gt[1:]+[3,2]),
+                       dict(noData=-9999),dict(sha256="a"*64)):
+            try:
+                validate(path,dict(record,**change))
+            except ValueError:
+                continue
+            raise AssertionError("Accepted altered geographic export")
+        ds = gdal.Open(str(path),gdal.GA_Update)
+        ds.GetRasterBand(1).SetNoDataValue(0)
+        ds = None
+        try:
+            validate(path,record)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Accepted unpinned geographic validity metadata")
 
 # The canonical LAT sample-plane hash does not cover GDAL's NoData metadata.
 # Simulate identical samples with changed or missing NoData, which must fail
@@ -341,3 +444,294 @@ with patch.dict(sys.modules, {"osgeo":osgeo}):
             assert marker is None or marker == marker
         else:
             assert marker != marker
+
+# The two grids share a single download but have independent member hashes.
+import zipfile
+with tempfile.TemporaryDirectory() as d:
+    cache = Path(d)
+    archive = cache / "fixture.zip"
+    with zipfile.ZipFile(archive,"w") as z:
+        for record in bsh:
+            z.writestr(record["member"],record["dataset"].encode())
+    raw = archive.read_bytes()
+    specs = [dict(s,sha256=hashlib.sha256(raw).hexdigest(),
+                  rasterSha256=hashlib.sha256(s["dataset"].encode()).hexdigest()) for s in bsh]
+    with patch("subprocess.run",side_effect=lambda cmd,**kw: Path(cmd[-1]).write_bytes(raw)) as fetch:
+        results = list(acquire_sources(cache,specs,True))
+        assert fetch.call_count==1
+        assert all(p.read_text()==s["dataset"] for s,p in results)
+        assert list(acquire_sources(cache,specs,False))==results and fetch.call_count==1
+        results[-1][1].write_bytes(b"changed")
+        try:
+            list(acquire_sources(cache,specs,False))
+        except ValueError as error:
+            assert "Corrupt cached GeoTIFF" in str(error)
+        else:
+            raise AssertionError("Accepted changed archive member")
+
+# Adding a masked grid must reclip the existing mosaic even when a third
+# dataset only shares a tile outside the mask. Keep survey tiles intact.
+affected = generate.__globals__["affected_sources"]
+sources = [dict(dataset=k,kind="modeled") for k in ("fine","lat","strip","distant")]
+sources[0].update(validFootprint=True,bounds=[0,0,0.25,0.25],bands=[[],[],[],[5]])
+headers = {s["dataset"]:s.copy() for s in sources[1:]}
+headers["survey"] = dict(kind="survey")
+live = dict(hydrography=headers,assets={"a":{"band":4}},bands=[{},{},{},{"grid":0.25}],
+            tiles=[dict(id="b4_0_0.osea",pack="a",depth=dict(source="lat")),
+                   dict(id="b4_2500000_0.osea",pack="a",depth=dict(sources={"lat":"LAT","strip":"MSL"})),
+                   dict(id="b4_5000000_0.osea",pack="a",depth=dict(source="distant")),
+                   dict(id="b4_0_2500000.osea",pack="a",depth=dict(source="survey"))])
+assert affected(sources,live)==(sources[:3],["lat","strip"])
+try:
+    affected(sources[:2],live)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Incomplete set of model inputs")
+
+# A candidate may change source ownership, but cannot silently drop a
+# previously published depth-covered cell during a reviewed policy expansion.
+floor = runpy.run_path("tools/check-depth.py")["coverage_floor"]
+with tempfile.TemporaryDirectory() as d:
+    prior, candidate = Path(d)/"prior.json", Path(d)/"next.json"
+    prior.write_text(json.dumps({"tiles":[{"id":"a","depth":{"source":"old"}},{"id":"b"}]}))
+    candidate.write_text(json.dumps({"tiles":[{"id":"a","depth":{"source":"new"}},{"id":"b","depth":{"source":"new"}}]}))
+    floor(prior,candidate)
+    candidate.write_text(json.dumps({"tiles":[{"id":"a"},{"id":"b","depth":{"source":"new"}}]}))
+    try:
+        floor(prior,candidate)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted a regression in published depth coverage")
+
+# The 2 m Bassurelle sonar survey lies inside the 20 m Pas-de-Calais model,
+# which is listed first and would otherwise claim all of it.
+ranked = sorted((s for s in registry if s["region"]=="europe"), key=generate.__globals__["source_priority"])
+ranked = [s["dataset"] for s in ranked]
+assert max(ranked.index("uk-jncc-bassurelle-"+box) for box in "ab") < ranked.index("fr-shom-pas-de-calais")
+
+# Attribute each block of a shared pack to its source, in source ID order.
+sizes = runpy.run_path("tools/depth-sizes.py")["sizes"]
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d)/"catalog.json"
+    raw = b"\x03abc"+b"\xc8\x01"+b"d"*200
+    path.write_text(json.dumps({"assets":{"p":{"band":3}},"tiles":[
+        {"pack":"p","depth":{"sha256":"a"*64,"sources":{"second":"MSL","first":"LAT"}}},
+        {"pack":"p","depth":{"sha256":"a"*64,"sources":{"second":"MSL","first":"LAT"}}},{"pack":"p"}]}))
+    pack = path.with_name("a"*64+".depth.pack")
+    pack.write_bytes(raw)
+    assert sizes(path)=={"first":[0,0,4,0],"second":[0,0,202,0]}
+    pack.write_bytes(raw[:-1])
+    try:
+        sizes(path)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted a truncated depth pack")
+
+# Report source coverage by physical owner and both logical detail bands.
+report = runpy.run_path("tools/depth-report.py")["report"]
+fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],
+        "tiles":[{"id":"b4_1512500000_-340000000.osea","features":[2,3],
+                  "depth":{"source":"au-sydney-harbour-2004","datum":"EGM2008",
+                           "bytes":35,"sha256":"a"*64}}]}
+evidence=report(fake,"australia",registry)
+assert evidence["depthBytes"]==35 and evidence["uniqueDepthPacks"]==1
+assert evidence["logicalBands"]["4"]["tiles"]==evidence["logicalBands"]["5"]["tiles"]==1
+assert evidence["logicalBands"]["3"]["tiles"]==0
+assert evidence["priorityAreaCells"]["Sydney Harbour"]["4"]==evidence["priorityAreaCells"]["Sydney Harbour"]["5"]
+
+# Everything below builds rasters. Some reader-only hosts lack GDAL.
+try:
+    from osgeo import gdal, osr
+except ImportError:
+    print("Skipping raster fixtures: no Python GDAL bindings")
+    sys.exit()
+
+# XYZ acquisition must preserve absent cells and the original vertical
+# values. The output centers exactly match the selected original samples.
+import io, zipfile
+xyz = generate.__globals__["xyz_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:25832",
+         "xyzArchive":{"projectedBounds":[0,0,4,4],"step":2,"members":["a.xyz"]}}
+    path=root/"a.zip"
+    def make_archive(lines):
+        inner=io.BytesIO()
+        with zipfile.ZipFile(inner,"w") as z: z.writestr("a.xyz",lines)
+        with zipfile.ZipFile(path,"w") as z: z.writestr("a.xyz.zip",inner.getvalue())
+    make_archive("0.5 3.5 -5\n1.5 2.5 -9\n2.5 1.5 -10\n")
+    ds=gdal.Open(str(xyz(path,src,root)))
+    assert ds.GetGeoTransform()==(-.5,2,0,4.5,0,-2)
+    assert ds.ReadAsArray()[0,0]==-5 and ds.ReadAsArray()[1,1]==-10
+    import math
+    assert math.isnan(ds.ReadAsArray()[1,0])
+    ds=None
+    make_archive("0.6 3.5 -5\n")
+    try:
+        xyz(path,src,root)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid XYZ lattice accepted")
+
+# A very large ASCII member is sampled directly from the compressed stream.
+# Keep original cells and missing values, and pin the complete member bytes.
+ascii_grid = generate.__globals__["esri_ascii_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    raw=(b"ncols 5\nnrows 4\nxllcorner 0\nyllcorner 0\ncellsize 1\n"
+         b"NODATA_value -99999\n1 2 3 4 5\n6 7 8 9 10\n"
+         b"11 12 13 14 15\n-99999 17 18 19 20\n")
+    path=root/"a.zip"
+    with zipfile.ZipFile(path,"w",compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("grid.asc",raw)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:32752","noData":-99999,
+         "rasterSha256":hashlib.sha256(raw).hexdigest(),
+         "esriAsciiArchive":{"member":"grid.asc","grid":[0,0,5,4],"step":2}}
+    ds=gdal.Open(str(ascii_grid(path,src,root)))
+    assert ds.GetGeoTransform()==(-.5,2,0,4.5,0,-2)
+    assert ds.ReadAsArray().tolist()==[[1,3,5],[11,13,15]]
+    ds=None
+    try:
+        ascii_grid(path,dict(src,rasterSha256="0"*64),root)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Changed ESRI-ASCII member accepted")
+
+# Direct public XYZ products are hashed as delivered and rasterized on their
+# declared pixel-center lattice. Sparse cells remain missing; no interpolation
+# or conversion to conventional sounding points is allowed.
+xyz_file = generate.__globals__["xyz_file_grid"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    path=root/"grid.xyz"
+    raw=b"0.5 1.5 -5\n0.5 0.5 -9\n1.5 0.5 -10\n"
+    path.write_bytes(raw)
+    src={"dataset":"fixture","horizontalDatum":"EPSG:32756",
+         "hashDomain":"XYZ","sha256":hashlib.sha256(raw).hexdigest(),
+         "xyzFile":{"origin":[.5,.5],"size":[2,2],"step":1,
+                    "pointCount":3,"negativeOnly":True}}
+    validate(path,src)
+    ds=gdal.Open(str(xyz_file(path,src,root)))
+    assert ds.GetGeoTransform()==(0,1,0,2,0,-1)
+    values=ds.ReadAsArray()
+    assert values[0,0]==-5 and values[1,0]==-9 and values[1,1]==-10
+    assert math.isnan(values[0,1])
+    ds=None
+    for bad in (b"0.6 1.5 -5\n",b"0.5 1.5 0\n",raw+raw.splitlines(keepends=True)[0]):
+        path.write_bytes(bad)
+        try:
+            xyz_file(path,src,root)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("Invalid direct XYZ lattice accepted")
+
+# The WholeJapan window digest is over the native north-first plane. Both
+# the horizontal CRS and node registration are part of its trust boundary.
+import numpy as np
+validate = generate.__globals__["validate"]
+with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/"gttm.tif"
+    step=1/1800
+    pixels=np.array([[5,6],[8,np.nan]],dtype="<f4")
+    source={"bounds":[127,26,127+step,26+step],
+            "hashDomain":"north-first GtTM float32le",
+            "sha256":hashlib.sha256(pixels.tobytes()).hexdigest(),
+            "dataset":"gttm-test"}
+    def write_grid(shift):
+        ds=gdal.GetDriverByName("GTiff").Create(str(path),2,2,1,gdal.GDT_Float32)
+        sr=osr.SpatialReference()
+        sr.ImportFromEPSG(4612)
+        ds.SetSpatialRef(sr)
+        ds.SetGeoTransform((127-step/2+shift,step,0,26+step*1.5,0,-step))
+        band=ds.GetRasterBand(1)
+        band.SetNoDataValue(float("nan"))
+        band.WriteArray(pixels)
+        band=None
+        ds=None
+    write_grid(0)
+    validate(path,source)
+    write_grid(step)
+    try:
+        validate(path,source)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("WholeJapan node registration not validated")
+    # A separate mask could hide reviewed samples without changing the digest.
+    write_grid(0)
+    with generate.__globals__["gdal_options"](gdal,{"GDAL_TIFF_INTERNAL_MASK":"YES"}):
+        ds=gdal.Open(str(path),gdal.GA_Update)
+        ds.CreateMaskBand(gdal.GMF_PER_DATASET)
+        ds.GetRasterBand(1).GetMaskBand().WriteArray(np.array([[255,0],[255,255]],dtype="u1"))
+        ds=None
+    try:
+        validate(path,source)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("WholeJapan mask not validated")
+
+# Numeric source windows pin grid geometry and the exact negative-only plane.
+# An upstream raster change, wrong CRS/lattice, missing coverage or a partial
+# footprint response must never create a publishable supplement.
+reviewed_numeric = generate.__globals__["reviewed_numeric"]
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)
+    raw,out=root/"raw.tif",root/"output.tif"
+    sr=osr.SpatialReference()
+    sr.ImportFromEPSG(4326)
+    grid=[130.,.01,0.,-30.,0.,-.01,4,4]
+    ds=gdal.GetDriverByName("GTiff").Create(str(raw),4,4,1,gdal.GDT_Float32)
+    ds.SetSpatialRef(sr)
+    ds.SetGeoTransform(grid[:6])
+    data=np.array([[-5.,-8.,1.,-2.],[-4.,np.nan,-3.,-250.],
+                   [-100.,-32000.,-12001.,-300.],[-45.,-80.,0.,-1.]],dtype=np.float32)
+    ds.GetRasterBand(1).WriteArray(data)
+    ds=None
+    src={"dataset":"numeric-fixture","bounds":[130,-30.04,130.04,-30],
+         "horizontalDatum":"EPSG:4326","noData":-32768,
+         "hashDomain":"north-first reviewed underwater float32le",
+         "numericGrid":{"sourceGrid":grid,"outputGrid":[130.01,.01,0.,-30.01,0.,-.01,2,2],
+                         "sourceWindow":[1,1],"sourceNoData":None}}
+    reviewed_numeric(src,out,raw=raw)
+    expected=np.array([[-32768,-3],[-32768,-32768]],dtype="<f4")
+    src["sha256"]=hashlib.sha256(expected.tobytes()).hexdigest()
+    validate(out,src)
+    assert np.array_equal(gdal.Open(str(out)).ReadAsArray(),expected)
+    for bad in (dict(src,sha256="0"*64),dict(src,horizontalDatum="EPSG:3857")):
+        try: validate(out,bad)
+        except ValueError: pass
+        else: raise AssertionError("Changed numeric grid accepted")
+    bad=copy.deepcopy(src)
+    bad["numericGrid"]["outputGrid"][0]+=1
+    try: reviewed_numeric(bad,out,raw=raw)
+    except ValueError: pass
+    else: raise AssertionError("Misaligned numeric window accepted")
+    # WFS source selection: only the eligible, original surveyed footprint
+    # may claim sample cells, not the bounding rectangle or interpolated DEM.
+    masksrc=copy.deepcopy(src)
+    masksrc["numericGrid"]["footprint"]={"zone":"shallow","maximumInputResolution":30}
+    footprint=root/"index.json"
+    features=[{"type":"Feature","properties":{"depthZ":"shallow","dType":"sampled","resolution":10,"filename":"survey"},
+               "geometry":{"type":"Polygon","coordinates":[[[130,-30],[130.04,-30],[130.04,-30.04],[130,-30.04],[130,-30]]]}}]
+    collection={"type":"FeatureCollection","numberMatched":1,"numberReturned":1,
+                "crs":{"properties":{"name":"urn:ogc:def:crs:EPSG::4326"}},"features":features}
+    footprint.write_text(json.dumps(collection))
+    eligibility=generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+    assert eligibility.sum()==4 and eligibility[1:3,1:3].all()
+    for field,value in (("numberMatched",2),("numberReturned",0)):
+        footprint.write_text(json.dumps(dict(collection,**{field:value})))
+        try: generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+        except ValueError: pass
+        else: raise AssertionError("Incomplete IMAS source index accepted")
+    collection["features"][0]["properties"]["dType"]="DEM"
+    footprint.write_text(json.dumps(collection))
+    try: generate.__globals__["survey_footprint"](masksrc,footprint,grid)
+    except ValueError: pass
+    else: raise AssertionError("Resampled DEM fill accepted as sampled IMAS source")

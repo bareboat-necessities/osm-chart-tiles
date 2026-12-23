@@ -82,12 +82,13 @@ case "$2" in
             echo "::warning::Combined OSEA download exceeds the 200 MB engineering target"
         fi
         ((total <= 900000000))
-        bash tools/coverage-report.sh "$next" > validation.json
+        bash tools/coverage-report.sh "$next" | python3 tools/depth-report.py "$market" "$next" > validation.json
         if [[ $2 == candidate ]]; then exit 0; fi
         chart_product
         open_release "$catalog_tag" create
         publication_baseline working/catalog.json
         check_bands "$state/active.json" "$next"
+        python3 tools/check-depth.py "$market" "$next" --coverage-floor "$state/active.json"
         # The workflow serializes both scheduled runs and retries. A retry
         # may own older artifacts even after acquiring the writer slot.
         check_country_dates "$state/active.json" "$next"

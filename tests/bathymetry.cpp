@@ -3,6 +3,13 @@
 
 int main() {
     GDALAllRegister();
+    check(samplingDensity(Json{{"resolutionMetres",463}},4)==240);
+    check(samplingDensity(Json{{"sampleDensity",6000}},1)==32);
+    check(samplingDensity(Json{{"sampleDensity",6000}},2)==96);
+    check(samplingDensity(Json{{"sampleDensity",6000}},3)==240);
+    check(samplingDensity(Json{{"sampleDensity",6000}},4)==6000);
+    check(samplingDensity(Json{{"detailDensity",1800}},4)==1800);
+    check(samplingDensity(Json{{"detailDensity",1734}},4)==1736);
     Block saddle;
     saddle.shapes.push_back({Json{{"layer","DEPARE"}},
         {{{0,0},{10000,0},{5000,5000},{10000,10000},{0,10000},{5000,5000},{0,0}}},true});
@@ -30,7 +37,12 @@ int main() {
     auto draw=[&](Box b,bool areas,bool lines) {
         return window(src,b,rectangle(b),3,Json{{"areas",areas},{"contours",lines}});
     };
-    auto a=draw(left,true,true);
+    Geometry owned;
+    auto a=window(src,left,rectangle(left),3,Json{{"areas",true},{"contours",true}},&owned);
+    OGRPoint hole(0.2,0.5), validSample(0.5,0.5);
+    check(owned && !owned->Intersects(&hole) && owned->Contains(&validSample));
+    Geometry fallback(rectangle(left).Difference(owned.get()));
+    check(fallback && fallback->Contains(&hole) && !fallback->Intersects(&validSample));
     check(a.points.empty() && a.source.at("datum")=="test datum");
     check(decode(encode(a))==a && encode(a)==encode(draw(left,true,true)));
     // A valid geographic catalog cannot vouch for the contents of the
@@ -117,6 +129,36 @@ int main() {
             check(v[0]<1400000 || v[0]>2800000);
     }
 
+    // Neighbouring tiles must sample one lattice whatever the source density,
+    // or a contour that crosses their edge breaks. Slope the surface both ways.
+    {
+        Dataset slope(GetGDALDriverManager()->GetDriverByName("MEM")->Create("",n,n,1,GDT_Float32,nullptr));
+        check(slope->SetGeoTransform(gt)==CE_None && slope->SetSpatialRef(&srs)==CE_None);
+        for(int y=0;y<n;++y) for(int x=0;x<n;++x) data[y*n+x]=-float(x*7+y*10);
+        check(slope->GetRasterBand(1)->RasterIO(GF_Write,0,0,n,n,data.data(),n,n,GDT_Float32,0,0)==CE_None);
+        auto tilted=meta;
+        tilted["bands"]=Json::array({{}, {}, {30,40,50,60}, {30,40,50,60}});
+        tilted["noData"]="NaN";
+        Source in{std::move(slope),tilted,{0,0,2.5,2.5}};
+        auto edge=[&](Box b,unsigned level,int axis,int at) {
+            std::set<Vertex> nodes;
+            const auto block=window(in,b,rectangle(b),level,Json{{"areas",false},{"contours",true}});
+            for(auto& s:block.shapes) for(auto& p:s.paths) for(auto v:p) if(v[axis]==at) nodes.insert(v);
+            return nodes;
+        };
+        auto joined=[&](unsigned level,double size) {
+            const int at=int(std::lround(size*1e7));
+            const auto west=edge({0,0,size,size},level,0,at),south=edge({0,0,size,size},level,1,at);
+            return !west.empty() && !south.empty() && west==edge({size,0,2*size,size},level,0,at) &&
+                south==edge({0,size,size,2*size},level,1,at);
+        };
+        in.meta["resolutionMetres"]=463;
+        check(joined(3,1.25));
+        in.meta["detailDensity"]=1734;
+        in.meta["bands"][3]={57,59,61,63};
+        check(joined(4,.25));
+    }
+
     // Project the same synthetic raster into Web Mercator. The small
     // northing distortion stays below half a sample across this fixture.
     OGRSpatialReference mercator;
@@ -162,4 +204,44 @@ int main() {
     check(westLines.shapes.at(0).attributes.at("VALDCO")=="40");
     check(westLines.shapes[0].paths[0].back()==eastLines.shapes[0].paths[0].front());
     check(decode(encode(westLines))==westLines);
+
+    // A better grid may cover a rebuilt source completely. The source then
+    // leaves the catalog, but no cell it supplied may lose its depth. The new
+    // owner also has a registered datum longer than 48 bytes.
+    const fs::path root=fs::temp_directory_path()/"osea-superseded-depth",index=root/"catalog.json";
+    fs::remove_all(root);
+    fs::create_directories(root);
+    const std::string pack=std::string(64,'d')+".pack",cell="b3_1150000000_-325000000.osea";
+    const std::string neighbour="b3_1150000000_-312500000.osea";
+    const Box bounds{115,-32.5,116.25,-31.25},beside{115,-31.25,116.25,-30};
+    auto owner=[&](const std::string& key,const char* datum,const char* sha) {
+        auto block=a;
+        block.source.update({{"dataset",key},{"datum",datum},{"sha256",sha},{"region","australia"},
+            {"navigationSuitable",false},{"processingSha256",std::string(64,'b')}});
+        return Layers::mapped_type{{key,block}};
+    };
+    auto prior=owner("ga-perth-2026","MSL","a8d2b62d9d530042c00d7520e09e57defe6109d00300fa34cf6dbcc40843aeb9");
+    prior.at("ga-perth-2026").source["rasterSha256"]="a4e448f5305a770fb5cddf2538810f85ad7e80f9a5a1a3698d1e4887c4bed79f";
+    const auto better=owner("au-imas-fremantle-shallow","IMAS native composite vertical reference (unspecified)",
+        "de288ab382e3668550cd3030a9a29878a3d8ed999f81a5a1a611d1961289263f");
+    Json fresh={{"format",6},{"schema",6},{"coveragePolicy",3},{"bands",osea::bandTable()},
+        {"assets",{{pack,{{"bytes",128},{"band",3},{"sha256",std::string(64,'d')},{"url",osea::packUrl(bounds,pack)}}}}},
+        {"tiles",Json::array({{{"id",cell},{"pack",pack},{"offset",0},{"length",64},{"features",{1}},
+            {"sha256",std::string(64,'e')},{"bounds",bounds},{"display",bounds}},
+            {{"id",neighbour},{"pack",pack},{"offset",64},{"length",64},{"features",{1}},
+            {"sha256",std::string(64,'f')},{"bounds",beside},{"display",beside}}})}};
+    fresh["generation"]=digest(fresh.dump()+"\n");
+    save(index,fresh.dump()+"\n");
+    attachTiles(index,[&](const std::string&) { return prior; });
+    const Json rebuild={"ga-perth-2026"};
+    std::string lost;
+    try {
+        attachTiles(index,[&](const std::string& id) { return id==cell?Layers::mapped_type{}:better; },nullptr,rebuild);
+    } catch(const std::exception& e) { lost=e.what(); }
+    check(lost.ends_with(cell) && osea::Catalog::open(index).tiles.at(0).depthSource=="ga-perth-2026");
+    attachTiles(index,[&](const std::string&) { return better; },nullptr,rebuild);
+    const auto updated=osea::Catalog::open(index);
+    check(updated.tiles.at(0).depthSource=="au-imas-fremantle-shallow" &&
+          updated.metadata.at("hydrography").size()==1);
+    fs::remove_all(root);
 }

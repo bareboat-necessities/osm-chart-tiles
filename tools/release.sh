@@ -503,9 +503,37 @@ verify_europe_models() (
         all($base.tiles[] | select(has("depth")); .depth == $rows[.id].depth)
     ' "$next" >/dev/null || return 1
     if cmp -s "$prior" "$surveys"; then return 0; fi
-    python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$prior" || return 1
     replay=$(mktemp -d) || return 1
     trap 'rm -rf "$replay"' EXIT
+    # A reviewed registry or sampling-policy expansion may change the
+    # geometry of every modeled frame. The immutable prior is a coverage
+    # floor, not a candidate satisfying the new registry. Independently
+    # validate its inventory, preserve all previous depth-covered cells,
+    # and reproduce the new product from the frozen survey-only catalog.
+    if ! python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$prior"; then
+        public_inventory "$prior" || return 1
+        python3 "$(dirname "${BASH_SOURCE[0]}")/check-depth.py" europe "$next" --coverage-floor "$prior" || return 1
+        cp "$surveys" "$replay/catalog.json" &&
+            /usr/bin/python3 tools/bathymetry.py europe "$replay/catalog.json" &&
+            cmp -s "$next" "$replay/catalog.json"
+        return $?
+    fi
+    # A finer mask can legitimately clip existing model blocks. Rebuild
+    # both sides from the same pinned inputs and surveys. Never discard
+    # old layers from the candidate and call the result an exact replay.
+    if jq -e --slurpfile old "$prior" '
+        def grids: [.hydrography[] | select(.switch=="DE_BSH")] | length;
+        grids==2 and ($old[0]|grids)==0
+    ' "$next" >/dev/null; then
+        mkdir "$replay/old" "$replay/new" || return 1
+        cp "$surveys" "$replay/new/catalog.json" &&
+            /usr/bin/python3 tools/bathymetry.py europe "$replay/new/catalog.json" &&
+            cmp -s "$next" "$replay/new/catalog.json" || return 1
+        cp "$surveys" "$replay/old/catalog.json" &&
+            OSEA_ENABLE_DE_BSH=OFF /usr/bin/python3 tools/bathymetry.py europe "$replay/old/catalog.json" || return 1
+        next="$replay/old/catalog.json"
+        if cmp -s "$prior" "$next"; then return 0; fi
+    fi
     cp "$surveys" "$replay/catalog.json" &&
         ./osea-bathymetry --replay-models "$prior" "$next" "$replay/catalog.json" &&
         cmp -s "$prior" "$replay/catalog.json"
