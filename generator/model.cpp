@@ -337,6 +337,52 @@ bool water(const J &t) {
               {"river", "reservoir", "lake", "lagoon", "dock", "canal", "basin",
                "tidal_channel", "lock", "channel"}));
 }
+// The S-101 class of a limit at sea, or empty. OSM maps these limits as lines
+// tagged maritime=yes, or boundary=maritime, and border_type names the zone.
+string maritimeLimit(const J &t) {
+  auto &boundary = str(t, "boundary");
+  bool marked = enabled(t, "maritime");
+  string kind = str(t, "border_type");
+  std::ranges::transform(kind, kind.begin(), [](unsigned char c) {
+    return c == ' ' || c == '-' ? '_' : static_cast<char>(std::tolower(c));
+  });
+  if (boundary.empty()) {
+    // A way with no other meaning is a limit whose type is on its relation.
+    bool bare = marked && std::ranges::all_of(t.items(), [](const auto &item) {
+      auto &k = item.key();
+      return one(k, {"maritime", "border_type", "admin_level", "source", "note",
+                     "fixme", "description", "name", "ref", "created_by"}) ||
+             k.starts_with("source:") || k.starts_with("name:");
+    });
+    if (!bare)
+      return "";
+  } else if (boundary != "maritime" &&
+             !(boundary == "administrative" && marked))
+    return "";
+  // The normal baseline is the coastline, which the chart already draws.
+  if (one(kind, {"baseline", "straight_baseline", "territorial_baseline"}))
+    return str(t, "natural") == "coastline" ? "" : "StraightTerritorialSeaBaseline";
+  if (one(kind, {"contiguous", "contiguous_zone"}))
+    return "ContiguousZone";
+  if (one(kind, {"eez", "exclusive_economic_zone", "economic"}))
+    return "ExclusiveEconomicZone";
+  if (one(kind, {"continental_shelf", "shelf"}))
+    return "ContinentalShelfArea";
+  // A state or municipal limit at sea does not bound a territorial sea.
+  auto &level = str(t, "admin_level");
+  if (one(level, {"", "2"}) &&
+      (level == "2" || one(kind, {"territorial", "territorial_sea",
+                                  "territorial_waters", "nation"})))
+    return "TerritorialSeaArea";
+  // boundary=maritime also groups fishing and protected areas.
+  if (boundary == "maritime" && !marked && level.empty())
+    return "";
+  return "AdministrationArea";
+}
+// Closed ways of these objects are rings of a line, never areas.
+bool lineOnly(const J &t) {
+  return !maritimeLimit(t).empty() || str(t, "seamark:type") == "wall";
+}
 Roles classify(const J &t) {
   Roles out;
   auto role = [&](string kind, double near = 0) {
@@ -463,7 +509,7 @@ Roles classify(const J &t) {
   if (one(nature, {"rock", "bare_rock"}))
     role("osea:CoastalRock", exposed ? 0 : 80);
   if (nature == "cliff")
-    role("osea:CoastalCliff", 200);
+    role("SlopeTopline", 200);
   if (one(nature, {"reef", "shoal"}))
     role("osea:Shoal");
   if (cave(t))
@@ -528,7 +574,7 @@ Roles classify(const J &t) {
     role("DockArea");
   if (one(waterType, {"lake", "reservoir"}) || str(t, "landuse") == "reservoir")
     role("Lake");
-  if (w == "lock_gate")
+  if (one(w, {"lock_gate", "sluice_gate"}))
     role("Gate");
   if (w == "lock" || enabled(t, "lock") || waterType == "lock")
     role("LockBasin");
@@ -562,7 +608,6 @@ Roles classify(const J &t) {
               "bollard",
               "quay",
               "water_level",
-              "sluice_gate",
               "sluice",
               "sluice_valve",
               "boat_holding_area",
@@ -733,6 +778,9 @@ Roles classify(const J &t) {
                prefix(t, "seamark:light:") || enabled(t, "seamark:light");
   if (light)
     role("light");
+  // A structure that also carries a limit stays the primary component.
+  if (auto limit = maritimeLimit(t); !limit.empty())
+    role(limit);
   if ((!m.empty() && !marks.contains(m) &&
        !one(m, {"light", "light_major", "light_minor"})) ||
       (std::none_of(out.begin(), out.end(),
@@ -1080,6 +1128,54 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     if (auto n = number(str(t, m + "depth")))
       a["valueOfSounding"] = *n;
   }
+  if (k == "AdministrationArea")
+    if (auto &level = str(t, "admin_level"); !level.empty())
+      a["jurisdiction"] = level == "2" ? 2 : 3;
+  if (one(k, {"SlopeTopline", "SlopingGround"}))
+    a["categoryOfSlope"] = 6;
+  if (k == "Gate")
+    put("categoryOfGate", first(t, {"seamark:gate:category", "waterway"}),
+        {{"flood_barrage", 2}, {"caisson", 3}, {"lock", 4}, {"lock_gate", 4},
+         {"dyke", 5}, {"sluice", 6}, {"sluice_gate", 6}});
+  if (k == "OffshorePlatform")
+    put("categoryOfOffshorePlatform", str(t, m + "category"),
+        {{"oil", 1}, {"production", 2}, {"research", 3}, {"observation", 3},
+         {"loading", 4}, {"single_anchor_leg", 5}, {"mooring", 6},
+         {"artificial_island", 7}, {"fpso", 8}, {"accommodation", 9},
+         {"nccb", 10}});
+  if (k == "OffshoreProductionArea")
+    put("categoryOfOffshoreProductionArea", str(t, m + "category"),
+        {{"wind_farm", 1}, {"wave_farm", 2}, {"current_farm", 3},
+         {"tank_farm", 4}, {"solar_farm", 6}});
+  if (k == "SiloTank")
+    put("categoryOfSiloTank",
+        first(t, {"seamark:tank:category", "seamark:silo:category", "man_made"}),
+        {{"silo", 1}, {"tank", 2}, {"storage_tank", 2}, {"grain_elevator", 3},
+         {"water_tower", 4}});
+  if (k == "PylonBridgeSupport")
+    put("categoryOfPylon", str(t, m + "category"),
+        {{"power", 1}, {"telephone", 2}, {"telecom", 2}, {"telegraph", 2},
+         {"aerial", 3}, {"bridge", 4}, {"bridge_pylon", 4}, {"bridge_tower", 4},
+         {"bridge_pier", 5}, {"pier", 5}});
+  if (k == "FenceWall")
+    put("categoryOfFence", str(t, m + "category"),
+        {{"fence", 1}, {"hedge", 3}, {"wall", 4}});
+  if (k == "RadioCallingInPoint") {
+    put("trafficFlow", str(t, m + "traffic_flow"),
+        {{"inbound", 1}, {"outbound", 2}, {"one-way", 3}, {"one_way", 3},
+         {"two-way", 4}, {"two_way", 4}});
+    if (auto n = number(str(t, m + "orientation")); n && *n >= 0 && *n <= 360)
+      a["orientationValue"] = *n;
+    if (auto &channel = str(t, m + "channel"); !channel.empty())
+      a["communicationChannel"] = split(channel);
+  }
+  if (k == "VirtualAISAidToNavigation")
+    put("virtualAISAidToNavigationType", str(t, m + "category"),
+        {{"north_cardinal", 1}, {"east_cardinal", 2}, {"south_cardinal", 3},
+         {"west_cardinal", 4}, {"port_lateral", b ? 7 : 5},
+         {"starboard_lateral", b ? 8 : 6}, {"isolated_danger", 9},
+         {"safe_water", 10}, {"special_purpose", 11}, {"wreck", 12},
+         {"emergency_wreck", 12}});
   if (k == "Dolphin")
     put("categoryOfDolphin",
         first(t, {"seamark:dolphin:category", "seamark:mooring:category"}),
@@ -1524,6 +1620,13 @@ int threshold(const Object &o, const string &k, bool &waterfront) {
   if (o.approach) {
     i = std::max(i, o.approach);
   }
+  // Limits run far offshore, where few other features give them context.
+  static const map<string, int> limits = {
+      {"ExclusiveEconomicZone", 23}, {"ContinentalShelfArea", 23},
+      {"TerritorialSeaArea", 21},    {"ContiguousZone", 20},
+      {"AdministrationArea", 16},    {"StraightTerritorialSeaBaseline", 16}};
+  if (auto limit = limits.find(k); limit != limits.end())
+    i = limit->second;
   return policy["ladder"].at(i).get<int>();
 }
 } // namespace
@@ -1616,6 +1719,7 @@ vector<Feature> translate(const Object &o, J &rep) {
   auto &t = o.tags;
   vector<Component> parts;
   const auto &pointRoles = policy.at("pointRoles");
+  const auto &areaRoles = policy.at("areaRoles");
   bool b = regionB(t, o.xy);
   for (auto &r : o.roles) {
     // Some OSM cable ways repeat their seamark tags on individual nodes.
@@ -1625,6 +1729,8 @@ vector<Feature> translate(const Object &o, J &rep) {
     auto first = parts.size();
     if (point != pointRoles.end() && dim(o.geometry.get()) == 0)
       components(point->get_ref<const string &>(), t, b, parts);
+    else if (areaRoles.contains(r.kind) && dim(o.geometry.get()) == 2)
+      components(areaRoles.at(r.kind).get_ref<const string &>(), t, b, parts);
     else
       components(r.kind, t, b, parts);
     if (r.inferred && parts.size() > first)

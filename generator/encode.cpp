@@ -946,6 +946,15 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
     }
     return scale;
   };
+  // A limit crosses many working cells. Join its fragments again so that
+  // its dashes run on and its vertices suit the band.
+  struct Limit {
+    Component component;
+    Object object;
+    bool owner = false;
+    vector<Geo> lines;
+  };
+  map<string, Limit> limits;
   osea::source::Query query;
   query.surfaces = false;
   query.scale = floor + 1;
@@ -961,6 +970,23 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
       bool light = lightScale(f.source) != 0;
       bool route = shippingRoute(f.type) || one(f.type, {"Fairway", "NavigationLine"});
       bool river = one(f.type, {"River", "Canal", "Tideway"});
+      if (limitClass(f.type)) {
+        auto &limit = limits[f.id];
+        for (auto &p : f.geometry) {
+          vector<XY> points;
+          for (auto v : p.points) points.push_back({v.lonE7 / 1e7, v.latE7 / 1e7});
+          if (p.kind == osea::Path::line && points.size() > 1)
+            limit.lines.push_back(line(points));
+        }
+        XY xy{f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
+        limit.owner |= f.ownsSymbol && owns(b, xy);
+        limit.object.xy = xy;
+        limit.object.tags = std::move(f.source);
+        limit.object.origin = std::move(f.provenance);
+        limit.component = {f.type, "", std::move(f.attributes)};
+        limit.component.attrs["scaleMinimum"] = scale;
+        return;
+      }
       if (!river && !light && !route &&
           !one(f.type, {"LandArea", "IslandGroup", "SeaAreaNamedWaterArea",
                         "LandRegion", "Lake", "BuiltUpArea"})) return;
@@ -992,6 +1018,17 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
     });
   }
   auto frame = rect(b);
+  const double tolerance = broadTolerance.at(band - 1);
+  for (auto &[id, limit] : limits) {
+    if (limit.lines.empty()) continue;
+    auto merged = take(GEOSLineMerge_r(
+        ctx(), collect(std::move(limit.lines), GEOS_MULTILINESTRING).get()));
+    auto simple = take(GEOSSimplify_r(ctx(), merged.get(), tolerance));
+    Shape shape;
+    fragment(shape, simple.get(), b, frame.get());
+    if (!shape.paths.empty())
+      push(id, limit.component, shape.paths, limit.object, limit.owner, b, {});
+  }
   // Among matching supplemental labels, keep the broadest first.
   std::stable_sort(references.begin(), references.end(), [](auto *a, auto *z) {
     return a->component.scale > z->component.scale;

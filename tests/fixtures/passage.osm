@@ -70,6 +70,11 @@
   <node id="8304" version="1" lon="4.170" lat="52.13"/>
   <node id="8305" version="1" lon="4.175" lat="52.13"/>
   <node id="8306" version="1" lon="4.180" lat="52.13"/>
+  <!-- A territorial limit across the edge between two working cells. -->
+  <node id="9301" lon="4.10" lat="52.20" version="1" />
+  <node id="9302" lon="4.20" lat="52.21" version="1" />
+  <node id="9303" lon="4.30" lat="52.21" version="1" />
+  <node id="9304" lon="4.40" lat="52.20" version="1" />
   <way id="8199" version="1">
     <nd ref="8106"/><nd ref="8107"/>
     <tag k="seamark:type" v="navigation_line"/>
@@ -129,4 +134,9 @@
   <way id="8304" version="1"><nd ref="8103"/><nd ref="8304"/><tag k="waterway" v="river"/><tag k="width" v="15"/><tag k="name" v="Width 15"/></way>
   <way id="8305" version="1"><nd ref="8103"/><nd ref="8305"/><tag k="waterway" v="river"/><tag k="width" v="10"/><tag k="name" v="Width 10"/></way>
   <way id="8306" version="1"><nd ref="8103"/><nd ref="8306"/><tag k="waterway" v="river"/><tag k="width" v="5"/><tag k="name" v="Width 5"/></way>
+  <way id="9301" version="1">
+    <nd ref="9301" /><nd ref="9302" /><nd ref="9303" /><nd ref="9304" />
+    <tag k="boundary" v="administrative" /><tag k="admin_level" v="2" />
+    <tag k="maritime" v="yes" /><tag k="border_type" v="territorial" />
+  </way>
 </osm>

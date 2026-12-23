@@ -142,6 +142,15 @@ for scale in 30000000 10000001 10000000 5000001 5000000 2000001 2000000 700001 7
     else
         expect 'all(.[];.type!="NavigationLine")' "$root/visible"
     fi
+    # Overview and General join the two cells of a limit into one line.
+    if (( scale > 4999999 )); then
+        expect 'all(.[];.type!="TerritorialSeaArea")' "$root/visible"
+    elif (( scale > 700000 )); then
+        expect '[.[]|select(.id=="w9301/TerritorialSeaArea")]|length==1 and .[0].owner and
+            (.[0].paths|length==1 and .[0][0]==1)' "$root/visible"
+    else
+        expect '[.[]|select(.id=="w9301/TerritorialSeaArea")]|length==2' "$root/visible"
+    fi
     if (( scale <= 700000 )); then
         expect 'any(.[];.source.name=="Outer Bay")' "$root/visible"
     fi

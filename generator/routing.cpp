@@ -222,6 +222,8 @@ struct Relations {
   std::unordered_map<uint64_t, Rel> relations;
   std::unordered_map<uint64_t, Geo> ways;
   std::unordered_set<uint64_t> visited, needed;
+  // Ways carrying their own maritime limit.
+  std::unordered_set<uint64_t> limits;
   void mark(uint64_t id) {
     if (!visited.insert(id).second)
       return;
@@ -233,6 +235,20 @@ struct Relations {
         if (ref.front() == 'r')
           mark(std::stoull(ref.substr(1)));
       }
+  }
+  // The lines of a limit that no member way already supplies. Regional
+  // extracts rarely hold a whole zone, and its enclosed area is not a surface.
+  Geo limit(uint64_t id) {
+    vector<Geo> lines;
+    for (auto &m : relations.at(id).origin[3]) {
+      auto &ref = m[0].get_ref<const string &>();
+      if (ref[0] != 'w')
+        continue;
+      auto n = std::stoull(ref.substr(1));
+      if (auto it = ways.find(n); it != ways.end() && !limits.contains(n))
+        lines.push_back(clone(it->second.get()));
+    }
+    return collect(std::move(lines), GEOS_MULTILINESTRING);
   }
   Geo assemble(uint64_t id, set<uint64_t> stack = {}) {
     if (stack.size() >= 16 || !stack.insert(id).second)
@@ -596,6 +612,8 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     }
     if (member)
       rel.ways[w.positive_id()] = line(pts);
+    if (select && !deferred && !maritimeLimit(t).empty())
+      rel.limits.insert(w.positive_id());
     if (!select || !wanted(b))
       return;
     if (deferred) {
@@ -605,7 +623,7 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
     }
     bool closed = pts.size() > 3 && w.nodes().is_closed() &&
                   str(t, "area") != "no" && !t.contains("highway") &&
-                  !t.contains("route") &&
+                  !t.contains("route") && !lineOnly(t) &&
                   (str(t, "natural") != "coastline" || island(t));
     auto g = closed ? polygon(pts) : line(pts);
     if (closed && !valid(g.get())) {
@@ -642,8 +660,9 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
   for (auto &[id, r] : rel.relations)
     if (r.emit && seeds.contains(id)) {
       Geo g;
+      bool limit = !maritimeLimit(r.tags).empty();
       try {
-        g = rel.assemble(id);
+        g = limit ? rel.limit(id) : rel.assemble(id);
       } catch (const std::invalid_argument &e) {
         add(rejected, e.what());
         if (r.origin[3].size() > 400 || r.tags.contains("seamark:type"))
@@ -652,7 +671,10 @@ J ingest(const vector<File> &paths, int source, int primary, const Sink &sink,
         continue;
       }
       if (empty(g.get())) {
-        add(rejected, "empty-relation");
+        if (limit)
+          add(counts, "limits-on-member-ways");
+        else
+          add(rejected, "empty-relation");
         continue;
       }
       ++admitted;

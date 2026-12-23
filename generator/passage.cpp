@@ -41,6 +41,12 @@ bool named(const J &t) {
 
 // Re-evaluate the existing working inventory at publication. Do not wait for
 // the next monthly regional rebuild to pick up the new display thresholds.
+// Classes that classify assigns to mapped limits at sea.
+bool limitClass(const string &k) {
+  return one(k, {"TerritorialSeaArea", "ContiguousZone", "ExclusiveEconomicZone",
+                 "ContinentalShelfArea", "StraightTerritorialSeaBaseline",
+                 "AdministrationArea"});
+}
 unsigned passageScale(const string &k, const J &t, unsigned scale) {
   using std::max;
   if (auto light = lightScale(t))

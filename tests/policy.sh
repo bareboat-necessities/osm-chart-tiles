@@ -191,6 +191,44 @@ setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
 rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and
     ([.[]|select(.id=="w2/River")]|length==2 and (map(select(.owner))|length)==1 and all(.[];.anchor[0]==0))'
+# Every maritime=yes limit keeps its line and takes the S-101 class of its zone.
+setup '[0,0,0.5,0.25]' -1 -1 1 0.005
+window limits limits
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="TerritorialSeaArea")|.id]|sort)==
+      ["w1/TerritorialSeaArea","w1/TerritorialSeaArea","w2/TerritorialSeaArea"] and
+    $m["w3/StraightTerritorialSeaBaseline"] and $m["w4/ContiguousZone"] and
+    $m["w5/ExclusiveEconomicZone"] and a("w6/AdministrationArea").jurisdiction==3 and
+    a("w16/AdministrationArea").jurisdiction==3 and
+    a("w7/AdministrationArea")["osea:incomplete"]==["jurisdiction"] and
+    all(.[]|select(.id|test("^(w[1-7]|w16|r20)/"));all(.paths[];.[0]==1)) and
+    ($m["r20/ExclusiveEconomicZone"].paths|length==1 and .[0][1:3]==[1400000,700000]) and
+    all(.[];.id|test("^(r21|w8|w17)/")|not) and
+    ([.[]|select(.id|startswith("w9/"))|.type]|unique)==["Coastline"] and
+    ([.[]|select(.id|startswith("w10/"))|.type]|unique)==["RestrictedArea"] and
+    $m["n1/osea:Nautical"]'
+# OpenSeaMap spellings and shapes with an exact S-101 class.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    a("n2/OffshorePlatform").categoryOfOffshorePlatform==2 and
+    (a("n3/RadioCallingInPoint")|.trafficFlow==4 and .orientationValue==[236] and
+      .communicationChannel==["67"]) and
+    a("n4/PylonBridgeSupport").categoryOfPylon==1 and a("n5/SiloTank").categoryOfSiloTank==1 and
+    a("n6/VirtualAISAidToNavigation").virtualAISAidToNavigationType==6 and $m["n7/Seagrass"] and
+    a("n8/SlopingGround").categoryOfSlope==6 and a("w15/SlopeTopline").categoryOfSlope==6 and
+    a("w11/OffshoreProductionArea").categoryOfOffshoreProductionArea==1 and
+    a("w12/FenceWall").categoryOfFence==1 and $m["w12/FenceWall"].paths[0][0]==1 and
+    $m["w13/Causeway"] and a("w14/Gate").categoryOfGate==6'
+# A baseline catalog may use a listed older binding set and no other.
+"$exe" pack "$out" "$root/limits-pack" test
+cp "$OSEA_CONFIG/bindings.json" "$root/bindings.saved"
+cp "$OSEA_CONFIG/translation.json" "$root/translation.saved"
+older=$(sha256sum "$OSEA_CONFIG/bindings.json" | cut -d' ' -f1)
+echo >> "$OSEA_CONFIG/bindings.json"
+reject "$exe" validate "$root/limits-pack/catalog.json"
+jq --arg older "$older" '.compatibleBindings=[$older]' "$root/translation.saved" > "$OSEA_CONFIG/translation.json"
+"$exe" validate "$root/limits-pack/catalog.json"
+mv "$root/translation.saved" "$OSEA_CONFIG/translation.json"
+mv "$root/bindings.saved" "$OSEA_CONFIG/bindings.json"
 setup '[1,1,1.25,1.25]' -1 -1 1 0.125
 [[ $("$exe" seeds "$fixture/source.osm") == r55 ]]
 window refs source larger

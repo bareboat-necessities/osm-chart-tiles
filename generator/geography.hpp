@@ -15,6 +15,7 @@ using Geography = vector<Reference>;
 Geography loadGeography(const File &cache, J &catalog);
 unsigned lightScale(const J &tags);
 bool shippingRoute(const string &kind);
+bool limitClass(const string &kind);
 unsigned passageScale(const string &kind, const J &tags, unsigned scale);
 // Inspect the complete tile before choosing any close-scale views.
 using DetailVisitor =

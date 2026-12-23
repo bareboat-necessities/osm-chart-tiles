@@ -24,6 +24,11 @@
     "River",
     "Canal",
     "Tideway",
+    "AdministrationArea",
+    "ContinentalShelfArea",
+    "StraightTerritorialSeaBaseline",
+    "SlopeTopline",
+    "SlopingGround",
     "Dam",
     "Building",
     "HarbourFacility",
@@ -38,6 +43,9 @@
     "verticalClearanceFixed",
     "verticalClearanceClosed",
     "verticalClearanceOpen"
+  ],
+  "compatibleBindings": [
+    "f97ea8ca7dc7aafa7917f92372a62e5fff6030f9356465702cafc1e43c8a6185"
   ],
   "policy": {
     "mapping": 5,
@@ -195,7 +203,20 @@
     "yi": "yid"
   },
   "pointRoles": {
-    "CableSubmarine": "osea:SubmarineCablePoint"
+    "AdministrationArea": "osea:Nautical",
+    "CableSubmarine": "osea:SubmarineCablePoint",
+    "Causeway": "osea:Nautical",
+    "ContiguousZone": "osea:Nautical",
+    "ContinentalShelfArea": "osea:Nautical",
+    "ExclusiveEconomicZone": "osea:Nautical",
+    "FenceWall": "osea:Nautical",
+    "OffshoreProductionArea": "osea:Nautical",
+    "SlopeTopline": "SlopingGround",
+    "StraightTerritorialSeaBaseline": "osea:Nautical",
+    "TerritorialSeaArea": "osea:Nautical"
+  },
+  "areaRoles": {
+    "SlopeTopline": "SlopingGround"
   },
   "marks": {
     "ais": "PhysicalAISAidToNavigation",
@@ -223,11 +244,14 @@
     "cable_area": "CableArea",
     "cable_overhead": "CableOverhead",
     "cable_submarine": "CableSubmarine",
+    "calling-in_point": "RadioCallingInPoint",
     "calling_in_point": "RadioCallingInPoint",
     "canal": "Canal",
+    "causeway": "Causeway",
     "caution_area": "CautionArea",
     "coastguard_station": "CoastGuardStation",
     "coastline": "Coastline",
+    "contiguous_zone": "ContiguousZone",
     "conveyor": "Conveyor",
     "crane": "Crane",
     "daymark": "Daymark",
@@ -281,8 +305,11 @@
     "pipeline_area": "SubmarinePipelineArea",
     "pipeline_overhead": "PipelineOverhead",
     "pipeline_submarine": "PipelineSubmarineOnLand",
+    "platform": "OffshorePlatform",
     "pontoon": "Pontoon",
     "precautionary_area": "PrecautionaryArea",
+    "production_area": "OffshoreProductionArea",
+    "pylon": "PylonBridgeSupport",
     "radar_line": "RadarLine",
     "radar_range": "RadarRange",
     "radar_reflector": "RadarReflector",
@@ -303,6 +330,7 @@
     "seabed_area": "SeabedArea",
     "seabed": "SeabedArea",
     "land_elevation": "LandElevation",
+    "seagrass": "Seagrass",
     "seaplane_landing_area": "SeaplaneLandingArea",
     "separation_boundary": "TrafficSeparationSchemeBoundary",
     "separation_crossing": "TrafficSeparationSchemeCrossing",
@@ -317,6 +345,7 @@
     "silo": "SiloTank",
     "small_craft_facility": "SmallCraftFacility",
     "sounding": "Sounding",
+    "tank": "SiloTank",
     "territorial_sea": "TerritorialSeaArea",
     "topmark": "osea:Topmark",
     "traffic_separation_scheme": "TrafficSeparationScheme",
@@ -324,6 +353,8 @@
     "two_way_route": "TwoWayRoutePart",
     "vessel_traffic_service_area": "VesselTrafficServiceArea",
     "virtual_ais": "VirtualAISAidToNavigation",
+    "virtual_aton": "VirtualAISAidToNavigation",
+    "wall": "FenceWall",
     "water_turbulence": "WaterTurbulence",
     "waterfall": "Waterfall",
     "weed": "WeedKelp",

@@ -237,6 +237,8 @@ int roadClass(std::string_view);
 bool island(const J &);
 bool hasFeatureName(const J &);
 Roles classify(const J &);
+string maritimeLimit(const J &);
+bool lineOnly(const J &);
 void visibility(vector<Object *> &, Box);
 vector<Feature> translate(const Object &, J &);
 J report();
