@@ -501,9 +501,14 @@ J localIndex(const File &path) {
   auto raw = bytes(path, 32u << 20);
   osea::source::Catalog::open(path);
   auto m = J::parse(raw);
+  // Retained cells may predate the last rebuild. The listed binding sets are
+  // strict subsets of the current one, so their cells remain valid.
+  const auto &older = policy.at("compatibleBindings");
+  const auto &index = m.at("bindingIndex");
   check(m.at("mapping") == policy.at("policy").at("mapping") &&
             m.at("scamin") == policy.at("policy").at("scamin") &&
-            m.at("bindingIndex") == digest(config / "bindings.json"),
+            (index == digest(config / "bindings.json") ||
+             std::find(older.begin(), older.end(), index) != older.end()),
         "unsupported catalog policy");
   if (m.contains("coastalPolicy"))
     check(m.at("sourceOrder").is_array() && !m.at("sourceOrder").empty() &&

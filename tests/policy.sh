@@ -191,6 +191,105 @@ setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
 rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and
     ([.[]|select(.id=="w2/River")]|length==2 and (map(select(.owner))|length)==1 and all(.[];.anchor[0]==0))'
+# Every maritime=yes limit keeps its line and takes the S-101 class of its zone.
+setup '[0,0,0.5,0.25]' -1 -1 1 0.005
+window limits limits
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="TerritorialSeaArea")|.id]|sort)==
+      ["w1/TerritorialSeaArea","w1/TerritorialSeaArea","w2/TerritorialSeaArea"] and
+    $m["w3/StraightTerritorialSeaBaseline"] and $m["w4/ContiguousZone"] and
+    $m["w5/ExclusiveEconomicZone"] and a("w6/AdministrationArea").jurisdiction==3 and
+    a("w16/AdministrationArea").jurisdiction==3 and
+    a("w7/AdministrationArea")["osea:incomplete"]==["jurisdiction"] and
+    all(.[]|select(.id|test("^(w[1-7]|w16|r20)/"));all(.paths[];.[0]==1)) and
+    ($m["r20/ExclusiveEconomicZone"].paths|length==1 and .[0][1:3]==[1400000,700000]) and
+    all(.[];.id|test("^(r21|w8|w17)/")|not) and
+    ([.[]|select(.id|startswith("w9/"))|.type]|unique)==["Coastline"] and
+    ([.[]|select(.id|startswith("w10/"))|.type]|unique)==["RestrictedArea"] and
+    $m["n1/osea:Nautical"]'
+# Structures and restricted areas keep their footprint beside a limit.
+rows '([.[]|select(.id=="w18/ShorelineConstruction" and .paths[0][0]==2)]|length)==1 and
+    ([.[]|select(.id=="w19/RestrictedArea" and .paths[0][0]==2)]|length)==1 and
+    all(.[];.type!="AdministrationArea" or (.id|startswith("w19/")|not))'
+# Military practice areas on the water, with one outline each. Inland ranges
+# stay out, even where a corner touches the sea.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="MilitaryPracticeArea")|.id|split("/")[0]]|unique)==["w30","w31","w33","w37"] and
+    a("w30/MilitaryPracticeArea").categoryOfMilitaryPracticeArea==[4] and
+    (a("w31/MilitaryPracticeArea")|.categoryOfMilitaryPracticeArea==[4] and .restriction==[8]) and
+    (a("w33/MilitaryPracticeArea")|.categoryOfMilitaryPracticeArea==[5] and .restriction==[8]) and
+    (a("w37/MilitaryPracticeArea")|has("categoryOfMilitaryPracticeArea") or has("restriction")|not) and
+    ([.[]|select(.type=="RestrictedArea")|.id|split("/")[0]|select(test("^w3"))]|unique)==["w32","w34"] and
+    a("w32/RestrictedArea").restriction==[7] and a("w34/RestrictedArea").categoryOfRestrictedArea==[9] and
+    all(.[];.id|test("^w(35|36|38)/")|not)'
+# Unexploded ordnance, minefields and explosives dumps on the water.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="CautionArea")|.id|split("/")[0]]|unique)==["n121","w40"] and
+    a("w41/RestrictedArea").categoryOfRestrictedArea==[14] and
+    all("w42","w43";a(.+"/DumpingGround").categoryOfDumpingGround==[4]) and
+    a("w42/DumpingGround").restriction==[1] and $m["w43/RestrictedArea"] and
+    all(.[];.id|test("^w4[45]/")|not)'
+# OpenSeaMap spellings and shapes with an exact S-101 class.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    a("n2/OffshorePlatform").categoryOfOffshorePlatform==2 and
+    (a("n3/RadioCallingInPoint")|.trafficFlow==4 and .orientationValue==[236] and
+      .communicationChannel==["67"]) and
+    a("n4/PylonBridgeSupport").categoryOfPylon==1 and a("n5/SiloTank").categoryOfSiloTank==1 and
+    a("n6/VirtualAISAidToNavigation").virtualAISAidToNavigationType==6 and $m["n7/Seagrass"] and
+    a("n8/SlopingGround").categoryOfSlope==6 and a("w15/SlopeTopline").categoryOfSlope==6 and
+    a("w11/OffshoreProductionArea").categoryOfOffshoreProductionArea==1 and
+    a("w12/FenceWall").categoryOfFence==1 and $m["w12/FenceWall"].paths[0][0]==1 and
+    $m["w13/Causeway"] and a("w14/Gate").categoryOfGate==6'
+# Coastal and offshore detail with an exact S-101 class reaches the tile.
+window features features
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    all("n1","n2","w3";. as $n|a($n+"/LandRegion").categoryOfLandRegion==[18] and $m[$n+"/LandRegion"].paths[0][0]==0) and
+    a("n2/LandRegion").featureName[0].name=="Grotta Azzurra" and
+    ($m["n4/Spring"]|not) and $m["n5/Spring"] and $m["w6/Helipad"].paths[0][0]==0 and
+    a("n7/Checkpoint").categoryOfCheckpoint==1 and
+    a("n8/SignalStationWarning").categoryOfSignalStationWarning==[12] and
+    a("n15/SignalStationWarning").categoryOfSignalStationWarning==[15] and
+    $m["n9/SiloTank"] and $m["n10/Crane"] and $m["n19/SeaplaneLandingArea"] and
+    a("n11/UnderwaterAwashRock").waterLevelEffect==4 and $m["n12/osea:CoastalRock"] and
+    a("n14/Pile").categoryOfPile==8 and a("n16/FogSignal").categoryOfFogSignal==7 and
+    a("n17/Wreck").categoryOfWreck==2 and a("n20/SmallCraftFacility").categoryOfSmallCraftFacility==[2] and
+    a("n22/LandRegion").categoryOfLandRegion==[19] and all(.[];.id|startswith("n18/")|not)'
+# Buoys with the older plain keys keep their mark, colour and light.
+rows 'INDEX(.[];.id) as $m | ($m["n13/LateralBuoy"].attributes|.categoryOfLateralMark==2 and .colour==[4]) and
+    $m["n13/LightAllAround/0"].attributes.colour==[4] and ($m["n13/osea:Waterway"]|not)'
+# Railways follow the waterfront band. A tunnel is charted where it meets water.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    $m["w30/Railway"].paths[0][0]==1 and $m["w33/Tunnel"] and $m["w35/Dyke"] and
+    all(.[];.id|test("^w(31|32|34)/")|not) and
+    a("w36/DepthContour").valueOfDepthContour==10 and
+    a("w37/DepthContour")["osea:incomplete"]==["valueOfDepthContour"] and
+    a("w38/Obstruction").categoryOfObstruction==10 and a("w39/CableSubmarine").categoryOfCable==10 and
+    $m["w40/ShorelineConstruction"] and a("w41/Dam").categoryOfDam==1 and
+    (a("w65/DepthArea")|.depthRangeMinimumValue==2 and .depthRangeMaximumValue==5)'
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    all("w50","w51";a(.+"/Obstruction").categoryOfObstruction==6) and
+    a("w50/Obstruction").natureOfSurface==[14] and a("w52/Obstruction").categoryOfObstruction==23 and
+    a("w53/Vegetation").categoryOfVegetation==11 and a("w54/LandRegion").categoryOfLandRegion==[2] and
+    $m["w55/osea:IntertidalArea"] and a("w56/SeabedArea").surfaceCharacteristics==[{natureOfSurface:1}] and
+    a("w57/SeabedArea").surfaceCharacteristics==[{natureOfSurface:4}] and
+    a("w58/LandRegion").natureOfSurface==[4] and a("w59/LandRegion").natureOfSurface==[9] and
+    a("w60/Obstruction").waterLevelEffect==4 and
+    a("w61/ProductionStorageArea").categoryOfProductionArea==1 and
+    a("w62/ProductionStorageArea").categoryOfProductionArea==4 and
+    a("w63/OffshoreProductionArea").categoryOfOffshoreProductionArea==1 and
+    a("w64/RestrictedArea").categoryOfRestrictedArea==[18] and a("w66/IceArea").categoryOfIce==5 and
+    $m["w67/LogPond"] and a("w68/HarbourFacility").categoryOfHarbourFacility==[6]'
+# A baseline catalog may use a listed older binding set and no other.
+"$exe" pack "$out" "$root/limits-pack" test
+cp "$OSEA_CONFIG/bindings.json" "$root/bindings.saved"
+cp "$OSEA_CONFIG/translation.json" "$root/translation.saved"
+older=$(sha256sum "$OSEA_CONFIG/bindings.json" | cut -d' ' -f1)
+echo >> "$OSEA_CONFIG/bindings.json"
+reject "$exe" validate "$root/limits-pack/catalog.json"
+jq --arg older "$older" '.compatibleBindings=[$older]' "$root/translation.saved" > "$OSEA_CONFIG/translation.json"
+"$exe" validate "$root/limits-pack/catalog.json"
+mv "$root/translation.saved" "$OSEA_CONFIG/translation.json"
+mv "$root/bindings.saved" "$OSEA_CONFIG/bindings.json"
 setup '[1,1,1.25,1.25]' -1 -1 1 0.125
 [[ $("$exe" seeds "$fixture/source.osm") == r55 ]]
 window refs source larger

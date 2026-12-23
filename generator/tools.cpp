@@ -79,7 +79,23 @@ J catalogue(File file) {
                                "categoryOfRoad",
                                "natureOfSurface",
                                "categoryOfAnchorage",
-                               "categoryOfMooringArea"}))
+                               "categoryOfMilitaryPracticeArea",
+                               "categoryOfMooringArea",
+                               "categoryOfDumpingGround",
+                               "categoryOfFence",
+                               "categoryOfGate",
+                               "categoryOfOffshorePlatform",
+                               "categoryOfOffshoreProductionArea",
+                               "categoryOfSiloTank",
+                               "categoryOfSlope",
+                               "categoryOfCable",
+                               "categoryOfCheckpoint",
+                               "categoryOfDam",
+                               "categoryOfObstruction",
+                               "categoryOfOilBarrier",
+                               "categoryOfPile",
+                               "categoryOfWreck",
+                               "orientationValue"}))
           continue;
         auto upper = content(find(item, "upper", true));
         vector<int> vals;

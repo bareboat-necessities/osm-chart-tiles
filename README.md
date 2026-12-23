@@ -14,13 +14,13 @@ The [stable catalog](https://github.com/bareboat-necessities/osm-chart-tiles/rel
 
 | Band | Display denominator | Grid | Surface | Detail |
 | --- | ---: | ---: | --- | --- |
-| 1 Overview | > 2,000,000 | 15° | Low | Major lights, shipping lanes, principal fairways and waterway axes, countries, borders, capitals, water bodies, islands and high summits |
+| 1 Overview | > 2,000,000 | 15° | Low | Major lights, shipping lanes, principal fairways and waterway axes, countries, borders, territorial seas, capitals, water bodies, islands and high summits |
 | 2 General | > 700,000 to 2,000,000 | 5° | Medium | Navigation lines, local fairways, additional river and canal axes, and regional names alongside Overview features |
 | 3 Coastal | > 200,000 to 700,000 | 1.25° | High | Named bays and channels, fairways, routes, waterways and major aids |
 | 4 Approach | > 65,000 to 200,000 | 0.25° | Generalized where valid | Harbor entrances and waterways |
 | 5 Harbor | ≤ 65,000 | 0.25° | Full | Port facilities, marks, piers, slips and all retained detail |
 
-Bands 1–3 use OpenCPN OSMSHP Low, Medium and High respectively. They simplify complete records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All five bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
+Bands 1–3 use OpenCPN OSMSHP Low, Medium and High respectively. They simplify complete records before clipping at tile edges. They restore mapped water areas using the verified regional water mask. All five bands keep the Partially Unsurveyed pattern enabled on unknown-depth water. The release catalog records the per-band tolerances in `broadSurface`. The [reference sources](config/geography.json) provide geographic names, peaks and international land boundaries for Overview and General. [Territorial seas and other limits at sea](docs/model.md#maritime-limits) come from OSM and have no legal authority. River axes and nautical features come from the regional OSM data. [Selection details](docs/model.md#public-band-selection)
 
 The public grid spans 45°W to 75°E and 15°N to 75°N across all five bands. Overview and General retain their original 18 geographic regions, plus additional 15° regions containing verified working cells. Coastal covers the parents of published detail cells inside this rectangle. Every detail cell provides Approach and Harbor. Harbor stays active through the closest zoom. The Canaries and western Azores are included. The public grid excludes all cells north of 75°N. Background shoreline coverage does not imply complete thematic coverage.
 

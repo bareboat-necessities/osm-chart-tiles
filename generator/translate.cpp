@@ -589,11 +589,11 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       if (!ordinary)
         stats["rejectedNautical"].push_back({k, cause});
     };
-    if (o.roles.size() == 1 && o.roles.front().kind == "Road") {
+    if (o.roles.size() == 1 && one(o.roles.front().kind, {"Road", "Railway"})) {
       Geo selected;
       auto band = map.roadBand;
       auto &h = str(t, "highway");
-      if (!protectedRoad(t) && !one(h, {"motorway", "trunk", "primary", "secondary",
+      if (!h.empty() && !protectedRoad(t) && !one(h, {"motorway", "trunk", "primary", "secondary",
           "motorway_link", "trunk_link", "primary_link", "secondary_link"})) {
         auto tier = h.starts_with("tertiary") ? 0 :
             one(h, {"residential", "unclassified", "living_street"}) ? 1 : 2;
@@ -614,7 +614,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
               o.roles, anchor(g), extent(g)};
       for (auto it = road.tags.begin(); it != road.tags.end();)
         if (!marineRoadKey(it.key()) && !it.key().starts_with("name:") &&
-            !one(it.key(), {"highway", "name", "loc_name", "int_name", "alt_name",
+            !one(it.key(), {"highway", "railway", "name", "loc_name", "int_name", "alt_name",
                             "short_name", "official_name", "access"})) {
           add(stats["excluded"], "road-context/" + it.key());
           it = road.tags.erase(it);
@@ -656,6 +656,19 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       std::erase_if(o.roles, [&](auto &r) {
         if (r.kind == "LandElevation")
           return dim(g) != 0 || wet.hits(g);
+        // A range that merely touches a stream or a beach stays off the
+        // chart. The seaward part of a coastal one belongs on it.
+        if (r.near == -3) {
+          if (!wet.hits(g))
+            return true;
+          if (dim(g) != 2)
+            return dim(g) != 0;
+          auto inside = cut(g, window, frame.get());
+          double total = area(inside.get());
+          double water = area(clip(inside.get(), sea.get()).get());
+          double metres2 = water * 111320 * 111320 * cos(center[1] * 0.0174532925199);
+          return water < total / 10 && metres2 < 1e6;
+        }
         // A feature inside a lake can be kilometres from a shoreline.
         if (r.near == -2) {
           // A waterside location alone cannot establish boat access.
@@ -688,6 +701,13 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     if (!o.fullArea) {
       o.box = extent(g);
       o.xy = anchor(g);
+    }
+    // S-101 charts these at a point, whatever outline the source has.
+    if (dim(g) > 0 && pointOnly(o)) {
+      footprints.held.emplace_back(&o, std::move(o.geometry), o.box);
+      o.geometry = take(GEOSGeom_createPointFromXY_r(ctx(), o.xy[0], o.xy[1]));
+      g = o.geometry.get();
+      o.box = {o.xy[0], o.xy[1], o.xy[0], o.xy[1]};
     }
     // A lighthouse is charted at a point. A footprint a few metres across
     // would only show as a fill without the tower symbol.

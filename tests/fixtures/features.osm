@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="fixture">
+<node id="1" version="1" lat="0.0045" lon="0.01"><tag k="natural" v="cave_entrance"/></node>
+<node id="2" version="1" lat="0.0045" lon="0.02"><tag k="natural" v="cave_entrance"/><tag k="name" v="Grotta Azzurra"/></node>
+<node id="4" version="1" lat="0.0001" lon="0.04"><tag k="natural" v="spring"/></node>
+<node id="5" version="1" lat="0.05" lon="0.05"><tag k="natural" v="spring"/></node>
+<node id="7" version="1" lat="0.0045" lon="0.07"><tag k="office" v="government"/><tag k="government" v="customs"/></node>
+<node id="8" version="1" lat="0.0048" lon="0.08"><tag k="man_made" v="monitoring_station"/><tag k="monitoring:tide_gauge" v="yes"/></node>
+<node id="9" version="1" lat="0.0045" lon="0.09"><tag k="man_made" v="storage_tank"/></node>
+<node id="10" version="1" lat="0.0046" lon="0.1"><tag k="man_made" v="crane"/></node>
+<node id="11" version="1" lat="0.05" lon="0.11"><tag k="natural" v="rock"/><tag k="tidal" v="yes"/></node>
+<node id="12" version="1" lat="0.05" lon="0.12"><tag k="natural" v="stone"/></node>
+<node id="13" version="1" lat="0.05" lon="0.13"><tag k="seamark" v="buoy"/><tag k="buoy" v="lateral_starboard"/><tag k="buoy:colour" v="green"/><tag k="light" v="yes"/><tag k="light:character" v="Q"/><tag k="light:colour" v="green"/></node>
+<node id="14" version="1" lat="0.05" lon="0.14"><tag k="seamark:type" v="mooring"/><tag k="seamark:mooring:category" v="post"/></node>
+<node id="15" version="1" lat="0.05" lon="0.15"><tag k="seamark:type" v="waterway_gauge"/></node>
+<node id="16" version="1" lat="0.05" lon="0.16"><tag k="seamark:type" v="fog_signal"/><tag k="seamark:fog_signal:category" v="bell"/></node>
+<node id="17" version="1" lat="0.05" lon="0.17"><tag k="seamark:type" v="wreck"/><tag k="seamark:wreck:category" v="dangerous"/></node>
+<node id="18" version="1" lat="0.0045" lon="0.18"><tag k="aeroway" v="navigationaid"/><tag k="navigationaid" v="als"/></node>
+<node id="19" version="1" lat="0.0045" lon="0.19"><tag k="aeroway" v="seaplane_landing_site"/></node>
+<node id="20" version="1" lat="0.0045" lon="0.2"><tag k="club" v="sailing"/></node>
+<node id="21" version="1" lat="0.05" lon="0.21"><tag k="seamark:type" v="ice_area"/></node>
+<node id="22" version="1" lat="0.0045" lon="0.22"><tag k="natural" v="stack"/></node>
+<node id="1001" version="1" lat="0.0042" lon="0.03"/>
+<node id="1002" version="1" lat="0.0042" lon="0.0304"/>
+<node id="1003" version="1" lat="0.0046" lon="0.0304"/>
+<node id="1004" version="1" lat="0.0046" lon="0.03"/>
+<node id="1005" version="1" lat="0.0042" lon="0.06"/>
+<node id="1006" version="1" lat="0.0042" lon="0.0604"/>
+<node id="1007" version="1" lat="0.0046" lon="0.0604"/>
+<node id="1008" version="1" lat="0.0046" lon="0.06"/>
+<node id="1009" version="1" lat="0.0045" lon="0.01"/>
+<node id="1010" version="1" lat="0.0044" lon="0.03"/>
+<node id="1011" version="1" lat="0.0001" lon="0.01"/>
+<node id="1012" version="1" lat="0.0001" lon="0.03"/>
+<node id="1013" version="1" lat="0.0045" lon="0.05"/>
+<node id="1014" version="1" lat="0.0044" lon="0.07"/>
+<node id="1015" version="1" lat="0.001" lon="0.1"/>
+<node id="1016" version="1" lat="0.06" lon="0.1"/>
+<node id="1017" version="1" lat="0.001" lon="0.11"/>
+<node id="1018" version="1" lat="0.001" lon="0.12"/>
+<node id="1019" version="1" lat="0.0045" lon="0.13"/>
+<node id="1020" version="1" lat="0.0045" lon="0.15"/>
+<node id="1021" version="1" lat="0.1" lon="0.3"/>
+<node id="1022" version="1" lat="0.1" lon="0.35"/>
+<node id="1023" version="1" lat="0.11" lon="0.3"/>
+<node id="1024" version="1" lat="0.11" lon="0.35"/>
+<node id="1025" version="1" lat="0.12" lon="0.3"/>
+<node id="1026" version="1" lat="0.12" lon="0.31"/>
+<node id="1027" version="1" lat="0.13" lon="0.3"/>
+<node id="1028" version="1" lat="0.13" lon="0.35"/>
+<node id="1029" version="1" lat="0.14" lon="0.3"/>
+<node id="1030" version="1" lat="0.14" lon="0.32"/>
+<node id="1031" version="1" lat="0.15" lon="0.3"/>
+<node id="1032" version="1" lat="0.15" lon="0.31"/>
+<node id="1033" version="1" lat="0.05" lon="0.2"/>
+<node id="1034" version="1" lat="0.05" lon="0.204"/>
+<node id="1035" version="1" lat="0.054" lon="0.204"/>
+<node id="1036" version="1" lat="0.054" lon="0.2"/>
+<node id="1037" version="1" lat="0.05" lon="0.21"/>
+<node id="1038" version="1" lat="0.05" lon="0.214"/>
+<node id="1039" version="1" lat="0.054" lon="0.214"/>
+<node id="1040" version="1" lat="0.054" lon="0.21"/>
+<node id="1041" version="1" lat="0.004" lon="0.22"/>
+<node id="1042" version="1" lat="0.004" lon="0.224"/>
+<node id="1043" version="1" lat="0.008" lon="0.224"/>
+<node id="1044" version="1" lat="0.008" lon="0.22"/>
+<node id="1045" version="1" lat="0.004" lon="0.23"/>
+<node id="1046" version="1" lat="0.004" lon="0.234"/>
+<node id="1047" version="1" lat="0.008" lon="0.234"/>
+<node id="1048" version="1" lat="0.008" lon="0.23"/>
+<node id="1049" version="1" lat="0.003" lon="0.24"/>
+<node id="1050" version="1" lat="0.003" lon="0.244"/>
+<node id="1051" version="1" lat="0.007" lon="0.244"/>
+<node id="1052" version="1" lat="0.007" lon="0.24"/>
+<node id="1053" version="1" lat="0.004" lon="0.26"/>
+<node id="1054" version="1" lat="0.004" lon="0.264"/>
+<node id="1055" version="1" lat="0.008" lon="0.264"/>
+<node id="1056" version="1" lat="0.008" lon="0.26"/>
+<node id="1057" version="1" lat="0.004" lon="0.27"/>
+<node id="1058" version="1" lat="0.004" lon="0.274"/>
+<node id="1059" version="1" lat="0.008" lon="0.274"/>
+<node id="1060" version="1" lat="0.008" lon="0.27"/>
+<node id="1061" version="1" lat="0.004" lon="0.28"/>
+<node id="1062" version="1" lat="0.004" lon="0.284"/>
+<node id="1063" version="1" lat="0.008" lon="0.284"/>
+<node id="1064" version="1" lat="0.008" lon="0.28"/>
+<node id="1065" version="1" lat="0.004" lon="0.29"/>
+<node id="1066" version="1" lat="0.004" lon="0.294"/>
+<node id="1067" version="1" lat="0.008" lon="0.294"/>
+<node id="1068" version="1" lat="0.008" lon="0.29"/>
+<node id="1069" version="1" lat="0.004" lon="0.3"/>
+<node id="1070" version="1" lat="0.004" lon="0.304"/>
+<node id="1071" version="1" lat="0.008" lon="0.304"/>
+<node id="1072" version="1" lat="0.008" lon="0.3"/>
+<node id="1073" version="1" lat="0.05" lon="0.31"/>
+<node id="1074" version="1" lat="0.05" lon="0.314"/>
+<node id="1075" version="1" lat="0.054" lon="0.314"/>
+<node id="1076" version="1" lat="0.054" lon="0.31"/>
+<node id="1077" version="1" lat="0.003" lon="0.32"/>
+<node id="1078" version="1" lat="0.003" lon="0.324"/>
+<node id="1079" version="1" lat="0.007" lon="0.324"/>
+<node id="1080" version="1" lat="0.007" lon="0.32"/>
+<node id="1081" version="1" lat="0.003" lon="0.33"/>
+<node id="1082" version="1" lat="0.003" lon="0.334"/>
+<node id="1083" version="1" lat="0.004" lon="0.334"/>
+<node id="1084" version="1" lat="0.004" lon="0.33"/>
+<node id="1085" version="1" lat="0.05" lon="0.35"/>
+<node id="1086" version="1" lat="0.05" lon="0.37"/>
+<node id="1087" version="1" lat="0.07" lon="0.37"/>
+<node id="1088" version="1" lat="0.07" lon="0.35"/>
+<node id="1089" version="1" lat="0.05" lon="0.38"/>
+<node id="1090" version="1" lat="0.05" lon="0.384"/>
+<node id="1091" version="1" lat="0.054" lon="0.384"/>
+<node id="1092" version="1" lat="0.054" lon="0.38"/>
+<node id="1093" version="1" lat="0.05" lon="0.39"/>
+<node id="1094" version="1" lat="0.05" lon="0.394"/>
+<node id="1095" version="1" lat="0.054" lon="0.394"/>
+<node id="1096" version="1" lat="0.054" lon="0.39"/>
+<node id="1097" version="1" lat="0.003" lon="0.4"/>
+<node id="1098" version="1" lat="0.003" lon="0.404"/>
+<node id="1099" version="1" lat="0.007" lon="0.404"/>
+<node id="1100" version="1" lat="0.007" lon="0.4"/>
+<node id="1101" version="1" lat="0.05" lon="0.41"/>
+<node id="1102" version="1" lat="0.05" lon="0.414"/>
+<node id="1103" version="1" lat="0.054" lon="0.414"/>
+<node id="1104" version="1" lat="0.054" lon="0.41"/>
+<node id="1105" version="1" lat="0.003" lon="0.42"/>
+<node id="1106" version="1" lat="0.003" lon="0.424"/>
+<node id="1107" version="1" lat="0.007" lon="0.424"/>
+<node id="1108" version="1" lat="0.007" lon="0.42"/>
+<way id="3" version="1"><nd ref="1001"/><nd ref="1002"/><nd ref="1003"/><nd ref="1004"/><nd ref="1001"/><tag k="natural" v="cave_entrance"/><tag k="name" v="Sea Cave"/></way>
+<way id="6" version="1"><nd ref="1005"/><nd ref="1006"/><nd ref="1007"/><nd ref="1008"/><nd ref="1005"/><tag k="aeroway" v="helipad"/></way>
+<way id="30" version="1"><nd ref="1009"/><nd ref="1010"/><tag k="railway" v="rail"/><tag k="name" v="Coast line"/></way>
+<way id="31" version="1"><nd ref="1011"/><nd ref="1012"/><tag k="railway" v="rail"/></way>
+<way id="32" version="1"><nd ref="1013"/><nd ref="1014"/><tag k="railway" v="rail"/><tag k="service" v="siding"/></way>
+<way id="33" version="1"><nd ref="1015"/><nd ref="1016"/><tag k="highway" v="primary"/><tag k="tunnel" v="yes"/><tag k="name" v="Strait Tunnel"/></way>
+<way id="34" version="1"><nd ref="1017"/><nd ref="1018"/><tag k="railway" v="subway"/><tag k="tunnel" v="yes"/></way>
+<way id="35" version="1"><nd ref="1019"/><nd ref="1020"/><tag k="man_made" v="dyke"/></way>
+<way id="36" version="1"><nd ref="1021"/><nd ref="1022"/><tag k="seamark:type" v="depth_contour"/><tag k="seamark:depth_contour:depth" v="10"/></way>
+<way id="37" version="1"><nd ref="1023"/><nd ref="1024"/><tag k="seamark:type" v="depth_contour"/></way>
+<way id="38" version="1"><nd ref="1025"/><nd ref="1026"/><tag k="waterway" v="floating_barrier"/></way>
+<way id="39" version="1"><nd ref="1027"/><nd ref="1028"/><tag k="communication" v="line"/><tag k="submarine" v="yes"/></way>
+<way id="40" version="1"><nd ref="1029"/><nd ref="1030"/><tag k="seamark:type" v="mooring"/><tag k="seamark:mooring:category" v="wall"/></way>
+<way id="41" version="1"><nd ref="1031"/><nd ref="1032"/><tag k="waterway" v="weir"/></way>
+<way id="50" version="1"><nd ref="1033"/><nd ref="1034"/><nd ref="1035"/><nd ref="1036"/><nd ref="1033"/><tag k="natural" v="reef"/><tag k="reef" v="coral"/></way>
+<way id="51" version="1"><nd ref="1037"/><nd ref="1038"/><nd ref="1039"/><nd ref="1040"/><nd ref="1037"/><tag k="natural" v="shoal"/><tag k="surface" v="sand"/></way>
+<way id="52" version="1"><nd ref="1041"/><nd ref="1042"/><nd ref="1043"/><nd ref="1044"/><nd ref="1041"/><tag k="natural" v="wetland"/><tag k="wetland" v="mangrove"/></way>
+<way id="53" version="1"><nd ref="1045"/><nd ref="1046"/><nd ref="1047"/><nd ref="1048"/><nd ref="1045"/><tag k="natural" v="wetland"/><tag k="wetland" v="reedbed"/></way>
+<way id="54" version="1"><nd ref="1049"/><nd ref="1050"/><nd ref="1051"/><nd ref="1052"/><nd ref="1049"/><tag k="natural" v="wetland"/><tag k="wetland" v="saltmarsh"/></way>
+<way id="55" version="1"><nd ref="1053"/><nd ref="1054"/><nd ref="1055"/><nd ref="1056"/><nd ref="1053"/><tag k="natural" v="wetland"/><tag k="wetland" v="tidalflat"/></way>
+<way id="56" version="1"><nd ref="1057"/><nd ref="1058"/><nd ref="1059"/><nd ref="1060"/><nd ref="1057"/><tag k="natural" v="wetland"/><tag k="wetland" v="tidalflat"/><tag k="surface" v="mud"/></way>
+<way id="57" version="1"><nd ref="1061"/><nd ref="1062"/><nd ref="1063"/><nd ref="1064"/><nd ref="1061"/><tag k="natural" v="sand"/><tag k="tidal" v="yes"/></way>
+<way id="58" version="1"><nd ref="1065"/><nd ref="1066"/><nd ref="1067"/><nd ref="1068"/><nd ref="1065"/><tag k="natural" v="sand"/></way>
+<way id="59" version="1"><nd ref="1069"/><nd ref="1070"/><nd ref="1071"/><nd ref="1072"/><nd ref="1069"/><tag k="natural" v="bare_rock"/></way>
+<way id="60" version="1"><nd ref="1073"/><nd ref="1074"/><nd ref="1075"/><nd ref="1076"/><nd ref="1073"/><tag k="natural" v="rock"/><tag k="tidal" v="yes"/></way>
+<way id="61" version="1"><nd ref="1077"/><nd ref="1078"/><nd ref="1079"/><nd ref="1080"/><nd ref="1077"/><tag k="landuse" v="quarry"/></way>
+<way id="62" version="1"><nd ref="1081"/><nd ref="1082"/><nd ref="1083"/><nd ref="1084"/><nd ref="1081"/><tag k="power" v="plant"/><tag k="plant:source" v="gas"/></way>
+<way id="63" version="1"><nd ref="1085"/><nd ref="1086"/><nd ref="1087"/><nd ref="1088"/><nd ref="1085"/><tag k="power" v="plant"/><tag k="plant:source" v="wind"/><tag k="location" v="offshore"/></way>
+<way id="64" version="1"><nd ref="1089"/><nd ref="1090"/><nd ref="1091"/><nd ref="1092"/><nd ref="1089"/><tag k="leisure" v="swimming_area"/></way>
+<way id="65" version="1"><nd ref="1093"/><nd ref="1094"/><nd ref="1095"/><nd ref="1096"/><nd ref="1093"/><tag k="seamark:type" v="depth_area"/><tag k="seamark:depth_area:minimum_depth" v="2"/><tag k="seamark:depth_area:maximum_depth" v="5"/></way>
+<way id="66" version="1"><nd ref="1097"/><nd ref="1098"/><nd ref="1099"/><nd ref="1100"/><nd ref="1097"/><tag k="natural" v="glacier"/></way>
+<way id="67" version="1"><nd ref="1101"/><nd ref="1102"/><nd ref="1103"/><nd ref="1104"/><nd ref="1101"/><tag k="seamark:type" v="log_pond"/></way>
+<way id="68" version="1"><nd ref="1105"/><nd ref="1106"/><nd ref="1107"/><nd ref="1108"/><nd ref="1105"/><tag k="military" v="naval_base"/></way>
+</osm>
