@@ -290,6 +290,9 @@ if os.name == "posix":
 # All three independent grids may transfer together. Completion order must
 # never change source priority or allow an unverified file into the cache.
 
+# Registered here because a CMake change would rebuild every chart cell.
+runpy.run_path("tests/depth-cache.py")
+
 acquire_sources = runpy.run_path("tools/bathymetry.py")["acquire_sources"]
 with tempfile.TemporaryDirectory() as d:
     cache = Path(d)
