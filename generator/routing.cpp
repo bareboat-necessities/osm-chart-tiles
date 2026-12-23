@@ -138,6 +138,8 @@ bool candidateKey(const osmium::TagList &tags) {
       "castle_type",
       "fortification_type",
       "maritime",
+      "military",
+      "hazard",
       "marine",
       "sport",
       "lock",

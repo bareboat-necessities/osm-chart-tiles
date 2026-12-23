@@ -211,6 +211,24 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
 rows '([.[]|select(.id=="w18/ShorelineConstruction" and .paths[0][0]==2)]|length)==1 and
     ([.[]|select(.id=="w19/RestrictedArea" and .paths[0][0]==2)]|length)==1 and
     all(.[];.type!="AdministrationArea" or (.id|startswith("w19/")|not))'
+# Military practice areas on the water, with one outline each. Inland ranges
+# stay out, even where a corner touches the sea.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="MilitaryPracticeArea")|.id|split("/")[0]]|unique)==["w30","w31","w33","w37"] and
+    a("w30/MilitaryPracticeArea").categoryOfMilitaryPracticeArea==[4] and
+    (a("w31/MilitaryPracticeArea")|.categoryOfMilitaryPracticeArea==[4] and .restriction==[8]) and
+    (a("w33/MilitaryPracticeArea")|.categoryOfMilitaryPracticeArea==[5] and .restriction==[8]) and
+    (a("w37/MilitaryPracticeArea")|has("categoryOfMilitaryPracticeArea") or has("restriction")|not) and
+    ([.[]|select(.type=="RestrictedArea")|.id|split("/")[0]|select(test("^w3"))]|unique)==["w32","w34"] and
+    a("w32/RestrictedArea").restriction==[7] and a("w34/RestrictedArea").categoryOfRestrictedArea==[9] and
+    all(.[];.id|test("^w(35|36|38)/")|not)'
+# Unexploded ordnance, minefields and explosives dumps on the water.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    ([.[]|select(.type=="CautionArea")|.id|split("/")[0]]|unique)==["n121","w40"] and
+    a("w41/RestrictedArea").categoryOfRestrictedArea==[14] and
+    all("w42","w43";a(.+"/DumpingGround").categoryOfDumpingGround==[4]) and
+    a("w42/DumpingGround").restriction==[1] and $m["w43/RestrictedArea"] and
+    all(.[];.id|test("^w4[45]/")|not)'
 # OpenSeaMap spellings and shapes with an exact S-101 class.
 rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     a("n2/OffshorePlatform").categoryOfOffshorePlatform==2 and

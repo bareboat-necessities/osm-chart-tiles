@@ -175,7 +175,8 @@ Bytes wkb(Raw);
 Geo fromWkb(const Bytes &);
 struct Role {
   string kind;
-  double near = 0; // metres, negative requires water intersection
+  double near = 0; // metres, negative requires water intersection,
+                   // -3 a substantial share of it
   bool inferred = false; // structure implied by its equipment alone
 };
 using Roles = vector<Role>;

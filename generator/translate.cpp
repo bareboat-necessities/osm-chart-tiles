@@ -656,6 +656,19 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       std::erase_if(o.roles, [&](auto &r) {
         if (r.kind == "LandElevation")
           return dim(g) != 0 || wet.hits(g);
+        // A range that merely touches a stream or a beach stays off the
+        // chart. The seaward part of a coastal one belongs on it.
+        if (r.near == -3) {
+          if (!wet.hits(g))
+            return true;
+          if (dim(g) != 2)
+            return dim(g) != 0;
+          auto inside = cut(g, window, frame.get());
+          double total = area(inside.get());
+          double water = area(clip(inside.get(), sea.get()).get());
+          double metres2 = water * 111320 * 111320 * cos(center[1] * 0.0174532925199);
+          return water < total / 10 && metres2 < 1e6;
+        }
         // A feature inside a lake can be kilometres from a shoreline.
         if (r.near == -2) {
           // A waterside location alone cannot establish boat access.

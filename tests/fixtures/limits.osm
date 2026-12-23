@@ -60,6 +60,67 @@
 <node id="58" version="1" lat="0.17" lon="0.45"/>
 <node id="59" version="1" lat="0.19" lon="0.45"/>
 <node id="60" version="1" lat="0.19" lon="0.42"/>
+<node id="61" version="1" lat="0.1300" lon="0.02"/>
+<node id="62" version="1" lat="0.1300" lon="0.04"/>
+<node id="63" version="1" lat="0.1500" lon="0.04"/>
+<node id="64" version="1" lat="0.1500" lon="0.02"/>
+<node id="65" version="1" lat="0.1300" lon="0.06"/>
+<node id="66" version="1" lat="0.1300" lon="0.08"/>
+<node id="67" version="1" lat="0.1500" lon="0.08"/>
+<node id="68" version="1" lat="0.1500" lon="0.06"/>
+<node id="69" version="1" lat="0.1300" lon="0.10"/>
+<node id="70" version="1" lat="0.1300" lon="0.12"/>
+<node id="71" version="1" lat="0.1500" lon="0.12"/>
+<node id="72" version="1" lat="0.1500" lon="0.10"/>
+<node id="73" version="1" lat="0.1300" lon="0.14"/>
+<node id="74" version="1" lat="0.1300" lon="0.16"/>
+<node id="75" version="1" lat="0.1500" lon="0.16"/>
+<node id="76" version="1" lat="0.1500" lon="0.14"/>
+<node id="77" version="1" lat="0.1300" lon="0.18"/>
+<node id="78" version="1" lat="0.1300" lon="0.20"/>
+<node id="79" version="1" lat="0.1500" lon="0.20"/>
+<node id="80" version="1" lat="0.1500" lon="0.18"/>
+<node id="81" version="1" lat="0.0005" lon="0.02"/>
+<node id="82" version="1" lat="0.0005" lon="0.04"/>
+<node id="83" version="1" lat="0.0045" lon="0.04"/>
+<node id="84" version="1" lat="0.0045" lon="0.02"/>
+<node id="85" version="1" lat="0.0005" lon="0.06"/>
+<node id="86" version="1" lat="0.0005" lon="0.08"/>
+<node id="87" version="1" lat="0.0053" lon="0.08"/>
+<node id="88" version="1" lat="0.0053" lon="0.06"/>
+<node id="89" version="1" lat="0.0005" lon="0.10"/>
+<node id="90" version="1" lat="0.0005" lon="0.12"/>
+<node id="91" version="1" lat="0.0205" lon="0.12"/>
+<node id="92" version="1" lat="0.0205" lon="0.10"/>
+<node id="93" version="1" lat="0.1700" lon="0.18"/>
+<node id="94" version="1" lat="0.1700" lon="0.20"/>
+<node id="95" version="1" lat="0.1900" lon="0.20"/>
+<node id="96" version="1" lat="0.1900" lon="0.18"/>
+<node id="97" version="1" lat="0.1700" lon="0.02"/>
+<node id="98" version="1" lat="0.1700" lon="0.04"/>
+<node id="99" version="1" lat="0.1900" lon="0.04"/>
+<node id="100" version="1" lat="0.1900" lon="0.02"/>
+<node id="101" version="1" lat="0.1700" lon="0.06"/>
+<node id="102" version="1" lat="0.1700" lon="0.08"/>
+<node id="103" version="1" lat="0.1900" lon="0.08"/>
+<node id="104" version="1" lat="0.1900" lon="0.06"/>
+<node id="105" version="1" lat="0.1700" lon="0.10"/>
+<node id="106" version="1" lat="0.1700" lon="0.12"/>
+<node id="107" version="1" lat="0.1900" lon="0.12"/>
+<node id="108" version="1" lat="0.1900" lon="0.10"/>
+<node id="109" version="1" lat="0.1700" lon="0.14"/>
+<node id="110" version="1" lat="0.1700" lon="0.16"/>
+<node id="111" version="1" lat="0.1900" lon="0.16"/>
+<node id="112" version="1" lat="0.1900" lon="0.14"/>
+<node id="113" version="1" lat="0.0005" lon="0.22"/>
+<node id="114" version="1" lat="0.0005" lon="0.24"/>
+<node id="115" version="1" lat="0.0045" lon="0.24"/>
+<node id="116" version="1" lat="0.0045" lon="0.22"/>
+<node id="117" version="1" lat="0.1700" lon="0.22"/>
+<node id="118" version="1" lat="0.1700" lon="0.24"/>
+<node id="119" version="1" lat="0.1900" lon="0.24"/>
+<node id="120" version="1" lat="0.1900" lon="0.22"/>
+<node id="121" version="1" lat="0.2" lon="0.13"><tag k="hazard" v="unexploded_ordnance"/></node>
 <way id="1" version="1"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="12"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/><tag k="border_type" v="territorial"/></way>
 <way id="2" version="1"><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="13"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/><tag k="border_type" v="territorial"/></way>
 <way id="3" version="1"><nd ref="17"/><nd ref="18"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="4"/><tag k="border_type" v="baseline"/></way>
@@ -79,6 +140,21 @@
 <way id="17" version="1"><nd ref="51"/><nd ref="52"/><tag k="boundary" v="administrative"/><tag k="admin_level" v="2"/></way>
 <way id="18" version="1"><nd ref="53"/><nd ref="54"/><nd ref="55"/><nd ref="56"/><nd ref="53"/><tag k="man_made" v="breakwater"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/></way>
 <way id="19" version="1"><nd ref="57"/><nd ref="58"/><nd ref="59"/><nd ref="60"/><nd ref="57"/><tag k="boundary" v="maritime"/><tag k="maritime" v="yes"/><tag k="seamark:type" v="restricted_area"/></way>
+<way id="30" version="1"><nd ref="61"/><nd ref="62"/><nd ref="63"/><nd ref="64"/><nd ref="61"/><tag k="landuse" v="military"/><tag k="military" v="range"/><tag k="name" v="Sea range"/></way>
+<way id="31" version="1"><nd ref="65"/><nd ref="66"/><nd ref="67"/><nd ref="68"/><nd ref="65"/><tag k="military" v="danger_area"/><tag k="seamark:type" v="restricted_area"/><tag k="seamark:restricted_area:category" v="military"/><tag k="seamark:restricted_area:restriction" v="restricted_entry"/></way>
+<way id="32" version="1"><nd ref="69"/><nd ref="70"/><nd ref="71"/><nd ref="72"/><nd ref="69"/><tag k="military" v="danger_area"/><tag k="seamark:type" v="restricted_area"/><tag k="seamark:restricted_area:restriction" v="no_entry"/></way>
+<way id="33" version="1"><nd ref="73"/><nd ref="74"/><nd ref="75"/><nd ref="76"/><nd ref="73"/><tag k="seamark:type" v="military_area"/><tag k="seamark:military_area:category" v="mine_laying"/><tag k="seamark:military_area:restriction" v="restricted_entry"/></way>
+<way id="34" version="1"><nd ref="77"/><nd ref="78"/><nd ref="79"/><nd ref="80"/><nd ref="77"/><tag k="seamark:type" v="restricted_area"/><tag k="seamark:restricted_area:category" v="military"/></way>
+<way id="35" version="1"><nd ref="81"/><nd ref="82"/><nd ref="83"/><nd ref="84"/><nd ref="81"/><tag k="landuse" v="military"/><tag k="military" v="range"/></way>
+<way id="36" version="1"><nd ref="85"/><nd ref="86"/><nd ref="87"/><nd ref="88"/><nd ref="85"/><tag k="military" v="training_area"/></way>
+<way id="37" version="1"><nd ref="89"/><nd ref="90"/><nd ref="91"/><nd ref="92"/><nd ref="89"/><tag k="military" v="training_area"/></way>
+<way id="38" version="1"><nd ref="93"/><nd ref="94"/><nd ref="95"/><nd ref="96"/><nd ref="93"/><tag k="military" v="bunker"/></way>
+<way id="40" version="1"><nd ref="97"/><nd ref="98"/><nd ref="99"/><nd ref="100"/><nd ref="97"/><tag k="hazard" v="unexploded_ordnance"/></way>
+<way id="41" version="1"><nd ref="101"/><nd ref="102"/><nd ref="103"/><nd ref="104"/><nd ref="101"/><tag k="boundary" v="hazard"/><tag k="hazard" v="minefield"/></way>
+<way id="42" version="1"><nd ref="105"/><nd ref="106"/><nd ref="107"/><nd ref="108"/><nd ref="105"/><tag k="seamark:type" v="dumping_ground"/><tag k="seamark:dumping_ground:category" v="explosives"/><tag k="seamark:dumping_ground:restriction" v="no_anchoring"/></way>
+<way id="43" version="1"><nd ref="109"/><nd ref="110"/><nd ref="111"/><nd ref="112"/><nd ref="109"/><tag k="seamark:type" v="restricted_area"/><tag k="seamark:dumping_ground:category" v="explosives"/><tag k="seamark:restricted_area:restriction" v="no_anchoring"/></way>
+<way id="44" version="1"><nd ref="113"/><nd ref="114"/><nd ref="115"/><nd ref="116"/><nd ref="113"/><tag k="hazard" v="unexploded_ordnance"/></way>
+<way id="45" version="1"><nd ref="117"/><nd ref="118"/><nd ref="119"/><nd ref="120"/><nd ref="117"/><tag k="hazard" v="landslide"/></way>
 <relation id="20" version="1"><member type="way" ref="5" role="outer"/><member type="way" ref="8" role="outer"/><member type="way" ref="999" role="outer"/><tag k="type" v="boundary"/><tag k="boundary" v="maritime"/><tag k="border_type" v="eez"/></relation>
 <relation id="21" version="1"><member type="way" ref="1" role="outer"/><tag k="type" v="boundary"/><tag k="boundary" v="administrative"/><tag k="maritime" v="yes"/><tag k="admin_level" v="2"/></relation>
 </osm>

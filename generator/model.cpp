@@ -380,6 +380,29 @@ string maritimeLimit(const J &t) {
     return "";
   return "AdministrationArea";
 }
+// Firing ranges, danger areas and training grounds. An explicit seamark type
+// decides for itself, except a restricted area whose category is military.
+bool practiceArea(const J &t) {
+  auto &type = str(t, "seamark:type");
+  return one(str(t, "military"),
+             {"danger_area", "range", "firing_range", "shooting_range",
+              "training_area", "exercise_area", "practice_area"}) &&
+         (type.empty() ||
+          (type == "restricted_area" &&
+           str(t, "seamark:restricted_area:category") == "military"));
+}
+// The class that warns of explosives, or empty. S-101 has a category for
+// minefields but none for unexploded ordnance.
+string ordnance(const J &t) {
+  for (auto &hazard : split(str(t, "hazard"))) {
+    if (one(hazard, {"minefield", "mines", "sea_mines"}))
+      return "RestrictedArea";
+    if (one(hazard, {"unexploded_ordnance", "unexploded_ordinance", "uxo",
+                     "explosives", "munitions", "munition", "ammunition"}))
+      return "CautionArea";
+  }
+  return "";
+}
 // Closed ways of these objects are rings of a line, never areas. A structure
 // that also carries a limit keeps its own footprint.
 bool lineOnly(const J &t) {
@@ -782,6 +805,17 @@ Roles classify(const J &t) {
                prefix(t, "seamark:light:") || enabled(t, "seamark:light");
   if (light)
     role("light");
+  if (practiceArea(t)) {
+    // One area, one outline. A nature reserve keeps its own designation.
+    if (!m.empty() && !designated)
+      std::erase_if(out, [](auto &r) { return r.kind == "RestrictedArea"; });
+    role("MilitaryPracticeArea", m.empty() ? -3 : 0);
+  }
+  if (auto kind = ordnance(t); !kind.empty())
+    role(kind, m.empty() ? -3 : 0);
+  // An explosives dump mapped inside another area, usually a restricted one.
+  if (m != "dumping_ground" && !str(t, "seamark:dumping_ground:category").empty())
+    role("DumpingGround");
   // A structure that also carries a limit stays the primary component.
   if (auto limit = maritimeLimit(t); !limit.empty())
     role(limit);
@@ -1243,16 +1277,36 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     if (t.contains("vhf"))
       a["communicationChannel"] = J::array({t["vhf"]});
   }
-  if (k == "RestrictedArea") {
+  if (k == "MilitaryPracticeArea") {
+    auto &category = first(t, {"seamark:military_area:category", "military"});
+    put("categoryOfMilitaryPracticeArea", category,
+        {{"torpedo", 2}, {"submarine", 3}, {"submarine_exercise", 3},
+         {"firing", 4}, {"danger_area", 4}, {"range", 4}, {"firing_range", 4},
+         {"mine_laying", 5}, {"mine-laying", 5}, {"small_arms", 6},
+         {"small_arms_firing", 6}, {"shooting_range", 6}});
+  }
+  if (k == "DumpingGround")
+    put("categoryOfDumpingGround", str(t, "seamark:dumping_ground:category"),
+        {{"chemical", 2}, {"nuclear", 3}, {"explosives", 4}, {"spoil", 5},
+         {"vessel", 6}, {"vessels", 6}});
+  if (one(k, {"RestrictedArea", "MilitaryPracticeArea", "DumpingGround"})) {
+    bool restricted = k == "RestrictedArea";
     auto text = first(
         t, {"seamark:restricted_area:category", "protection_title", "leisure"});
     for (char &ch : text)
       ch = ch == ' ' ? '_' : std::tolower((unsigned char)ch);
-    put("categoryOfRestrictedArea", text,
-        {{"nature_reserve", 4},
-         {"bird_sanctuary", 5},
-         {"fish_sanctuary", 22},
-         {"ecological_reserve", 23}});
+    if (restricted && ordnance(t) == k)
+      a["categoryOfRestrictedArea"] = 14;
+    else if (restricted)
+      put("categoryOfRestrictedArea", text,
+          {{"safety", 1}, {"offshore_safety", 1}, {"nature_reserve", 4},
+           {"bird_sanctuary", 5}, {"game_reserve", 6}, {"seal_sanctuary", 7},
+           {"degaussing", 8}, {"degaussing_range", 8}, {"military", 9},
+           {"historic_wreck", 10}, {"navaid_safety", 12}, {"minefield", 14},
+           {"swimming", 18}, {"waiting", 19}, {"research", 20},
+           {"fish_sanctuary", 22}, {"ecological_reserve", 23}, {"no_wake", 24},
+           {"swinging", 25}, {"essa", 27}, {"pssa", 28},
+           {"coral_sanctuary", 31}, {"recreation", 32}});
     set<int> s;
     for (auto [key, code] : map<string, int>{{"anchoring", 1},
                                              {"anchorage", 1},
@@ -1277,19 +1331,33 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
                                                   {"fishing_restricted", 4},
                                                   {"no_entry", 7},
                                                   {"entry_prohibited", 7},
+                                                  {"restricted_entry", 8},
+                                                  {"entry_restricted", 8},
+                                                  {"no_trawling", 5},
+                                                  {"restricted_trawling", 6},
+                                                  {"no_dredging", 9},
+                                                  {"restricted_dredging", 10},
+                                                  {"no_diving", 11},
+                                                  {"restricted_diving", 12},
+                                                  {"no_wake", 13},
                                                   {"speed_restricted", 27}};
     for (string key :
          {"seamark:restricted_area:restriction",
+          "seamark:military_area:restriction",
+          "seamark:dumping_ground:restriction",
           "seamark:anchorage:restriction", "seamark:mooring_area:restriction"})
       for (auto &word : split(str(t, key)))
         if (restrictions.contains(word))
           s.insert(restrictions.at(word));
     if (t.contains("maxspeed:boat"))
       s.insert(27);
-    if (s.empty())
-      a["restriction"] = J::array({nullptr});
-    else
+    // Only a restricted area allows this code or must state a restriction.
+    if (!restricted)
+      s.erase(42);
+    if (!s.empty())
       a["restriction"] = s;
+    else if (restricted)
+      a["restriction"] = J::array({nullptr});
   }
   if (k == "ShorelineConstruction") {
     for (auto key : {"seamark:shoreline_construction:category", "man_made",
@@ -1606,6 +1674,10 @@ int threshold(const Object &o, const string &k, bool &waterfront) {
   if (k == "RestrictedArea") {
     i = std::max(i, reserve(t) ? 14 : 12);
   }
+  if (k == "MilitaryPracticeArea" || (!ordnance(t).empty() && k == ordnance(t)) ||
+      (k == "DumpingGround" &&
+       str(t, "seamark:dumping_ground:category") == "explosives"))
+    i = std::max(i, 14);
   if (one(k, {"AirportAirfield", "FortifiedStructure"}) ||
       (k == "Landmark" && church(t))) {
     i = std::max(i, k == "AirportAirfield" ? 15 : 12);
