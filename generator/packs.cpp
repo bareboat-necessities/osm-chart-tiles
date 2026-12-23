@@ -408,6 +408,95 @@ struct Product {
     return changed.size();
   }
 };
+// List the waiting jobs that can be published together. A held job keeps its
+// prior tiles, so dropping one can also expose a mismatch at its neighbours.
+// The batch command still verifies the complete result independently.
+Names compatible(const J &plan, const File &src, const string &prior,
+                 const Names &jobs) {
+  struct Tile {
+    string job;
+    J seams;
+  };
+  map<Cell, Tile> retained, incoming;
+  auto cell = [](const J &t) {
+    Box b = t.at("bounds");
+    return Cell{int(std::floor(b[0] * 4)), int(std::floor(b[1] * 4))};
+  };
+  if (prior != "-") {
+    const auto catalog = readJson(File(prior) / "catalog.json");
+    for (auto &t : catalog.at("tiles"))
+      if (!plan.contains("maxLatitude") ||
+          t.at("bounds").at(1) < plan.at("maxLatitude"))
+        retained[cell(t)] = {"", t.at("seams")};
+  }
+  auto add = [&](Cell c, const string &job, const J &edges) {
+    check(incoming.emplace(c, Tile{job, edges}).second,
+          "duplicate incoming cell " + job);
+  };
+  for (auto &job : jobs) {
+    if (job == "offshore") {
+      const auto r = readJson(src / "offshore.region.json");
+      for (auto &t : r.at("tiles"))
+        add(cell(t), job, t.at("seams"));
+      continue;
+    }
+    const auto w = readJson(src / ("worker-" + job + ".json"));
+    const auto &work = plan.at("jobs").at(job).at("cells");
+    const auto &edges = w.at("edges");
+    check(edges.size() == 20 * work.size(), "incomplete worker " + job);
+    for (size_t i = 0; i < work.size(); ++i) {
+      Cell c = work.at(i).at(0);
+      auto start = edges.begin() + 20 * i;
+      add(c, job, seams(bounds(c[0], c[1]), J(start, start + 20)));
+    }
+  }
+  set<string> active(jobs.begin(), jobs.end());
+  auto owner = [&](Cell c) -> const Tile * {
+    if (auto it = incoming.find(c); it != incoming.end() && active.contains(it->second.job))
+      return &it->second;
+    auto it = retained.find(c);
+    return it == retained.end() ? nullptr : &it->second;
+  };
+  set<Cell> all;
+  for (auto *side : {&retained, &incoming})
+    for (auto &[c, t] : *side)
+      all.insert(c);
+  while (true) {
+    set<string> drop;
+    std::optional<pair<string, string>> both;
+    for (auto c : all) {
+      auto *t = owner(c);
+      if (!t)
+        continue;
+      for (int axis : {0, 1}) {
+        Cell next = c;
+        next[axis]++;
+        auto *u = owner(next);
+        if (!u || t->seams.at(axis ? "N" : "E") == u->seams.at(axis ? "S" : "W"))
+          continue;
+        check(!t->job.empty() || !u->job.empty(), "mismatched prior catalog");
+        // Settle mismatches with prior tiles first. They can resolve a
+        // mismatch between two incoming jobs.
+        if (t->job.empty())
+          drop.insert(u->job);
+        else if (u->job.empty())
+          drop.insert(t->job);
+        else if (!both)
+          both = {t->job, u->job};
+      }
+    }
+    if (drop.empty() && both)
+      drop = {both->first, both->second};
+    if (drop.empty())
+      break;
+    for (auto &job : drop)
+      active.erase(job);
+  }
+  Names result;
+  std::ranges::copy_if(jobs, std::back_inserter(result),
+                       [&](auto &job) { return active.contains(job); });
+  return result;
+}
 J localIndex(const File &path) {
   auto raw = bytes(path, 32u << 20);
   osea::source::Catalog::open(path);
@@ -540,6 +629,9 @@ bool publish(const Names &a) {
     Product p(a[2], a[3]);
     p.coastal(readJson(a[1]), Names(a.begin() + 5, a.end()), a[4], true);
     p.pack();
+  } else if (a[0] == "compatible" && a.size() >= 5) {
+    for (auto &job : compatible(readJson(a[1]), a[2], a[3], Names(a.begin() + 4, a.end())))
+      std::cout << job << "\n";
   } else if (a[0] == "repack" && a.size() == 3)
     repack(a[1], a[2]);
   else if (a[0] == "validate" && a.size() == 2)

@@ -99,6 +99,50 @@ publish_recovered_coverage() {
         fi
     fi
 }
+# A resumed round starts without the regions that an earlier one built but
+# could not publish yet. Take them from its completed runs, newest first,
+# instead of building them again. Only accept outputs of this exact plan.
+# One worker can hold several regions, so check each of them separately.
+# The limit leaves room in the hourly API allowance for the publisher.
+reuse_charts() {
+    local limit=${1:-300} run item dir path member id count=0
+    api "actions/workflows/regional.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=100" --paginate --slurp |
+        jq -r --arg repo "$repo" --arg title "Coastal regions from $SOURCE" '
+            [.[].workflow_runs[] | select(.head_branch=="main" and .head_repository.full_name==$repo and
+             .path==".github/workflows/regional.yml" and .display_title==$title) | .id] | unique | reverse[]
+        ' > "$state/reuse-runs"
+    while read -r run; do
+        artifacts "$run" | jq -c 'to_entries[]|select(.key|startswith("chart-"))|.value'
+    done < "$state/reuse-runs" > "$state/reuse-list"
+    while read -r item; do
+        if ((limit-- <= 0)); then break; fi
+        dir=$(mktemp -d "$state/reuse.XXXXXXXX")
+        unpack "$item" "$dir" chart </dev/null
+        for path in "$dir"/worker-*.json; do
+            [[ -f $path ]] || continue
+            member=${path##*/worker-}
+            member=${member%.json}
+            jq -e --arg h "$identity" --arg k "$member" '.plan==$h and .job==$k' "$path" >/dev/null || continue
+            if jq -e --arg k "$member" '.done[$k]' "$state/scheduled" >/dev/null; then continue; fi
+            jq -r '.tiles[].id' "$path" > "$state/reuse-tiles"
+            while read -r id; do
+                [[ $id != */* && -f $dir/$id && ! -e $inbox/$id ]]
+                mv -- "$dir/$id" "$inbox/"
+            done < "$state/reuse-tiles"
+            mv -- "$path" "$inbox/"
+            echo "$member" >> "$state/waiting"
+            update_json "$state/scheduled" --arg k "$member" '.done[$k]=true'
+            count=$((count+1))
+        done
+        rm -r "$dir"
+    done < "$state/reuse-list"
+    echo "Reused $count regions from earlier rounds"
+}
+update_json() {
+    local file=$1; shift
+    jq "$@" "$file" > "$file.tmp"
+    mv "$file.tmp" "$file"
+}
 available_inputs() {
     jq -s '.[0]+.[1]' "$1" "$2"
 }
