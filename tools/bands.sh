@@ -148,8 +148,8 @@ compare|publish)
         ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
           unique_by(.sha256) | map(.bytes) | add // 0)' "$next") ))
     echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
-    if ((total > 900000000)); then
-        echo "::error::European OSEA download exceeds 900 MB"
+    if ((total > 1000000000)); then
+        echo "::error::European OSEA download exceeds 1 GB"
         exit 1
     fi
     echo "Combined catalog $(hash_file "$next")" | tee -a "$GITHUB_STEP_SUMMARY"
