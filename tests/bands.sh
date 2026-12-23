@@ -374,7 +374,9 @@ publish_snapshot "$root/result"
     # GitHub can reserve the final byte count before accepting any content.
     # Only an unfinished upload without a digest may be removed, and its
     # individual asset record must still agree with the cached inventory.
-    (
+    # Every market recovers this way, not only Europe.
+    uploaded=35
+    for market in europe australia; do (
         key=${first#*/}
         path=$root/files/$key
         id=$(stat -c%i "$remote/$first")
@@ -397,8 +399,9 @@ publish_snapshot "$root/result"
         cp "$root/reserved" "$root/current"
         write_asset "$tag" "$path"
         verify_inventory "$state/next"
-        [[ $(wc -l < "$root/uploads") == 36 && $(stat -c%s "$remote/$first") == "$bytes" ]]
-    )
+        [[ $(wc -l < "$root/uploads") == $((uploaded + 1)) && $(stat -c%s "$remote/$first") == "$bytes" ]]
+    ); uploaded=$((uploaded + 1)); done
+    market=europe
     echo broken > "$remote/$first"
     inventory "$tag"
     reject stage_release "$tag" "$root/files"
