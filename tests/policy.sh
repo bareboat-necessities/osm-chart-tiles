@@ -301,6 +301,7 @@ curl() {
     while [[ $1 != -o ]]; do shift; done
     case $next in
         ok) printf data > "$2"; printf 200 ;;
+        empty) : > "$2"; printf 200 ;;
         refused) printf 000; return 7 ;;
         missing) printf 404; return 22 ;;
         large) printf 200; return 63 ;;
@@ -309,6 +310,13 @@ curl() {
 printf '%s\n' refused refused ok > "$root/curl-plan"
 OSEA_FETCH_WAIT=0 fetch https://example.org/a "$root/download"
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
+printf '%s\n' empty ok > "$root/curl-plan"
+rm "$root/download"
+OSEA_FETCH_WAIT=0 fetch https://example.org/a "$root/download"
+[[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
+printf '%s\n' empty ok > "$root/curl-plan"
+OSEA_FETCH_WAIT=1 OSEA_FETCH_WINDOW=0 reject fetch https://example.org/a "$root/download"
+[[ $(cat "$root/curl-plan") == ok ]]
 for failure in missing large; do
     printf '%s\n' "$failure" ok > "$root/curl-plan"
     OSEA_FETCH_WAIT=0 reject fetch https://example.org/a "$root/download"

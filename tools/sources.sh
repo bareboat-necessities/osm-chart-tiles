@@ -18,7 +18,8 @@ fetch() {
             --retry-max-time 180 --max-time 7200 --speed-limit 1024 --speed-time 120 \
             --max-filesize "$limit" -w '%{http_code}' \
             -A 'osm-chart-tiles/1.0 (+https://github.com/bareboat-necessities/osm-chart-tiles)' \
-            -o "$file.part" "$url"); do
+            -o "$file.part" "$url") && [[ -s $file.part ]]; do
+            # A server can also answer 200 with no data. Retry that too.
             code=$?
             if [[ $status == 4?? && $status != 408 && $status != 429 ]]; then
                 echo "Download of $url returned HTTP $status" >&2; return 1
