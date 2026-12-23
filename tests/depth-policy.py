@@ -505,6 +505,12 @@ with tempfile.TemporaryDirectory() as d:
     else:
         raise AssertionError("Accepted a regression in published depth coverage")
 
+# The 2 m Bassurelle sonar survey lies inside the 20 m Pas-de-Calais model,
+# which is listed first and would otherwise claim all of it.
+ranked = sorted((s for s in registry if s["region"]=="europe"), key=generate.__globals__["source_priority"])
+ranked = [s["dataset"] for s in ranked]
+assert max(ranked.index("uk-jncc-bassurelle-"+box) for box in "ab") < ranked.index("fr-shom-pas-de-calais")
+
 # Report source coverage by physical owner and both logical detail bands.
 report = runpy.run_path("tools/depth-report.py")["report"]
 fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],

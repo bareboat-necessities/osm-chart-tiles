@@ -986,6 +986,27 @@ def affected_sources(sources, catalog):
     return [s for s in sources if s["dataset"] in selected], sorted(selected & headers.keys())
 
 
+# Prefer regional and local grids over broad contextual fallbacks.
+# Within an input group retain the reviewed source order; different
+# vertical datums remain independent, never blended.
+SOURCE_PRIORITY = {"UK_JNCC":-1, "DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":0,
+            "DE_BAW_TRAVE":0, "EMODNET_HR":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
+            "AU_IMAS_COMPOSITE":1, "GMRT":3.5, "EMODNET":4, "GEBCO_FALLBACK":5}
+
+
+def source_priority(s):
+    if s["switch"] == "GMRT":
+        # In Japan only verified offshore multibeam pixels at >=200 m
+        # are admitted ahead of the mixed native/upsampled GtTM model.
+        if s["region"] == "japan":
+            return -1
+        if s["region"] == "australia":
+            return 2.5
+    if s["dataset"] == "ga-australia-2026":
+        return 3
+    return SOURCE_PRIORITY.get(s["switch"],0)
+
+
 def generate(args, work):
     enabled = lambda key: os.environ.get("OSEA_ENABLE_"+key,"ON")=="ON"
     options = {name:enabled("DEPTH_"+name.upper()) for name in ("contours","areas")}
@@ -998,23 +1019,6 @@ def generate(args, work):
                and (not s.get("localOnly") or args.local_evaluation)
                and ("vector" not in s or options["contours"])
                and enabled(s["switch"])]
-    # Prefer regional and local grids over broad contextual fallbacks.
-    # Within an input group retain the reviewed source order; different
-    # vertical datums remain independent, never blended.
-    priority = {"DE_FEHMARN":0, "ES_SOCIB":0, "NL_RWS_GRIDS":0,
-                "DE_BAW_TRAVE":0, "EMODNET_HR":0, "EU_TRILAWATT":1, "DE_BSH_BALTIC_10M":1, "DE_BSH":2, "NO_KARTVERKET":2, "FI_SYKE":3,
-                "AU_IMAS_COMPOSITE":1, "GMRT":3.5, "EMODNET":4, "GEBCO_FALLBACK":5}
-    def source_priority(s):
-        if s["switch"] == "GMRT":
-            # In Japan only verified offshore multibeam pixels at >=200 m
-            # are admitted ahead of the mixed native/upsampled GtTM model.
-            if s["region"] == "japan":
-                return -1
-            if s["region"] == "australia":
-                return 2.5
-        if s["dataset"] == "ga-australia-2026":
-            return 3
-        return priority.get(s["switch"],0)
     sources.sort(key=source_priority)
     rebuild = []
     if getattr(args,"update_models",False):
