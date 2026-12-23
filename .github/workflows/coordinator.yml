@@ -22,6 +22,9 @@ jobs:
       - name: Build an independent reader for release validation
         run: bash tools/native-build.sh
       - name: Start ready regions and publish verified changes
+        # A round can outlast the script's own deadline. Reaching the job limit
+        # cancels the run, which skips the public charts. A step limit fails it.
+        timeout-minutes: 340
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE: ${{ inputs.source }}
