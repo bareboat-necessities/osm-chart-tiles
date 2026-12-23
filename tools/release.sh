@@ -378,10 +378,8 @@ write_asset() {
         if [[ $key != catalog.json ]] && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
             # An interrupted upload can reserve the full Content-Length.
             # Recheck the exact asset before removing a digestless starter.
-            local bytes=0
-            if [[ $market == europe && $catalog_tag == "$public_tag" ]]; then
-                bytes=$(stat -c%s "$path") || return 1
-            fi
+            local bytes
+            bytes=$(stat -c%s "$path") || return 1
             if ! id=$(jq -er --arg k "$key" --argjson bytes "$bytes" '
                 .[$k] | select(.state=="starter" and .digest==null and
                     (.size==0 or .size==$bytes)) | .id' "$state/assets/$tag"); then
