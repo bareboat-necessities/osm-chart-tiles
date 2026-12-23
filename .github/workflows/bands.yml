@@ -266,6 +266,9 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # GitHub documents workflow_run as read-only for caches by default. The plan
+    # job admits only this repository's own non-PR runs on main, so allow saves.
+    cache-mode: write
     permissions:
       contents: write
       packages: read
