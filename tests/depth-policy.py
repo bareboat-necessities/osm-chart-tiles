@@ -511,6 +511,25 @@ ranked = sorted((s for s in registry if s["region"]=="europe"), key=generate.__g
 ranked = [s["dataset"] for s in ranked]
 assert max(ranked.index("uk-jncc-bassurelle-"+box) for box in "ab") < ranked.index("fr-shom-pas-de-calais")
 
+# Attribute each block of a shared pack to its source, in source ID order.
+sizes = runpy.run_path("tools/depth-sizes.py")["sizes"]
+with tempfile.TemporaryDirectory() as d:
+    path = Path(d)/"catalog.json"
+    raw = b"\x03abc"+b"\xc8\x01"+b"d"*200
+    path.write_text(json.dumps({"assets":{"p":{"band":3}},"tiles":[
+        {"pack":"p","depth":{"sha256":"a"*64,"sources":{"second":"MSL","first":"LAT"}}},
+        {"pack":"p","depth":{"sha256":"a"*64,"sources":{"second":"MSL","first":"LAT"}}},{"pack":"p"}]}))
+    pack = path.with_name("a"*64+".depth.pack")
+    pack.write_bytes(raw)
+    assert sizes(path)=={"first":[0,0,4,0],"second":[0,0,202,0]}
+    pack.write_bytes(raw[:-1])
+    try:
+        sizes(path)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted a truncated depth pack")
+
 # Report source coverage by physical owner and both logical detail bands.
 report = runpy.run_path("tools/depth-report.py")["report"]
 fake = {"bands":[{"grid":15},{"grid":5},{"grid":1.25},{"grid":.25},{"grid":.25}],

@@ -142,6 +142,7 @@ compare|publish)
     public_assets "$next"
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
+    python3 tools/depth-sizes.py "$next"
     # Charge each immutable pack once, including its unused intervals.
     total=$(( $(stat -c %s "$next") + $(jq -er '
         ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
