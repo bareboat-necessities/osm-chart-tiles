@@ -231,9 +231,11 @@ pick() { "$exe" compatible "$plan" "$1" "$2" "${@:3}" | paste -sd' '; }
     digest_of() { hash_file "$root/arts/$1.zip"; }
     jq -n --arg repo "$repo" '
         {head_branch:"main",head_repository:{full_name:$repo},path:".github/workflows/regional.yml",
-         display_title:"Coastal regions from 42"} as $run |
+         display_title:"Coastal regions from 42",actor:{login:"github-actions[bot]"},
+         triggering_actor:{login:"github-actions[bot]"}} as $run |
         [{workflow_runs:[$run+{id:7},$run+{id:9},$run+{id:8}]},
-         {workflow_runs:[$run+{id:10,display_title:"Coastal regions from 41"},$run+{id:11,head_branch:"other"}]}]
+         {workflow_runs:[$run+{id:10,display_title:"Coastal regions from 41"},$run+{id:11,head_branch:"other"},
+           $run+{id:12,actor:{login:"someone"}},$run+{id:13,triggering_actor:{login:"someone"}}]}]
     ' > "$root/arts/runs"
     api() {
         case $1 in
@@ -259,6 +261,31 @@ pick() { "$exe" compatible "$plan" "$1" "$2" "${@:3}" | paste -sd' '; }
     fresh '{"done":{"east":true,"west":true}}'
     [[ $(reuse_charts) == 'Reused 1 regions from earlier rounds' && $(cat "$state/waiting") == north ]]
     [[ ! -e $inbox/worker-east.json && ! -e $inbox/0_0.osea ]]
+    # Skip anything that is gone or damaged, and keep the rest.
+    sleep() { :; }
+    count_of() { reuse_charts 2>/dev/null | tail -1; }
+    jq '.[0].workflow_runs+=[.[0].workflow_runs[0]+{id:14}]' "$root/arts/runs" > "$root/arts/runs.tmp"
+    cp "$root/arts/runs" "$root/arts/runs.good"
+    mv "$root/arts/runs.tmp" "$root/arts/runs"
+    fresh '{"done":{}}'
+    [[ $(count_of) == 'Reused 3 regions from earlier rounds' ]]
+    mv "$root/arts/runs.good" "$root/arts/runs"
+    cp "$root/arts/2.zip" "$root/arts/2.good"
+    damaged() {
+        fresh '{"done":{}}'
+        [[ $(count_of) == "$1" && $(cat "$state/waiting") == west ]]
+        [[ $(jq -c .done "$state/scheduled") == '{"west":true}' ]]
+        [[ $(find "$inbox" -type f | wc -l) == 2 && -z $(find "$state" -name 'unpack.*' -o -name 'reuse.????????') ]]
+    }
+    digest_of() { if [[ $1 == 2 ]]; then hash_file "$root/arts/2.good"; else hash_file "$root/arts/$1.zip"; fi; }
+    echo damaged >> "$root/arts/2.zip"
+    damaged 'Reused 1 regions from earlier rounds'
+    rm "$root/arts/2.zip"
+    damaged 'Reused 1 regions from earlier rounds'
+    digest_of() { hash_file "$root/arts/$1.zip"; }
+    pack_chart 2 "$root/out/worker-east.json" "$root/out/worker-north.json"
+    damaged 'Reused 1 regions from earlier rounds'
+    cp "$root/arts/2.good" "$root/arts/2.zip"
     fresh '{"done":{}}'
     [[ $(reuse_charts 1) == 'Reused 0 regions from earlier rounds' && $(wc -l < "$state/fetched") == 1 ]]
 )
