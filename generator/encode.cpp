@@ -560,7 +560,7 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
     expand(extent, bb);
     expand(display, bb);
     bool owner = f->primary && owns(b, o.xy);
-    if (owner && f->component.kind == "Road") {
+    if (owner && one(f->component.kind, {"Road", "Railway"})) {
       auto point = take(GEOSGeom_createPointFromXY_r(ctx(), o.xy[0], o.xy[1]));
       auto present =
           GEOSDistanceWithin_r(ctx(), point.get(), o.geometry.get(), 1e-7);
@@ -828,7 +828,7 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
     const auto &kind = get(row.at(1));
     // Skip ordinary context only after identifying its type. Even the
     // lowest visibility frames can also contain a short navigation line.
-    bool hidden = block.scale <= floor && (kind == "Building" || kind == "Road");
+    bool hidden = block.scale <= floor && one(kind, {"Building", "Road", "Railway"});
     if (hidden)
       continue;
     J tags = J::object();

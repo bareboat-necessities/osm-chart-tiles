@@ -240,6 +240,45 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     a("w11/OffshoreProductionArea").categoryOfOffshoreProductionArea==1 and
     a("w12/FenceWall").categoryOfFence==1 and $m["w12/FenceWall"].paths[0][0]==1 and
     $m["w13/Causeway"] and a("w14/Gate").categoryOfGate==6'
+# Coastal and offshore detail with an exact S-101 class reaches the tile.
+window features features
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    all("n1","n2","w3";. as $n|a($n+"/LandRegion").categoryOfLandRegion==[18] and $m[$n+"/LandRegion"].paths[0][0]==0) and
+    a("n2/LandRegion").featureName[0].name=="Grotta Azzurra" and
+    ($m["n4/Spring"]|not) and $m["n5/Spring"] and $m["w6/Helipad"].paths[0][0]==0 and
+    a("n7/Checkpoint").categoryOfCheckpoint==1 and
+    a("n8/SignalStationWarning").categoryOfSignalStationWarning==[12] and
+    a("n15/SignalStationWarning").categoryOfSignalStationWarning==[15] and
+    $m["n9/SiloTank"] and $m["n10/Crane"] and $m["n19/SeaplaneLandingArea"] and
+    a("n11/UnderwaterAwashRock").waterLevelEffect==4 and $m["n12/osea:CoastalRock"] and
+    a("n14/Pile").categoryOfPile==8 and a("n16/FogSignal").categoryOfFogSignal==7 and
+    a("n17/Wreck").categoryOfWreck==2 and a("n20/SmallCraftFacility").categoryOfSmallCraftFacility==[2] and
+    a("n22/LandRegion").categoryOfLandRegion==[19] and all(.[];.id|startswith("n18/")|not)'
+# Buoys with the older plain keys keep their mark, colour and light.
+rows 'INDEX(.[];.id) as $m | ($m["n13/LateralBuoy"].attributes|.categoryOfLateralMark==2 and .colour==[4]) and
+    $m["n13/LightAllAround/0"].attributes.colour==[4] and ($m["n13/osea:Waterway"]|not)'
+# Railways follow the waterfront band. A tunnel is charted where it meets water.
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    $m["w30/Railway"].paths[0][0]==1 and $m["w33/Tunnel"] and $m["w35/Dyke"] and
+    all(.[];.id|test("^w(31|32|34)/")|not) and
+    a("w36/DepthContour").valueOfDepthContour==10 and
+    a("w37/DepthContour")["osea:incomplete"]==["valueOfDepthContour"] and
+    a("w38/Obstruction").categoryOfObstruction==10 and a("w39/CableSubmarine").categoryOfCable==10 and
+    $m["w40/ShorelineConstruction"] and a("w41/Dam").categoryOfDam==1 and
+    (a("w65/DepthArea")|.depthRangeMinimumValue==2 and .depthRangeMaximumValue==5)'
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+    all("w50","w51";a(.+"/Obstruction").categoryOfObstruction==6) and
+    a("w50/Obstruction").natureOfSurface==[14] and a("w52/Obstruction").categoryOfObstruction==23 and
+    a("w53/Vegetation").categoryOfVegetation==11 and a("w54/LandRegion").categoryOfLandRegion==[2] and
+    $m["w55/osea:IntertidalArea"] and a("w56/SeabedArea").surfaceCharacteristics==[{natureOfSurface:1}] and
+    a("w57/SeabedArea").surfaceCharacteristics==[{natureOfSurface:4}] and
+    a("w58/LandRegion").natureOfSurface==[4] and a("w59/LandRegion").natureOfSurface==[9] and
+    a("w60/Obstruction").waterLevelEffect==4 and
+    a("w61/ProductionStorageArea").categoryOfProductionArea==1 and
+    a("w62/ProductionStorageArea").categoryOfProductionArea==4 and
+    a("w63/OffshoreProductionArea").categoryOfOffshoreProductionArea==1 and
+    a("w64/RestrictedArea").categoryOfRestrictedArea==[18] and a("w66/IceArea").categoryOfIce==5 and
+    $m["w67/LogPond"] and a("w68/HarbourFacility").categoryOfHarbourFacility==[6]'
 # A baseline catalog may use a listed older binding set and no other.
 "$exe" pack "$out" "$root/limits-pack" test
 cp "$OSEA_CONFIG/bindings.json" "$root/bindings.saved"

@@ -88,6 +88,13 @@ J catalogue(File file) {
                                "categoryOfOffshoreProductionArea",
                                "categoryOfSiloTank",
                                "categoryOfSlope",
+                               "categoryOfCable",
+                               "categoryOfCheckpoint",
+                               "categoryOfDam",
+                               "categoryOfObstruction",
+                               "categoryOfOilBarrier",
+                               "categoryOfPile",
+                               "categoryOfWreck",
                                "orientationValue"}))
           continue;
         auto upper = content(find(item, "upper", true));

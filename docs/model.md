@@ -58,7 +58,18 @@ Mapping policy 3 distinguishes unspecified moorings from positively identified b
 | Cliff | SlopeTopline for a line, SlopingGround for a point or area, with categoryOfSlope 6 |
 | Platform, production area, tank, pylon, wall, causeway, seagrass, calling-in point and virtual AtoN | OffshorePlatform, OffshoreProductionArea, SiloTank, PylonBridgeSupport, FenceWall, Causeway, Seagrass, RadioCallingInPoint and VirtualAISAidToNavigation from the OpenSeaMap `seamark:type` spelling, with the category or traffic flow where understood |
 | waterway=lock_gate or sluice_gate | Gate with categoryOfGate 4 or 6 |
-| Other nautical detail | Standard names where applicable, otherwise osea:Nautical, osea:Water, osea:Shoal or osea:Mooring. Unsupported information is inspectable |
+| Cave entrance on a line or area | A LandRegion point, as for a node. Caves within 500 m of the shore are charted, named or not |
+| Reef or shoal | Obstruction category 6 with natureOfSurface when stated. The source states no depth, so surroundingDepth and waterLevelEffect stay incomplete. Beside a `seamark:type` hazard it stays osea:Shoal |
+| Rock or bare rock with `tidal=yes` | UnderwaterAwashRock at a point and Obstruction over an area, both with waterLevelEffect 4 |
+| Sand, mud, shingle or rock surface along the shore | LandRegion with natureOfSurface over an area. With `tidal=yes`, or a tidal flat with a `surface`, SeabedArea with surfaceCharacteristics. A tidal flat without a material stays osea:IntertidalArea |
+| Marsh, swamp, bog, fen, salt pond, sea stack | LandRegion categories 2, 12, 3, 1, 15 and 19 |
+| Mangrove, reed bed, glacier, spring | Obstruction category 23, Vegetation category 11, IceArea category 5 and Spring |
+| Railway, dyke, tunnel, helipad | Railway in the waterfront band without yards, sidings and spurs. Dyke within 200 m of the shore, Tunnel where it meets water and Helipad as a point |
+| Quarry, power plant, refinery and works | ProductionStorageArea within 500 m of the shore. An offshore wind farm is an OffshoreProductionArea |
+| Customs, tide or water level gauge, crane, tank or silo, sailing club, naval base, swimming area | Checkpoint 1, SignalStationWarning 12 or 15, Crane, SiloTank, SmallCraftFacility 2, HarbourFacility 6 and RestrictedArea 18 |
+| Depth contour or depth area from OpenSeaMap | DepthContour, DepthArea or DredgedArea with depths in metres when stated. The plotter converts them to the unit the user selects |
+| Older `seamark=buoy` with `buoy`, `buoy:colour`, `topmark:*` and `light:*` | The buoy class of the equivalent `seamark:*` tags |
+| Other nautical detail | Standard names where applicable, otherwise osea:Nautical, osea:Water, osea:Shoal or osea:Mooring. Unsupported information is inspectable. Navigation notices (`seamark:type=notice`) have no S-101 class. Woods are left out |
 
 The extension namespace version is 1. `osea:incomplete` lists missing mandatory fields. `osea:coLocated` joins different components on the same object without claiming a standard relationship. `osea:inferred` lists attributes derived from the mark's other tags, its light or its IALA region instead of a direct tag. `osea:information` contains locally addressable contact records. Separate OSM entities linked only by proximity are never assumed to have a business relationship. The local OSM name becomes the default featureName with nameUsage 1. A distinct English spelling has nameUsage 2. Use the language of an unambiguous matching name tag or [ISO 639-2 und](https://loc.gov/standards/iso639-2/faq.html) when the language is undetermined. Other source spellings remain inspectable. Ordinary building footprints keep their restricted tag list. Clients should label owned features using the default feature name, including islands carried by named LandArea features. Surface fills have no feature names.
 

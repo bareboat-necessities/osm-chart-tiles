@@ -38,6 +38,17 @@ std::optional<double> number(const string &s) {
     return {};
   return d;
 }
+bool prefix(const J &t, const string &k);
+J codes(const string &s, const J &dict);
+// A depth in metres, with or without its unit. Other units stay unmapped.
+std::optional<double> metres(string s) {
+  for (std::string_view unit : {" m", "m"})
+    if (s.ends_with(unit)) {
+      s.resize(s.size() - unit.size());
+      break;
+    }
+  return number(s);
+}
 bool prefix(const J &t, const string &k) {
   auto &m = t.get_ref<const J::object_t &>();
   auto p = m.lower_bound(k);
@@ -403,14 +414,123 @@ string ordnance(const J &t) {
   }
   return "";
 }
+// Buoys imported before OpenSeaMap settled on seamark tags use plain keys.
+// Read them through the equivalent seamark group. Null when not applicable.
+J plainBuoy(const J &t) {
+  if (str(t, "seamark") != "buoy" || !str(t, "seamark:type").empty())
+    return nullptr;
+  auto &kind = str(t, "buoy");
+  string type = kind.starts_with("lateral_")   ? "buoy_lateral"
+                : kind.starts_with("cardinal_") ? "buoy_cardinal"
+                : one(kind, {"special_purpose", "isolated_danger", "safe_water"})
+                    ? "buoy_" + kind
+                    : "";
+  if (type.empty())
+    return nullptr;
+  J out = t;
+  string group = "seamark:" + type + ":";
+  out["seamark:type"] = type;
+  if (type == "buoy_lateral" || type == "buoy_cardinal")
+    out[group + "category"] = kind.substr(kind.find('_') + 1);
+  for (auto &[k, v] : t.items()) {
+    if (k == "buoy:colour" || k == "buoy:shape")
+      out[group + k.substr(5)] = v;
+    if (k.starts_with("topmark:") ||
+        (k.starts_with("light:") && k != "light:description"))
+      out["seamark:" + k] = v;
+  }
+  return out;
+}
+// The kind of a land region that has its own S-101 category, or zero.
+int landRegion(const J &t) {
+  static const map<string, int> wet = {{"fen", 1},       {"marsh", 2},
+                                       {"saltmarsh", 2}, {"wet_meadow", 2},
+                                       {"bog", 3},       {"string_bog", 3},
+                                       {"swamp", 12}};
+  if (str(t, "natural") == "wetland")
+    if (auto i = wet.find(str(t, "wetland")); i != wet.end())
+      return i->second;
+  if (str(t, "landuse") == "salt_pond")
+    return 15;
+  if (str(t, "natural") == "stack")
+    return 19;
+  return 0;
+}
+// Material of a natural surface, as words of the bottom dictionary.
+string material(const J &t) {
+  auto &nature = str(t, "natural");
+  if (one(nature, {"bare_rock", "rock", "stone"}))
+    return "rock";
+  if (nature == "shingle")
+    return "pebbles";
+  if (one(nature, {"sand", "mud"}))
+    return nature;
+  if (nature == "reef") {
+    auto &kind = first(t, {"reef", "reef:type", "surface"});
+    return one(kind, {"rocks", "bare_rock"}) ? "rock" : kind;
+  }
+  return str(t, "surface");
+}
+bool covers(const J &t) { return enabled(t, "tidal"); }
+int productionArea(const J &t) {
+  auto &power = str(t, "power");
+  auto &industry = str(t, "industrial");
+  if (str(t, "landuse") == "quarry")
+    return 1;
+  if (one(industry, {"mine"}))
+    return 2;
+  if (one(industry, {"oil", "refinery", "oil_refinery"}))
+    return 5;
+  if (industry == "sawmill")
+    return 6;
+  if (one(industry, {"oil_storage", "tank_farm"}))
+    return 8;
+  if (power == "plant") {
+    auto &source = str(t, "plant:source");
+    return source == "wind" ? 9 : source == "solar" ? 12 : 4;
+  }
+  return str(t, "man_made") == "works" ? 7 : 0;
+}
+bool railway(const J &t) {
+  return one(str(t, "railway"), {"rail", "light_rail", "narrow_gauge",
+                                 "preserved", "funicular", "monorail", "tram",
+                                 "subway"}) &&
+         !one(str(t, "service"), {"yard", "siding", "spur", "crossover"});
+}
+// A road or railway in a tube. Culverts and building passages are not.
+bool tunnel(const J &t) {
+  return str(t, "tunnel") == "yes" &&
+         (t.contains("highway") || t.contains("railway"));
+}
+bool customs(const J &t) {
+  return str(t, "amenity") == "customs" || str(t, "office") == "customs" ||
+         (str(t, "office") == "government" &&
+          str(t, "government") == "customs") ||
+         str(t, "barrier") == "border_control" ||
+         str(t, "amenity") == "border_control";
+}
+bool tideGauge(const J &t) {
+  return str(t, "man_made") == "tide_gauge" ||
+         (str(t, "man_made") == "monitoring_station" &&
+          (enabled(t, "monitoring:tide_gauge") ||
+           enabled(t, "monitoring:water_level")));
+}
+bool pointOnly(const Object &o) {
+  return std::ranges::all_of(o.roles, [&](auto &r) {
+    return one(r.kind, {"Helipad", "Spring"}) ||
+           (r.kind == "LandRegion" && cave(o.tags));
+  });
+}
 // Closed ways of these objects are rings of a line, never areas. A structure
 // that also carries a limit keeps its own footprint.
 bool lineOnly(const J &t) {
-  return str(t, "seamark:type") == "wall" ||
+  return one(str(t, "seamark:type"), {"wall", "oil_barrier"}) ||
          (str(t, "seamark:type").empty() && str(t, "man_made").empty() &&
           !maritimeLimit(t).empty());
 }
 Roles classify(const J &t) {
+  if (auto buoy = plainBuoy(t); !buoy.is_null())
+    return classify(buoy);
   Roles out;
   auto role = [&](string kind, double near = 0) {
     for (auto &r : out)
@@ -464,7 +584,9 @@ Roles classify(const J &t) {
                                               {"mooring_buoy", "MooringBuoy"},
                                               {"dolphin", "Dolphin"},
                                               {"deviation_dolphin", "Dolphin"},
-                                              {"mooring_dolphin", "Dolphin"}};
+                                              {"mooring_dolphin", "Dolphin"},
+                                              {"post", "Pile"},
+                                              {"wall", "ShorelineConstruction"}};
     auto i = kinds.find(str(t, "seamark:mooring:category"));
     role(one(str(t, "seamark:mooring:category"),
              {"field", "area", "mooring_area", "mooring_field"})
@@ -502,6 +624,8 @@ Roles classify(const J &t) {
     role("Landmark", 350);
   if (man == "water_tower")
     role("SiloTank", 1000);
+  if (one(man, {"storage_tank", "silo", "gasometer"}) && !submerged)
+    role("SiloTank", 300);
   auto &historic = str(t, "historic");
   if (one(historic,
           {"castle", "fort", "fortress", "fortification", "martello_tower"}) ||
@@ -513,8 +637,14 @@ Roles classify(const J &t) {
   auto &aero = str(t, "aeroway");
   if (one(aero, {"aerodrome", "airport", "airfield", "heliport"}))
     role("AirportAirfield", policy.at("airportMetres"));
-  if (aero == "runway")
+  bool seaplane = one(aero, {"seaplane_landing_site", "seaplane_base"}) ||
+                  (aero == "runway" && str(t, "surface") == "water");
+  if (seaplane)
+    role("SeaplaneLandingArea", policy.at("airportMetres"));
+  else if (aero == "runway")
     role("Runway", policy.at("airportMetres"));
+  if (aero == "helipad")
+    role("Helipad", 1000);
   if (one(historic,
           {"tower", "city_gate", "monastery", "lighthouse", "windmill"}) ||
       b == "monastery")
@@ -531,23 +661,41 @@ Roles classify(const J &t) {
     role("Landmark", 650);
   if (str(t, "historic") == "wreck" || man == "wreck" || enabled(t, "wreck"))
     role("Wreck", exposed ? 0 : 300);
-  if (nature == "stone")
+  // A rock that covers is a hazard. One with an explicit seamark type is
+  // classified above.
+  bool plain = m.empty() || !marks.contains(m);
+  if (plain && covers(t) && one(nature, {"stone", "rock", "bare_rock"}))
+    role("UnderwaterAwashRock", -1);
+  else if (nature == "stone")
     role("osea:CoastalRock", exposed ? 0 : -1);
-  if (one(nature, {"rock", "bare_rock"}))
+  else if (one(nature, {"rock", "bare_rock"}))
     role("osea:CoastalRock", exposed ? 0 : 80);
   if (nature == "cliff")
     role("SlopeTopline", 200);
+  // OSM reefs and shoals state a danger but seldom a depth.
   if (one(nature, {"reef", "shoal"}))
-    role("osea:Shoal");
+    role(one(m, {"rock", "obstruction", "wreck", "foul_ground"})
+             ? "osea:Shoal"
+             : "Obstruction");
+  if (nature == "wetland" && str(t, "wetland") == "mangrove")
+    role("Obstruction", -1);
+  if (nature == "wetland" && str(t, "wetland") == "reedbed")
+    role("Vegetation", -1);
+  if (int region = landRegion(t))
+    role("LandRegion", region == 19 ? 500 : 200);
+  if (nature == "glacier")
+    role("IceArea", 500);
+  if (one(nature, {"spring", "hot_spring"}))
+    role("Spring", -1);
   if (cave(t))
     role("LandRegion", policy.at("caveMetres"));
   if (beach(t))
     role("LandRegion", 350);
   else if (one(nature, {"sand", "mud", "shingle"}))
-    role("osea:ShoreSediment", 200);
-  if (nature == "wetland" &&
-      one(str(t, "wetland"), {"tidalflat", "saltmarsh", "mangrove"}))
-    role("osea:IntertidalArea");
+    role(covers(t) ? "SeabedArea" : "osea:ShoreSediment", 200);
+  if (nature == "wetland" && str(t, "wetland") == "tidalflat")
+    role(codes(material(t), policy.at("bottom")).empty() ? "osea:IntertidalArea"
+                                                         : "SeabedArea");
   if (nature == "coastline" && named(t) && place.empty())
     role("Coastline");
   if (one(nature, {"bay", "strait", "sea", "fjord", "sound", "cove", "inlet",
@@ -622,7 +770,9 @@ Roles classify(const J &t) {
   if (one(man, {"pile", "mooring_post"}))
     role("Pile", -1);
   if (one(man, {"buoy", "navigation_mark", "fairway_beacon"}) ||
-      enabled(t, "buoy") || t.contains("navigationaid"))
+      (enabled(t, "buoy") && !m.starts_with("buoy_")) ||
+      // Approach lights and other airport equipment are not aids afloat.
+      (t.contains("navigationaid") && aero != "navigationaid"))
     role("osea:Waterway");
   if (one(w, {"water_point",
               "service_station",
@@ -655,7 +805,8 @@ Roles classify(const J &t) {
               "obstruction",
               "waterfall_dam"}))
     role("osea:Waterway");
-  if (w == "fairway" || str(t, "route") == "fairway")
+  if (w == "fairway" || str(t, "route") == "fairway" ||
+      str(t, "seaway") == "fairway")
     role("Fairway");
   if (one(w, {"navigation_marker", "milestone", "traffic_sign", "signal",
               "sign", "marker", "turning_point", "boat_pass", "fish_pass",
@@ -668,6 +819,7 @@ Roles classify(const J &t) {
       enabled(t, "harbor") || enabled(t, "port") || l == "marina" ||
       one(str(t, "landuse"), {"harbour", "port"}) ||
       one(str(t, "industrial"), {"port", "shipyard"}) ||
+      str(t, "military") == "naval_base" ||
       a == "ferry_terminal" || t.contains("seamark:harbour:category") ||
       t.contains("seamark:harbour_facility:category"))
     role("HarbourFacility");
@@ -683,11 +835,37 @@ Roles classify(const J &t) {
     role("ShorelineConstruction");
   if (man == "embankment")
     role("ShorelineConstruction", 100);
-  if (man == "crane" &&
-      one(str(t, "crane:type"), {"ship_lift", "boat_lift", "travel_lift"})) {
-    role("Crane");
-    role("SmallCraftFacility");
+  if (man == "crane") {
+    bool lift =
+        one(str(t, "crane:type"), {"ship_lift", "boat_lift", "travel_lift"});
+    role("Crane", lift ? 0 : 100);
+    if (lift)
+      role("SmallCraftFacility");
   }
+  if (one(str(t, "barrier"), {"sea_wall", "seawall"}) ||
+      str(t, "wall") == "seawall")
+    role("ShorelineConstruction", 100);
+  if (man == "causeway" || str(t, "embankment") == "causeway")
+    role("Causeway", -1);
+  if (man == "dyke" || str(t, "embankment") == "dyke")
+    role("Dyke", 200);
+  if (one(str(t, "barrier"), {"floating_boom"}) ||
+      one(w, {"floating_barrier"}) || one(man, {"floating_barrier"}))
+    role("Obstruction", -1);
+  if (tunnel(t))
+    role("Tunnel", -1);
+  if (customs(t))
+    role("Checkpoint", 200);
+  if (tideGauge(t))
+    role("SignalStationWarning", 50);
+  if (power == "plant" && str(t, "plant:source") == "wind" && exposed)
+    role("OffshoreProductionArea");
+  else if (productionArea(t))
+    role("ProductionStorageArea", 500);
+  if (power == "substation" && exposed)
+    role("OffshorePlatform");
+  if (l == "swimming_area")
+    role("RestrictedArea", -1);
   if ((enabled(t, "anchorage") && str(t, "anchorage") != "restricted") ||
       w == "anchorage" || l == "anchorage" || man == "anchorage" ||
       enabled(t, "seamark:anchorage") ||
@@ -721,7 +899,8 @@ Roles classify(const J &t) {
       one(shop, {"boat_repair", "chandlery", "boat_equipment"}) ||
       (shop == "boat" &&
        (enabled(t, "boat:parts") || enabled(t, "boat:repair"))) ||
-      l == "slipway" ||
+      l == "slipway" || l == "sailing_club" ||
+      (str(t, "club") == "sailing") || m == "bunker_station" ||
       (one(a, {"drinking_water", "sanitary_dump_station", "charging_station",
                "water_point"}) &&
        boat(t)))
@@ -735,7 +914,8 @@ Roles classify(const J &t) {
       l != "sports_centre" && !enabled(t, "indoor"))
     role("osea:DiveSite");
   if (one(str(t, "emergency"),
-          {"marine_rescue", "lifeboat_station", "water_rescue"}))
+          {"marine_rescue", "lifeboat_station", "water_rescue",
+           "water_rescue_station"}))
     role("RescueStation");
   if (str(t, "emergency") == "lifeguard")
     role("RescueStation", 250);
@@ -766,7 +946,8 @@ Roles classify(const J &t) {
       t.contains("maxheight:marine") || t.contains("maxheight:boat") ||
       prefix(t, "seamark:bridge:"))
     role("Bridge", marine ? 0 : -1);
-  bool cable = power == "cable" || str(t, "telecom") == "cable";
+  bool cable = power == "cable" || str(t, "telecom") == "cable" ||
+               one(str(t, "communication"), {"line", "cable"});
   if (submerged && cable)
     role("CableSubmarine");
   // A crossing, or a relative layer of -1, does not establish depth or
@@ -820,7 +1001,7 @@ Roles classify(const J &t) {
   if (auto limit = maritimeLimit(t); !limit.empty())
     role(limit);
   if ((!m.empty() && !marks.contains(m) &&
-       !one(m, {"light", "light_major", "light_minor"})) ||
+       !one(m, {"light", "light_major", "light_minor", "bunker_station"})) ||
       (std::none_of(out.begin(), out.end(),
                     [](auto &r) { return r.near == 0; }) &&
        (marine || boat(t) || prefix(t, "vhf:") || prefix(t, "boat:") ||
@@ -834,6 +1015,9 @@ Roles classify(const J &t) {
       loc != "underground" &&
       !one(str(t, "service"), {"driveway", "parking_aisle", "drive-through"}))
     role("Road");
+  if (out.empty() && !building && railway(t) && !enabled(t, "tunnel") &&
+      str(t, "area") != "yes" && loc != "underground")
+    role("Railway");
   if (out.empty() && building)
     role("Building");
   return out;
@@ -1134,13 +1318,21 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       a["elevation"] = *n;
   if (k == "LandRegion" && cave(t))
     a["categoryOfLandRegion"] = 18;
+  if (k == "LandRegion" && !a.contains("categoryOfLandRegion"))
+    if (int region = landRegion(t))
+      a["categoryOfLandRegion"] = region;
+  if (k == "LandRegion" &&
+      one(str(t, "natural"), {"sand", "mud", "shingle", "bare_rock", "rock",
+                              "stone"}))
+    a["natureOfSurface"] = codes(material(t), policy["bottom"]);
   if (k == "LandRegion" && beach(t)) {
     auto sediment = codes(first(t, {"surface", "beach"}), policy["bottom"]);
     if (!sediment.empty())
       a["natureOfSurface"] = sediment;
   }
   if (k == "SeabedArea")
-    for (auto &n : codes(bottom(t), policy["bottom"]))
+    for (auto &n : codes(bottom(t).empty() ? material(t) : bottom(t),
+                         policy["bottom"]))
       a["surfaceCharacteristics"].push_back({{"natureOfSurface", n}});
   if (k == "AnchorageArea") {
     static const J category = {{"deep_water", 2}, {"tanker", 3},
@@ -1162,9 +1354,125 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
   }
   if (one(k, {"Wreck", "Obstruction", "UnderwaterAwashRock"})) {
     put("waterLevelEffect", str(t, m + "water_level"),
-        {{"submerged", 3}, {"covers", 4}, {"awash", 5}, {"dry", 2}});
+        {{"part-submerged", 1}, {"dry", 2}, {"submerged", 3}, {"covers", 4},
+         {"awash", 5}, {"floating", 7}});
     if (auto n = number(str(t, m + "depth")))
       a["valueOfSounding"] = *n;
+    if (!a.contains("waterLevelEffect") && covers(t))
+      a["waterLevelEffect"] = 4;
+  }
+  if (k == "Wreck")
+    put("categoryOfWreck", str(t, "seamark:wreck:category"),
+        {{"non-dangerous", 1}, {"non_dangerous", 1}, {"dangerous", 2},
+         {"distributed_remains", 3}, {"mast_showing", 4},
+         {"hull_showing", 5}});
+  if (k == "Obstruction") {
+    put("categoryOfObstruction", str(t, "seamark:obstruction:category"),
+        {{"stump", 1}, {"snag", 1}, {"wellhead", 2}, {"diffuser", 3},
+         {"crib", 4}, {"fish_haven", 5}, {"foul_area", 6}, {"ice_boom", 8},
+         {"ground_tackle", 9}, {"boom", 10}, {"wave_energy_device", 12},
+         {"artificial_reef", 14}, {"turbine", 20}});
+    if (!a.contains("categoryOfObstruction") && type != "obstruction") {
+      if (one(str(t, "natural"), {"reef", "shoal"}))
+        a["categoryOfObstruction"] = 6;
+      else if (str(t, "wetland") == "mangrove")
+        a["categoryOfObstruction"] = 23;
+      else if (str(t, "barrier") == "floating_boom" ||
+               str(t, "waterway") == "floating_barrier" ||
+               str(t, "man_made") == "floating_barrier") {
+        a["categoryOfObstruction"] = 10;
+        a["waterLevelEffect"] = 7;
+      }
+    }
+    if (one(str(t, "natural"), {"reef", "shoal"}))
+      a["natureOfSurface"] = codes(material(t), policy["bottom"]);
+  }
+  // Depths are metres, as in the source. The plotter converts for display.
+  if (k == "DepthContour")
+    if (auto n = metres(first(t, {"seamark:depth_contour:depth",
+                                  "seamark:depth_contour:value", "depth"})))
+      a["valueOfDepthContour"] = *n;
+  if (one(k, {"DepthArea", "DredgedArea"})) {
+    if (auto n = metres(str(t, m + "minimum_depth")))
+      a["depthRangeMinimumValue"] = *n;
+    if (auto n = metres(str(t, m + "maximum_depth")))
+      a["depthRangeMaximumValue"] = *n;
+  }
+  if (k == "FogSignal")
+    put("categoryOfFogSignal", str(t, "seamark:fog_signal:category"),
+        {{"explosive", 1}, {"diaphone", 2}, {"siren", 3}, {"nautophone", 4},
+         {"reed", 5}, {"tyfon", 6}, {"bell", 7}, {"whistle", 8}, {"gong", 9},
+         {"horn", 10}});
+  if (k == "NavigationLine")
+    put("categoryOfNavigationLine", str(t, "seamark:navigation_line:category"),
+        {{"clearing", 1}, {"transit", 2}, {"leading", 3}});
+  if (k == "SignalStationTraffic")
+    put("categoryOfSignalStationTraffic",
+        str(t, "seamark:signal_station_traffic:category"),
+        {{"port_control", 1}, {"port_entry_departure", 2},
+         {"international_port_traffic", 3}, {"berthing", 4}, {"dock", 5},
+         {"lock", 6}, {"flood_barrage", 7}, {"bridge_passage", 8},
+         {"dredging", 9}, {"traffic_control_light", 10}});
+  if (k == "SignalStationWarning") {
+    put("categoryOfSignalStationWarning",
+        str(t, "seamark:signal_station_warning:category"),
+        {{"danger", 1}, {"maritime_obstruction", 2}, {"cable", 3},
+         {"military", 4}, {"distress", 5}, {"weather", 6}, {"storm", 7},
+         {"ice", 8}, {"time", 9}, {"tide", 10}, {"tidal_stream", 11},
+         {"tide_gauge", 12}, {"tide_scale", 13}, {"diving", 14},
+         {"water_level_gauge", 15}});
+    if (!a.contains("categoryOfSignalStationWarning")) {
+      if (enabled(t, "monitoring:tide_gauge") ||
+          str(t, "man_made") == "tide_gauge" || type == "tide_gauge")
+        a["categoryOfSignalStationWarning"] = 12;
+      else if (enabled(t, "monitoring:water_level") || type == "waterway_gauge")
+        a["categoryOfSignalStationWarning"] = 15;
+    }
+  }
+  if (k == "WaterTurbulence")
+    put("categoryOfWaterTurbulence",
+        str(t, "seamark:water_turbulence:category"),
+        {{"breakers", 1}, {"eddies", 2}, {"overfalls", 3}, {"tide_rips", 4},
+         {"bombora", 5}});
+  if (k == "Pile")
+    put("categoryOfPile",
+        first(t, {"seamark:pile:category", "seamark:mooring:category",
+                  "man_made"}),
+        {{"stake", 1}, {"post", type == "mooring" ? 8 : 3}, {"tripodal", 4},
+         {"piling", 5}, {"area", 6}, {"pipe", 7}, {"mooring_post", 8}});
+  if (k == "Dam")
+    put("categoryOfDam", first(t, {"seamark:dam:category", "waterway"}),
+        {{"weir", 1}, {"dam", 2}, {"flood_barrage", 3}});
+  if (k == "Vegetation")
+    put("categoryOfVegetation",
+        first(t, {"seamark:vegetation:category", "wetland"}),
+        {{"bush", 3}, {"deciduous", 4}, {"coniferous", 5}, {"wood", 6},
+         {"reed", 11}, {"reeds", 11}, {"reedbed", 11}, {"tree", 13},
+         {"palm", 16}});
+  if (k == "IceArea")
+    put("categoryOfIce", first(t, {"seamark:ice_area:category", "natural"}),
+        {{"fast", 1}, {"fast_ice", 1}, {"glacier", 5}, {"polar", 8}});
+  if (k == "OilBarrier")
+    put("categoryOfOilBarrier", str(t, "seamark:oil_barrier:category"),
+        {{"oil_retention", 1}, {"floating", 2}, {"floating_oil_barrier", 2}});
+  if (k == "Checkpoint" &&
+      (customs(t) || str(t, "seamark:checkpoint:category") == "custom" ||
+       str(t, "seamark:checkpoint:category") == "customs"))
+    a["categoryOfCheckpoint"] = 1;
+  if (k == "ProductionStorageArea")
+    if (int category = productionArea(t))
+      a["categoryOfProductionArea"] = category;
+  if (k == "CableSubmarine" || k == "CableOverhead") {
+    put("categoryOfCable", str(t, m + "category"),
+        {{"power", 1}, {"transmission", 3}, {"telecom", 10}, {"telephone", 10},
+         {"telegraph", 10}, {"fibre_optic", 10}, {"optical", 10},
+         {"mooring", 6}, {"junction", 9}});
+    if (!a.contains("categoryOfCable")) {
+      if (one(str(t, "power"), {"cable", "line", "minor_line"}))
+        a["categoryOfCable"] = 1;
+      else if (t.contains("communication") || t.contains("telecom"))
+        a["categoryOfCable"] = 10;
+    }
   }
   if (k == "AdministrationArea")
     if (auto &level = str(t, "admin_level"); !level.empty())
@@ -1185,11 +1493,14 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     put("categoryOfOffshoreProductionArea", str(t, m + "category"),
         {{"wind_farm", 1}, {"wave_farm", 2}, {"current_farm", 3},
          {"tank_farm", 4}, {"solar_farm", 6}});
+  if (k == "OffshoreProductionArea" && type.empty() &&
+      str(t, "plant:source") == "wind")
+    a["categoryOfOffshoreProductionArea"] = 1;
   if (k == "SiloTank")
     put("categoryOfSiloTank",
         first(t, {"seamark:tank:category", "seamark:silo:category", "man_made"}),
         {{"silo", 1}, {"tank", 2}, {"storage_tank", 2}, {"grain_elevator", 3},
-         {"water_tower", 4}});
+         {"water_tower", 4}, {"gasometer", 2}});
   if (k == "PylonBridgeSupport")
     put("categoryOfPylon", str(t, m + "category"),
         {{"power", 1}, {"telephone", 2}, {"telecom", 2}, {"telegraph", 2},
@@ -1249,6 +1560,10 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       s.insert(32);
     if (one(str(t, "crane:type"), {"ship_lift", "boat_lift", "travel_lift"}))
       s.insert(3);
+    if (str(t, "leisure") == "sailing_club" || str(t, "club") == "sailing")
+      s.insert(2);
+    if (type == "bunker_station")
+      s.insert(13);
     if (s.empty())
       a["categoryOfSmallCraftFacility"] = J::array({nullptr});
     else
@@ -1268,6 +1583,8 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       s.insert(5);
     if (str(t, "amenity") == "ferry_terminal")
       s.insert(3);
+    if (str(t, "military") == "naval_base")
+      s.insert(6);
     if (str(t, "industrial") == "shipyard" || str(t, "man_made") == "shipyard")
       s.insert(9);
     if (s.empty())
@@ -1303,7 +1620,7 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
            {"bird_sanctuary", 5}, {"game_reserve", 6}, {"seal_sanctuary", 7},
            {"degaussing", 8}, {"degaussing_range", 8}, {"military", 9},
            {"historic_wreck", 10}, {"navaid_safety", 12}, {"minefield", 14},
-           {"swimming", 18}, {"waiting", 19}, {"research", 20},
+           {"swimming", 18}, {"swimming_area", 18}, {"waiting", 19}, {"research", 20},
            {"fish_sanctuary", 22}, {"ecological_reserve", 23}, {"no_wake", 24},
            {"swinging", 25}, {"essa", 27}, {"pssa", 28},
            {"coral_sanctuary", 31}, {"recreation", 32}});
@@ -1663,6 +1980,10 @@ int threshold(const Object &o, const string &k, bool &waterfront) {
     i = 8 + int(named(t)) + (h >= 50) + (h >= 200) + (h >= 500) + (h >= 1000) +
         (h >= 2000);
   }
+  if (k == "Railway") {
+    i = 7;
+    waterfront = true;
+  }
   if (k == "Road") {
     auto c = roadClass(str(t, "highway"));
     i = c <= 2 ? 8 : c == 3 ? 6 : 5;
@@ -1792,7 +2113,8 @@ J markLight(const Component &c, const J &t, bool b) {
 }
 } // namespace
 vector<Feature> translate(const Object &o, J &rep) {
-  auto &t = o.tags;
+  const J buoy = plainBuoy(o.tags);
+  auto &t = buoy.is_null() ? o.tags : buoy;
   vector<Component> parts;
   const auto &pointRoles = policy.at("pointRoles");
   const auto &areaRoles = policy.at("areaRoles");
@@ -1884,7 +2206,7 @@ vector<Feature> translate(const Object &o, J &rep) {
       c.links.push_back({link, parent.id});
     }
   }
-  for (auto &[k, v] : t.items()) {
+  for (auto &[k, v] : o.tags.items()) {
     auto &val = v.get_ref<const string &>();
     bool unknown = one(val, {"", "?", "unknown"});
     bool direct = false;

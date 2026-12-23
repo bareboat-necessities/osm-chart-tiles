@@ -140,6 +140,10 @@ bool candidateKey(const osmium::TagList &tags) {
       "maritime",
       "military",
       "hazard",
+      "communication",
+      "club",
+      "embankment",
+      "wall",
       "marine",
       "sport",
       "lock",
@@ -205,6 +209,16 @@ bool candidateKey(const osmium::TagList &tags) {
     if ((k == "railway" || k == "public_transport" || k == "barrier") &&
         protectedUse(t.key(), t.value()))
       return true;
+    if (k == "tunnel" || k == "barrier" || k == "railway") {
+      string v = t.value();
+      if ((k == "tunnel" && v == "yes") ||
+          (k == "barrier" && one(v, {"sea_wall", "seawall", "border_control",
+                                     "floating_boom"})) ||
+          (k == "railway" &&
+           one(v, {"rail", "light_rail", "narrow_gauge", "preserved",
+                   "funicular", "monorail", "tram", "subway"})))
+        return true;
+    }
     if (k == "highway" &&
         (std::string_view(t.value()) == "ford" || roadClass(t.value())))
       return true;
