@@ -171,6 +171,14 @@ The build and consumer must pin the same public reader. Cache keys include
 the clipped footprint, source policy, processing code and GDAL release.
 Only trust caches from the corresponding protected workflow.
 
+Publication first looks for reviewed inputs in a private container package,
+bbn-depth-sources, so one unreachable server cannot stop a release.
+[tools/depth-cache.py](../tools/depth-cache.py) stores each input under its
+pinned digest and checks it after download. The generator then checks it
+again. A missing or unusable copy falls back to the original source. Run
+the Seed private depth cache workflow after adding a source. It uploads
+only what is missing. The three largest NIED grids stay in their own package.
+
 See [European depth supplements](europe-bathymetry.md) for sources and validation limits.
 
 ### Source-aware depth bands

@@ -220,6 +220,10 @@ jobs:
         with:
           path: cache/depth
           key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
+      - name: Fill gaps from the private depth cache
+        env:
+          DEPTH_CACHE_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/depth-cache.py restore "$COUNTRY"
       - run: bash tools/pacific.sh "$COUNTRY" publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -274,6 +278,10 @@ jobs:
         with:
           path: cache/depth
           key: depth-${{ inputs.country }}-${{ hashFiles('config/bathymetry.json','generator/hydro_*.hpp','generator/bathymetry.cpp','tools/bathymetry.py','include/osea/hydro.hpp') }}-v1
+      - name: Fill gaps from the private depth cache
+        env:
+          DEPTH_CACHE_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/depth-cache.py restore "$COUNTRY"
       - run: bash tools/pacific.sh "$COUNTRY" candidate
       - uses: actions/upload-artifact@v4
         with:

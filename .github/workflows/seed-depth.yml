@@ -1,0 +1,44 @@
+name: Seed private depth cache
+on:
+  workflow_dispatch:
+  # Store newly reviewed editions soon after they reach main.
+  push:
+    branches: [main]
+    paths: [config/bathymetry.json]
+  # Retry any input whose server was down earlier.
+  schedule:
+    - cron: '23 2 * * 2'
+permissions:
+  contents: read
+  packages: write
+concurrency: private-depth-seed
+jobs:
+  seed:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      # One region at a time keeps the load on the public servers low.
+      max-parallel: 1
+      matrix:
+        region: [europe, australia, japan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          source tools/ubuntu.sh
+          ubuntu_apt update -qq
+          ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
+      - name: Sign in to the container registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+      - name: Verify and store missing depth inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPTH_CACHE_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/depth-cache.py seed ${{ matrix.region }}
+      - if: always()
+        run: docker logout ghcr.io

@@ -41,6 +41,7 @@ on:
       - generator/bathymetry.cpp
       - config/bathymetry.json
       - tools/bathymetry.py
+      - tools/depth-cache.py
       - tools/check-depth.py
       - tools/depth-report.py
       - tools/native-runtime.sh
@@ -217,6 +218,9 @@ jobs:
   compare:
     needs: build
     if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      packages: read
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -240,6 +244,10 @@ jobs:
           path: cache/depth
           key: europe-depth-${{ hashFiles('config/bathymetry.json', 'generator/hydro*.hpp', 'generator/bathymetry.cpp', 'tools/bathymetry.py', 'include/osea/hydro.hpp') }}
           restore-keys: europe-depth-
+      - name: Fill gaps from the private depth cache
+        env:
+          DEPTH_CACHE_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/depth-cache.py restore europe
       - run: bash tools/bands.sh compare
       - uses: actions/upload-artifact@v4
         with:
@@ -258,8 +266,12 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    # GitHub documents workflow_run as read-only for caches by default. The plan
+    # job admits only this repository's own non-PR runs on main, so allow saves.
+    cache-mode: write
     permissions:
       contents: write
+      packages: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -284,6 +296,10 @@ jobs:
           path: cache/depth
           key: europe-depth-${{ hashFiles('config/bathymetry.json', 'generator/hydro*.hpp', 'generator/bathymetry.cpp', 'tools/bathymetry.py', 'include/osea/hydro.hpp') }}
           restore-keys: europe-depth-
+      - name: Fill gaps from the private depth cache
+        env:
+          DEPTH_CACHE_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tools/depth-cache.py restore europe
       - id: publish
         name: Verify coverage and publish the catalog last
         env:
