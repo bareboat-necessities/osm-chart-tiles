@@ -99,6 +99,77 @@ publish_recovered_coverage() {
         fi
     fi
 }
+# A resumed round starts without the regions that an earlier one built but
+# could not publish yet. Take them from its completed runs, newest first,
+# instead of building them again. Only accept outputs of this exact plan.
+# One worker can hold several regions, so check each of them separately.
+# The limit leaves room in the hourly API allowance for the publisher.
+# Old runs are optional. Cleanup can delete one at any time, so skip what
+# cannot be fetched or verified and let the round build those regions.
+list_regional() {
+    api "actions/workflows/regional.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=100" --paginate --slurp
+}
+reuse_charts() {
+    local limit=${1:-300} run item dir path member id status usable count=0
+    retry list_regional |
+        jq -r --arg repo "$repo" --arg title "Coastal regions from $SOURCE" '
+            [.[].workflow_runs[] | select(.head_branch=="main" and .head_repository.full_name==$repo and
+             .path==".github/workflows/regional.yml" and .display_title==$title and
+             .actor.login=="github-actions[bot]" and .triggering_actor.login=="github-actions[bot]") | .id] |
+            unique | reverse[]
+        ' > "$state/reuse-runs"
+    : > "$state/reuse-list"
+    while read -r run; do
+        # A condition around these calls would disable errexit inside them,
+        # and with it every check in unpack. Collect the status instead.
+        set +e
+        (set -e; artifacts "$run" > "$state/reuse-artifacts") </dev/null
+        status=$?
+        set -e
+        if ((status)); then echo "::warning::Skipping regional run $run, which is not available"; continue; fi
+        jq -c 'to_entries[]|select(.key|startswith("chart-"))|.value' "$state/reuse-artifacts" >> "$state/reuse-list"
+    done < "$state/reuse-runs"
+    while read -r item; do
+        if ((limit-- <= 0)); then break; fi
+        dir=$(mktemp -d "$state/reuse.XXXXXXXX")
+        set +e
+        (set -e; unpack "$item" "$dir" chart) </dev/null
+        status=$?
+        set -e
+        if ((status)); then
+            echo "::warning::Skipping regional output $(jq -c .id <<< "$item"), which cannot be verified"
+            rm -rf "$dir" "$state"/unpack.*
+            continue
+        fi
+        for path in "$dir"/worker-*.json; do
+            [[ -f $path ]] || continue
+            member=${path##*/worker-}
+            member=${member%.json}
+            jq -e --arg h "$identity" --arg k "$member" '.plan==$h and .job==$k' "$path" >/dev/null || continue
+            if jq -e --arg k "$member" '.done[$k]' "$state/scheduled" >/dev/null; then continue; fi
+            jq -r '.tiles[].id' "$path" > "$state/reuse-tiles"
+            usable=yes
+            while read -r id; do
+                if [[ $id == */* || ! -f $dir/$id || -e $inbox/$id ]]; then usable=no; fi
+            done < "$state/reuse-tiles"
+            if [[ $usable == no ]]; then echo "::warning::Skipping incomplete region $member"; continue; fi
+            while read -r id; do
+                mv -- "$dir/$id" "$inbox/"
+            done < "$state/reuse-tiles"
+            mv -- "$path" "$inbox/"
+            echo "$member" >> "$state/waiting"
+            update_json "$state/scheduled" --arg k "$member" '.done[$k]=true'
+            count=$((count+1))
+        done
+        rm -r "$dir"
+    done < "$state/reuse-list"
+    echo "Reused $count regions from earlier rounds"
+}
+update_json() {
+    local file=$1; shift
+    jq "$@" "$file" > "$file.tmp"
+    mv "$file.tmp" "$file"
+}
 available_inputs() {
     jq -s '.[0]+.[1]' "$1" "$2"
 }

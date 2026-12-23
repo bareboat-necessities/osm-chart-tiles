@@ -176,6 +176,119 @@ build original
 )
 "$exe" batch "$plan" "$root/out" "$root/first" - west east north
 "$exe" audit "$root/first"
+# Select every publishable region in one pass. Changed edges hold a region
+# until its neighbours arrive, including ones exposed by another held job.
+pick() { "$exe" compatible "$plan" "$1" "$2" "${@:3}" | paste -sd' '; }
+[[ $(pick "$root/out" - west east north) == 'west east north' ]]
+[[ $(pick "$root/out" "$root/first" east) == east ]]
+(
+    # The west cell adjoins east (E), and both cells of north (N and W).
+    mkdir "$root/edges"
+    cp "$root/out/"worker-*.json "$root/edges/"
+    shift_edge() {
+        local job=$1 cell=$2 a=$3 z=$4
+        jq --argjson i "$cell" --argjson a "$a" --argjson z "$z" '
+            .edges |= [to_entries[] | if (.key/20|floor)==$i and .value[1]==$a and .value[2]==$z
+                       then .value[3]=("f"*64) else . end | .value]' \
+            "$root/edges/worker-$job.json" > "$root/edge.tmp"
+        ! cmp -s "$root/edge.tmp" "$root/edges/worker-$job.json"
+        mv "$root/edge.tmp" "$root/edges/worker-$job.json"
+    }
+    shift_edge west 0 '[2500000,0]' '[2500000,2500000]'
+    # A mismatch with the prior catalog holds only the changed region.
+    [[ $(pick "$root/edges" "$root/first" west north) == north ]]
+    # Two incoming regions that disagree are both held.
+    [[ $(pick "$root/edges" - west east north) == north ]]
+    [[ $(pick "$root/edges" "$root/first" west east north) == north ]]
+    # Once the neighbour has the same new edge, both can be published.
+    shift_edge east 0 '[2500000,0]' '[2500000,2500000]'
+    [[ $(pick "$root/edges" "$root/first" west east) == 'west east' ]]
+    [[ $(pick "$root/edges" "$root/first" east) == '' ]]
+    # North now needs a newer west too, and west needs a newer east.
+    shift_edge west 0 '[0,2500000]' '[2500000,2500000]'
+    shift_edge north 0 '[0,2500000]' '[2500000,2500000]'
+    [[ $(pick "$root/edges" "$root/first" west east north) == 'west east north' ]]
+    [[ $(pick "$root/edges" "$root/first" west north) == '' ]]
+    jq '.edges=.edges[1:]' "$root/edges/worker-west.json" > "$root/edge.tmp"
+    mv "$root/edge.tmp" "$root/edges/worker-west.json"
+    reject pick "$root/edges" "$root/first" west
+)
+# A resumed round takes finished regions from earlier runs of the same plan.
+(
+    source tools/actions.sh
+    state=$root/reuse inbox=$root/reuse/inbox SOURCE=42 identity=$(jq -r .plan "$root/out/worker-west.json")
+    mkdir -p "$inbox" "$root/arts"
+    pack_chart() {
+        local id=$1; shift
+        (cd "$root/arts" && zip -q -j "$id.zip" "$@")
+    }
+    west=("$root/out/worker-west.json" "$root/out/0_0.osea")
+    mapfile -t rest < <(jq -r '.tiles[].id' "$root/out/worker-east.json" "$root/out/worker-north.json")
+    pack_chart 1 "${west[@]}"
+    pack_chart 2 "$root/out/worker-east.json" "$root/out/worker-north.json" "${rest[@]/#/$root/out/}"
+    jq '.plan="other"' "$root/out/worker-west.json" > "$root/arts/worker-west.json"
+    pack_chart 3 "$root/arts/worker-west.json" "$root/out/0_0.osea"
+    digest_of() { hash_file "$root/arts/$1.zip"; }
+    jq -n --arg repo "$repo" '
+        {head_branch:"main",head_repository:{full_name:$repo},path:".github/workflows/regional.yml",
+         display_title:"Coastal regions from 42",actor:{login:"github-actions[bot]"},
+         triggering_actor:{login:"github-actions[bot]"}} as $run |
+        [{workflow_runs:[$run+{id:7},$run+{id:9},$run+{id:8}]},
+         {workflow_runs:[$run+{id:10,display_title:"Coastal regions from 41"},$run+{id:11,head_branch:"other"},
+           $run+{id:12,actor:{login:"someone"}},$run+{id:13,triggering_actor:{login:"someone"}}]}]
+    ' > "$root/arts/runs"
+    api() {
+        case $1 in
+            actions/workflows/regional.yml/runs\?*) cat "$root/arts/runs" ;;
+            actions/artifacts/*/zip) local id=${1#*artifacts/}; echo "$id" >> "$state/fetched"; cat "$root/arts/${id%/zip}.zip" ;;
+            *) return 1 ;;
+        esac
+    }
+    artifacts() {
+        local id
+        case $1 in 9) id=3 ;; 8) id=2 ;; 7) id=1 ;; *) return 1 ;; esac
+        jq -n --argjson id "$id" --arg d "sha256:$(digest_of "$id")" '{"chart-x":{id:$id,digest:$d},"cells-europe-x":{id:99}}'
+    }
+    fresh() { rm -rf "$inbox"; mkdir "$inbox"; : > "$state/waiting"; : > "$state/fetched"; echo "$1" > "$state/scheduled"; }
+    fresh '{"done":{}}'
+    [[ $(reuse_charts) == 'Reused 3 regions from earlier rounds' ]]
+    [[ $(sort "$state/waiting" | paste -sd' ') == 'east north west' ]]
+    [[ $(paste -sd' ' "$state/fetched") == '3/zip 2/zip 1/zip' ]]
+    cmp "$inbox/worker-west.json" "$root/out/worker-west.json"
+    "$exe" batch "$plan" "$inbox" "$root/reused" - west east north
+    cmp "$root/reused/catalog.json" "$root/first/catalog.json"
+    # Keep an unpublished member of a group whose first region is done.
+    fresh '{"done":{"east":true,"west":true}}'
+    [[ $(reuse_charts) == 'Reused 1 regions from earlier rounds' && $(cat "$state/waiting") == north ]]
+    [[ ! -e $inbox/worker-east.json && ! -e $inbox/0_0.osea ]]
+    # Skip anything that is gone or damaged, and keep the rest.
+    sleep() { :; }
+    count_of() { reuse_charts 2>/dev/null | tail -1; }
+    jq '.[0].workflow_runs+=[.[0].workflow_runs[0]+{id:14}]' "$root/arts/runs" > "$root/arts/runs.tmp"
+    cp "$root/arts/runs" "$root/arts/runs.good"
+    mv "$root/arts/runs.tmp" "$root/arts/runs"
+    fresh '{"done":{}}'
+    [[ $(count_of) == 'Reused 3 regions from earlier rounds' ]]
+    mv "$root/arts/runs.good" "$root/arts/runs"
+    cp "$root/arts/2.zip" "$root/arts/2.good"
+    damaged() {
+        fresh '{"done":{}}'
+        [[ $(count_of) == "$1" && $(cat "$state/waiting") == west ]]
+        [[ $(jq -c .done "$state/scheduled") == '{"west":true}' ]]
+        [[ $(find "$inbox" -type f | wc -l) == 2 && -z $(find "$state" -name 'unpack.*' -o -name 'reuse.????????') ]]
+    }
+    digest_of() { if [[ $1 == 2 ]]; then hash_file "$root/arts/2.good"; else hash_file "$root/arts/$1.zip"; fi; }
+    echo damaged >> "$root/arts/2.zip"
+    damaged 'Reused 1 regions from earlier rounds'
+    rm "$root/arts/2.zip"
+    damaged 'Reused 1 regions from earlier rounds'
+    digest_of() { hash_file "$root/arts/$1.zip"; }
+    pack_chart 2 "$root/out/worker-east.json" "$root/out/worker-north.json"
+    damaged 'Reused 1 regions from earlier rounds'
+    cp "$root/arts/2.good" "$root/arts/2.zip"
+    fresh '{"done":{}}'
+    [[ $(reuse_charts 1) == 'Reused 0 regions from earlier rounds' && $(wc -l < "$state/fetched") == 1 ]]
+)
 "$exe" batch "$plan" "$root/out" "$root/subset" - west
 # The build can start with a partial set, but it cannot remove a published
 # chart even if it recovers more cells elsewhere.

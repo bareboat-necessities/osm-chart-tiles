@@ -29,11 +29,6 @@ echo '{}' > "$state/attempts"
 touch "$state/waiting"
 failed=0
 complete() { [[ $(api "actions/runs/$1" --jq .status) == completed ]]; }
-update_json() {
-    local file=$1; shift
-    jq "$@" "$file" > "$file.tmp"
-    mv "$file.tmp" "$file"
-}
 collect_retries() {
     local f run
     for f in "$state"/retry/*; do
@@ -123,6 +118,10 @@ drain() {
     local dir first second key
     local -a jobs keep
     mapfile -t jobs < "$state/waiting"
+    # Hold every region with a mismatched neighbour in one pass. Repeating
+    # the complete batch for each pair can take longer than building regions.
+    "$exe" compatible "$plan" "$inbox" "$prior" "${jobs[@]}" > "$state/compatible"
+    mapfile -t jobs < "$state/compatible"
     while (( ${#jobs[@]} )); do
         dir=$(mktemp -d "$state/product.XXXXXXXX")
         if "$exe" batch "$plan" "$inbox" "$dir" "$prior" "${jobs[@]}" > "$state/stats" 2> "$state/errors"; then
@@ -157,6 +156,8 @@ drain() {
 shopt -s nullglob
 end=$((SECONDS+330*60))
 last=no
+reuse_charts
+if [[ -s $state/waiting ]]; then drain; fi
 while (( SECONDS < end )); do
     before=$(wc -l < "$state/waiting")
     recover
