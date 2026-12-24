@@ -191,6 +191,7 @@ struct Object {
   int density = 0, rank = 0, approach = 0;
   int lakeScale = 0;
   int riverScale = 0; // -1 explicit boating evidence, -2 minor bank
+  const Object *twin = nullptr; // another mapping of the same lighthouse
 };
 struct Component {
   string kind, part;
@@ -210,6 +211,8 @@ bool water(const J &);
 bool regionB(const J &, XY);
 bool loneLateralLight(const Object &);
 bool lighthouse(const J &);
+bool supportsLight(const J &);
+bool ownLight(const J &, const J &);
 bool bareLight(const Object &);
 bool structure(const string &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);

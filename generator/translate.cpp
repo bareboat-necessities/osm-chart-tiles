@@ -411,6 +411,86 @@ struct Held {
       o->geometry = std::move(g), o->box = b;
   }
 };
+// OSM often maps one lighthouse twice, as a node with its light and as the
+// outline of its tower. Chart it once. Two outlines belong together only when
+// they touch, since an old and a new tower can stand a few metres apart.
+void mergeLighthouses(vector<Object *> &context, vector<Object *> &inside,
+                      const Held &footprints, XY center, J &stats) {
+  struct Tower {
+    Object *o;
+    Raw source;
+    Geo shape;
+  };
+  auto landmark = [](auto &r) { return r.kind == "Landmark"; };
+  vector<Tower> towers;
+  for (auto *o : context)
+    if (dim(o->geometry.get()) == 0 && supportsLight(o->tags) &&
+        std::ranges::any_of(o->roles, landmark))
+      towers.push_back({o, o->geometry.get(), {}});
+  if (towers.size() < 2)
+    return;
+  for (auto &t : towers)
+    for (auto &[o, g, box] : footprints.held)
+      if (o == t.o)
+        t.source = g.get();
+  // Keep the mapping that describes the light best, then a named one.
+  auto rank = [](const Object &o) {
+    int details = 0;
+    for (auto &[k, v] : o.tags.items())
+      details += k.starts_with("seamark:light:");
+    return std::tuple(-details, !o.tags.contains("name"), std::cref(o.key));
+  };
+  std::ranges::sort(towers, [&](auto &a, auto &b) {
+    auto [da, na, ka] = rank(*a.o);
+    auto [db, nb, kb] = rank(*b.o);
+    return std::tie(da, na, ka.get()) < std::tie(db, nb, kb.get());
+  });
+  double reach = policy.at("landmark").at("lighthouseTwinMetres");
+  set<const Object *> dropped;
+  vector<Tower *> kept;
+  for (auto &t : towers) {
+    auto &o = *t.o;
+    double dy = reach / 110000,
+           dx = dy / std::max(.05, cos(o.xy[1] * 0.0174532925199));
+    auto around = pad(extent(t.source), dx, dy);
+    auto same = std::ranges::find_if(kept, [&](Tower *k) {
+      if (!touches(extent(k->source), around) ||
+          (!lighthouse(o.tags) && !lighthouse(k->o->tags)))
+        return false;
+      if (!t.shape)
+        t.shape = metres(t.source, center);
+      if (!k->shape)
+        k->shape = metres(k->source, center);
+      bool outlines = dim(t.source) == 2 && dim(k->source) == 2;
+      return Prepared(k->shape.get())
+          .within(t.shape.get(), outlines ? 0 : reach);
+    });
+    if (same == kept.end()) {
+      kept.push_back(&t);
+      continue;
+    }
+    auto &main = *(*same)->o;
+    if (!main.twin || !main.twin->tags.contains("name"))
+      main.twin = &o;
+    // A bare major light still says how far the tower should show.
+    if (str(o.tags, "seamark:type") == "light_major")
+      main.reach = std::max(main.reach, 10.);
+    bool light = ownLight(o.tags, main.tags);
+    std::erase_if(o.roles, [&](auto &r) {
+      return one(r.kind, {"Landmark", "Building"}) ||
+             (r.kind == "light" && !light);
+    });
+    add(stats, "lighthouseTwins");
+    if (o.roles.empty()) {
+      dropped.insert(&o);
+      add(stats["rejections"], "duplicate-lighthouse");
+      stats["rejectedNautical"].push_back({o.key, "duplicate-lighthouse"});
+    }
+  }
+  auto gone = [&](Object *o) { return dropped.contains(o); };
+  std::erase_if(context, gone);
+  std::erase_if(inside, gone);
+}
 struct Area {
   Raw src;
   Geo clipped;
@@ -727,6 +807,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
       }
     }
     o.density = 0;
+    o.twin = nullptr;
     o.rank = 0;
     o.approach = 0;
     contextObjects.push_back(op);
@@ -735,6 +816,7 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
     else
       reject("context-only");
   }
+  mergeLighthouses(contextObjects, inside, footprints, center, stats);
   // A light named as a lighthouse stands on one, unless a mapped lighthouse
   // or another light already promoted this way stands within reach. A
   // mapped lighthouse shows at the scales of a light mapped beside it.

@@ -506,6 +506,7 @@
     "conspicuity": {"conspicuous": 1, "not_conspicuous": 2},
     "lighthouseNames": ["lighthouse"],
     "lighthouseMetres": 50,
+    "lighthouseTwinMetres": 3,
     "lighthouseFootprintMetres": 50
   },
   "aids": {

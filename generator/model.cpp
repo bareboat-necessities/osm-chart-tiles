@@ -257,6 +257,30 @@ bool lighthouse(const J &t) {
   }
   return false;
 }
+// A lighthouse, or a landmark that states it supports a light.
+bool supportsLight(const J &t) {
+  if (lighthouse(t))
+    return true;
+  auto functions = split(str(t, "seamark:landmark:function"));
+  return std::ranges::find(functions, "light_support") != functions.end();
+}
+// Whether the lights of t add anything to those of a second mapping of the
+// same tower. A bare light type or a copy of the same light does not.
+bool ownLight(const J &t, const J &other) {
+  auto details = [](const J &tags) {
+    J out = J::object();
+    for (auto &[k, v] : tags.items())
+      if (k.starts_with("seamark:light:"))
+        out[k] = v;
+    return out;
+  };
+  auto mine = details(t);
+  if (mine.empty() || mine == details(other))
+    return false;
+  auto &reference = str(t, "seamark:light:reference");
+  return reference.empty() ||
+         reference != str(other, "seamark:light:reference");
+}
 // An object holding only a light and the equipment fitted with it.
 bool bareLight(const Object &o) {
   bool light = false;
@@ -2151,6 +2175,10 @@ vector<Feature> translate(const Object &o, J &rep) {
   bool plain = parts.size() == 1 && parts[0].kind == "Building" &&
                !prefix(t, "seamark:");
   J labels = plain ? J::array() : names(t);
+  // A lighthouse without a name takes the one on its second mapping.
+  bool borrowed = !plain && labels.empty() && o.twin;
+  if (borrowed)
+    labels = names(o.twin->tags);
   int scale = 0;
   set<string> mapped;
   for (auto &c : parts) {
@@ -2159,6 +2187,8 @@ vector<Feature> translate(const Object &o, J &rep) {
         !one(k, {"Building", "SpanFixed", "SpanOpening", "RadarReflector"}) &&
         (k.starts_with("osea:") || bindings.at(k).contains("featureName")))
       c.attrs["featureName"] = labels;
+    if (borrowed && c.attrs.contains("featureName"))
+      c.inferred.push_back("featureName");
     validate(k, c.attrs, rep);
     J inferred = J::array();
     for (auto &field : c.inferred)

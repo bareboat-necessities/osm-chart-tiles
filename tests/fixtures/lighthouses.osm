@@ -1,0 +1,133 @@
+<osm version="0.6">
+  <!-- Region A, west of 0.25 E. Land lies south of 0.125 N. -->
+  <!-- A node with the light on the outline of its tower is one lighthouse. The
+       node takes the name it lacks and the scale of the bare major light. -->
+  <node id="1" version="1" lon="0.020050" lat="0.120050">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 1" />
+  </node>
+  <node id="1001" version="1" lon="0.020000" lat="0.120000" />
+  <node id="1002" version="1" lon="0.020100" lat="0.120000" />
+  <node id="1003" version="1" lon="0.020100" lat="0.120100" />
+  <node id="1004" version="1" lon="0.020000" lat="0.120100" />
+  <way id="1" version="1">
+    <nd ref="1001" /><nd ref="1002" /><nd ref="1003" /><nd ref="1004" /><nd ref="1001" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Twin Head" />
+    <tag k="seamark:type" v="light_major" />
+  </way>
+  <!-- The same light on both is charted once. -->
+  <node id="2" version="1" lon="0.060050" lat="0.120050">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 2" />
+    <tag k="name" v="Copy Point" />
+  </node>
+  <node id="1005" version="1" lon="0.060000" lat="0.120000" />
+  <node id="1006" version="1" lon="0.060100" lat="0.120000" />
+  <node id="1007" version="1" lon="0.060100" lat="0.120100" />
+  <node id="1008" version="1" lon="0.060000" lat="0.120100" />
+  <way id="2" version="1">
+    <nd ref="1005" /><nd ref="1006" /><nd ref="1007" /><nd ref="1008" /><nd ref="1005" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 2" />
+    <tag k="name" v="Copy Point" />
+  </way>
+  <!-- A different light on the outline stays, on the one tower. -->
+  <node id="3" version="1" lon="0.100050" lat="0.120050">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 3" />
+    <tag k="name" v="Pair Rock" />
+    <tag k="seamark:light:range" v="5" />
+  </node>
+  <node id="1009" version="1" lon="0.100000" lat="0.120000" />
+  <node id="1010" version="1" lon="0.100100" lat="0.120000" />
+  <node id="1011" version="1" lon="0.100100" lat="0.120100" />
+  <node id="1012" version="1" lon="0.100000" lat="0.120100" />
+  <way id="3" version="1">
+    <nd ref="1009" /><nd ref="1010" /><nd ref="1011" /><nd ref="1012" /><nd ref="1009" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="red" />
+    <tag k="seamark:light:reference" v="A 3.1" />
+  </way>
+  <!-- An old and a new tower 2 m apart are two lighthouses. -->
+  <node id="1013" version="1" lon="0.140000" lat="0.120000" />
+  <node id="1014" version="1" lon="0.140100" lat="0.120000" />
+  <node id="1015" version="1" lon="0.140100" lat="0.120100" />
+  <node id="1016" version="1" lon="0.140000" lat="0.120100" />
+  <way id="4" version="1">
+    <nd ref="1013" /><nd ref="1014" /><nd ref="1015" /><nd ref="1016" /><nd ref="1013" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Old Cape" />
+  </way>
+  <node id="1017" version="1" lon="0.140118" lat="0.120000" />
+  <node id="1018" version="1" lon="0.140218" lat="0.120000" />
+  <node id="1019" version="1" lon="0.140218" lat="0.120100" />
+  <node id="1020" version="1" lon="0.140118" lat="0.120100" />
+  <way id="5" version="1">
+    <nd ref="1017" /><nd ref="1018" /><nd ref="1019" /><nd ref="1020" /><nd ref="1017" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="New Cape" />
+  </way>
+  <!-- A seamark landmark that supports a light is the lighthouse it stands in. -->
+  <node id="6" version="1" lon="0.180050" lat="0.120050">
+    <tag k="seamark:type" v="landmark" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 6" />
+    <tag k="seamark:landmark:category" v="tower" />
+    <tag k="seamark:landmark:function" v="light_support" />
+    <tag k="name" v="Support Ness" />
+  </node>
+  <node id="1021" version="1" lon="0.180000" lat="0.120000" />
+  <node id="1022" version="1" lon="0.180100" lat="0.120000" />
+  <node id="1023" version="1" lon="0.180100" lat="0.120100" />
+  <node id="1024" version="1" lon="0.180000" lat="0.120100" />
+  <way id="6" version="1">
+    <nd ref="1021" /><nd ref="1022" /><nd ref="1023" /><nd ref="1024" /><nd ref="1021" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Support Ness" />
+  </way>
+  <!-- Two nodes 2 m apart are one lighthouse. A third 9 m away is another. -->
+  <node id="7" version="1" lon="0.220000" lat="0.120000">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Node Isle" />
+  </node>
+  <node id="8" version="1" lon="0.220018" lat="0.120000">
+    <tag k="man_made" v="lighthouse" />
+  </node>
+  <node id="9" version="1" lon="0.220080" lat="0.120000">
+    <tag k="man_made" v="lighthouse" />
+    <tag k="name" v="Node Isle Rear" />
+  </node>
+  <!-- Light supports without a lighthouse are left alone. -->
+  <node id="10" version="1" lon="0.240000" lat="0.120000">
+    <tag k="seamark:type" v="landmark" />
+    <tag k="seamark:landmark:category" v="tower" />
+    <tag k="seamark:landmark:function" v="light_support" />
+  </node>
+  <node id="11" version="1" lon="0.240018" lat="0.120000">
+    <tag k="seamark:type" v="landmark" />
+    <tag k="seamark:landmark:category" v="tower" />
+    <tag k="seamark:landmark:function" v="light_support" />
+  </node>
+</osm>
