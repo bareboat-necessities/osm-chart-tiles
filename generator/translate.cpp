@@ -523,7 +523,7 @@ void mergeLighthouses(vector<Object *> &context, vector<Object *> &inside,
                          !names(o->tags).empty()))
         main.twin = o;
       // Without a range, a bare major light says how far the tower shows.
-      if (str(o->tags, "seamark:type") == "light_major" && 
+      if (str(o->tags, "seamark:type") == "light_major" &&
           std::ranges::none_of(main.tags.items(), [](auto &e) {
             return e.key().starts_with("seamark:light:") &&
                    e.key().ends_with(":range");
