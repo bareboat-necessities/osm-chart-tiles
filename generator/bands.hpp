@@ -6,10 +6,23 @@ using Block = osea::source::Block;
 struct Selection {
   osea::source::Omitted omitted;
 };
+// Labels a working cell claims but another cell shows.
+struct Muted {
+  map<Box, osea::source::Omitted> cells;
+  const osea::source::Omitted *at(const Box &b) const {
+    auto it = cells.find(b);
+    return it == cells.end() ? nullptr : &it->second;
+  }
+  bool contains(const Box &b, const string &id) const {
+    auto *ids = at(b);
+    return ids && ids->contains(id);
+  }
+};
 Selection selectDetail(const osea::Tile &, vector<Block> &);
 Bytes approachMask(const vector<osea::Feature> &, Box);
 void regionalNames(const vector<const osea::Tile *> &, Box, unsigned,
-                   const Geography &, const PassageIndex &, vector<Block> &);
+                   const Geography &, const PassageIndex &, const Muted &,
+                   vector<Block> &);
 Bytes encodeSections(Box, const vector<Block> &, unsigned band, size_t &raw);
 Block surfaceBlock(Raw, Box, const string &, unsigned, int, bool, J *,
                    Raw originalLand = nullptr, std::span<const GridBank> = {});

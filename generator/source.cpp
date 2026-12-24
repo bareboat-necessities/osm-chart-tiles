@@ -498,6 +498,7 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
   for (auto &f : baseline) {
     Json time = f.provenance.empty() ? Json(nullptr) : Json(f.provenance.at(2));
     f.provenance = std::move(time);
+    if (block.muted && block.muted->contains(f.id)) f.ownsSymbol = false;
   }
   PointWriter points;
   if (block.kind)
@@ -527,7 +528,7 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
       w.identity(a.target);
     }
     w.emit(row.at(6));
-    w.emit(row.at(7));
+    w.emit(f.ownsSymbol);
     w.binary(points.paths(f.geometry));
     w.binary(points.paths(f.realEdges));
     info.array(2);

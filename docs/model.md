@@ -79,6 +79,8 @@ Limits are always lines. A closed way around an island is its outline and never 
 
 A land border without `maritime=yes` is not a limit at sea. Overview and General join the parts of a limit from neighbouring cells and simplify them with the band tolerance. Exclusive economic zones and continental shelves are visible to 1:19,999,999, territorial seas to 1:4,999,999, contiguous zones to 1:3,499,999, and baselines and administrative limits to 1:499,999.
 
+Regional extracts can hold different parts of one limit, which gives each part its own label point. A working cell lists the limits it labels in `limitLabels`, and the publisher keeps one label per limit across all regions.
+
 These lines are community data. They can be missing, outdated or disputed, they have no legal authority, and they exist only inside the working cells. A gap in the line does not mean that a limit ends there.
 
 ## Approach marks and names
