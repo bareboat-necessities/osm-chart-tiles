@@ -407,6 +407,49 @@ publish_snapshot "$root/result"
     reject stage_release "$tag" "$root/files"
     [[ $(cat "$remote/$first") == broken && ! -e $remote/$tag/catalog.json ]]
 )
+# Uploads share an hourly allowance with every other workflow. A publisher waits
+# for the reset instead of failing, in every market.
+(
+    root=$root/quota
+    mkdir -p "$root/files"
+    source tests/mock-releases.sh
+    market=australia
+    tag=tiles-australia-v6-s45-e150
+    open_release "$tag" create
+    for n in {1..100}; do
+        printf '%s' "$n" > "$root/sample"
+        h=$(hash_file "$root/sample")
+        mv "$root/sample" "$root/files/$h.depth.pack"
+        echo "$h ${#n}"
+    done | jq -Rn --arg tag "$tag" '{($tag):[inputs|split(" ")|
+        {key:(.[0]+".depth.pack"),value:{sha256:.[0],bytes:(.[1]|tonumber)}}]|from_entries}' > "$state/next"
+    gh() {
+        local left cost=1
+        left=$(<"$root/left")
+        if [[ $2 == rate_limit ]]; then echo "$left $(($(date +%s) + 600)) 1000"; return; fi
+        if [[ $1 == release ]]; then cost=$(($# - 4)); echo "$(($# - 5))" >> "$root/batches"; fi
+        if (( left < cost )); then echo refused >> "$root/refused"; return 1; fi
+        echo $((left - cost)) > "$root/left"
+        mock_gh "$@"
+    }
+    sleep() {
+        if (( $1 > 500 )); then echo "$1" >> "$root/waits"; echo 1000 > "$root/left"; fi
+    }
+    echo 200 > "$root/left"
+    stage_release "$tag" "$root/files" 2>"$root/log"
+    verify_inventory "$state/next"
+    [[ $(paste -sd, "$root/batches") == 32,32,32,4 && ! -e $root/refused ]]
+    [[ $(wc -l < "$root/waits") == 1 && $(sort -u "$root/uploads" | wc -l) == 100 ]]
+    grep -q '^134 GitHub API requests left. Waiting' "$root/log"
+    # A lookup refused at zero also waits, then succeeds.
+    echo 0 > "$root/left"
+    inventory "$tag" 2>/dev/null
+    [[ $(wc -l < "$root/waits") == 2 && $(wc -l < "$root/refused") == 1 ]]
+    # An unreadable allowance must not hold anything up.
+    gh() { echo '{"message":"unavailable"}'; return 1; }
+    await_quota 150
+    [[ $(wc -l < "$root/waits") == 2 ]]
+)
 # A successful receipt applies only to the exact working and public inputs.
 sha=$(hash_file "$root/work/catalog.json")
 jq '.progress = {complete:true,pending:[]}' "$index" > "$root/complete.json"

@@ -141,9 +141,29 @@ def restore(cache, sources, user, token, validate):
     return count
 
 
+def await_quota():
+    """Wait for the hourly reset if no GitHub API requests are left. Returns whether it waited."""
+    result = subprocess.run(["gh", "api", "rate_limit", "--jq", ".resources.core|select(.remaining==0)|.reset"],
+                            capture_output=True, text=True)
+    if result.returncode or not result.stdout.strip().isdigit():
+        return False
+    pause = min(max(int(result.stdout) - time.time(), 0) + 5, 3605)
+    print(f"No GitHub API requests left. Waiting {pause:.0f} s for the hourly reset", flush=True)
+    time.sleep(pause)
+    return True
+
+
 def visibility():
-    return subprocess.run(["gh", "api", f"/orgs/bareboat-necessities/packages/container/{PACKAGE}",
-                           "--jq", ".visibility"], capture_output=True, text=True).stdout.strip()
+    """The package's visibility, or nothing when GitHub does not say."""
+    for _ in range(2):
+        result = subprocess.run(["gh", "api", f"/orgs/bareboat-necessities/packages/container/{PACKAGE}",
+                                 "--jq", ".visibility"], capture_output=True, text=True)
+        if not result.returncode:
+            return result.stdout.strip()
+        print(f"Could not read the package visibility: {result.stderr.strip()[:300]}", flush=True)
+        if not await_quota():
+            break
+    return ""
 
 
 def push(name, dockerfile, directory):

@@ -201,6 +201,18 @@ rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     ($m["n1/Landmark"].source|has("name")|not) and
     (a("n2/Landmark")|.featureName[0].name=="Copy Point" and .["osea:inferred"]==null) and
     a("w3/LightAllAround/0").colour==[3] and a("n7/Landmark").featureName[0].name=="Node Isle"'
+# The report must add up in that cell and in the next one, which only sees
+# the doubles as context. The audit refuses to publish otherwise.
+accounted() {
+    jq '{test:.}' "$out/test.report.json" > "$root/report"
+    "$exe" compare "$root/report" "$root/report" >/dev/null
+}
+accounted
+expect '.rejections=={"duplicate-lighthouse":9}' "$out/test.report.json"
+setup '[0.25,0,0.5,0.25]' -1 -1 1 0.125
+window lighthouses-context lighthouses
+accounted
+expect '.lighthouseTwins>0 and .rejections=={"context-only":.candidates}' "$out/test.report.json"
 setup '[-0.25,0,0.5,0.25]' -1 -1 1 0.125
 window anchors anchor
 rows 'any(.[];.id=="w1/River" and .owner and .anchor[0]==2499999) and

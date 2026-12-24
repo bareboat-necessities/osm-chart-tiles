@@ -37,6 +37,7 @@ compile)
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
     ;;
 plan)
+    echo "GitHub API requests left, reset time and hourly allowance: $(quota)"
     mkdir band-input
     if ! open_release "$catalog_tag" read ||
        ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
