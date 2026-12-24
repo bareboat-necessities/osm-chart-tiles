@@ -193,8 +193,16 @@ tiles share one sampling lattice and contours meet at their seams. Source resolu
 survey accuracy. Harbor and Approach share the same physical attachment; BBN
 uses its existing portrayal and scale filtering, without any new provider.
 
-Enable broad and fine bands where the reviewed input supports them. Retain
-GEBCO for Overview, General and deep Coastal context, not Approach/Harbor.
+Enable broad and fine bands where the reviewed input supports them. Zooming in
+only adds contours: every level a source draws on one band is also listed for
+each finer band the source supplies. A level missing from the finer list erases
+that line where the finer chart takes over. `tests/depth-policy.py` checks this
+for the whole registry. Contours and areas carry the upper display limit of
+their band as SCAMIN, so 1:200,000 on Approach.
+
+Retain GEBCO for Overview, General and Coastal context at 50 m and deeper, not
+Approach/Harbor. A finer source that owns only part of an Approach/Harbor cell
+therefore leaves the rest of that cell without GEBCO contours.
 NIED's mixed-source native lattice extends to fine charts only with 20 m
 and coarser levels; its datum and GEBCO-infill limitation remain explicit.
 The Australian 250 m model provides only coarse context on the fine

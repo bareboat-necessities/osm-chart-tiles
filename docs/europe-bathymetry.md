@@ -8,13 +8,13 @@ python3 tools/check-depth.py europe catalog.json --files
 python3 tools/emodnet-inventory.py hr-review.json
 ```
 
-The registry in config/bathymetry.json records bounds, source versions, digests and attribution. See [notices](../OSEA-NOTICES.md). Existing HE622 supplements take precedence. Each physical cell is processed separately. Different bands retain distinct levels of detail. No vertical transformations or invented surveyed soundings are applied.
+The registry in config/bathymetry.json records bounds, source versions, digests and attribution. See [notices](../OSEA-NOTICES.md). Existing HE622 supplements take precedence. Each physical cell is processed separately. Finer bands add levels of detail and keep every contour of the broader ones. No vertical transformations or invented surveyed soundings are applied.
 
 | Source | Scope and limitations |
 | --- | --- |
-| BSH North Sea and Baltic 50 m | Coastal contours at 5, 10, 20, 30 and 50 m. Shared Approach and Harbor geometry starts at 2 m. BSH heights are negated in DHHN2016 without tide correction. The North Sea sentinel is -99999. Baltic zero padding is conservatively excluded. Only sampled pixels take precedence over EMODnet. HE622 attachments and the Fehmarn strip retain priority. Disable both grids with `OSEA_ENABLE_DE_BSH=OFF`. |
+| BSH North Sea and Baltic 50 m | Coastal contours at 5, 10, 20, 30, 50, 100, 200 and 500 m where the model reaches them. Shared Approach and Harbor geometry starts at 2 m. BSH heights are negated in DHHN2016 without tide correction. The North Sea sentinel is -99999. Baltic zero padding is conservatively excluded. Only sampled pixels take precedence over EMODnet. HE622 attachments and the Fehmarn strip retain priority. Disable both grids with `OSEA_ENABLE_DE_BSH=OFF`. |
 | BAW Trave | 1 m XYZ model decimated to original samples on a 5 m lattice, DHHN92 (EPSG:5783). Valid pixels first, no invented measurements, preserve unknown survey currency. Coastal and shared Approach/Harbor. |
-| GEBCO | Regional overview and general context only. |
+| GEBCO | Overview, General and Coastal context at 50, 100, 200, 500, 1000, 2000 and 4000 m (Overview starts at 200 m and omits 500 m). Never on Approach or Harbor. |
 | Kartverket | Eleven selected 50 m grid windows in Norway, including the Bodø approaches and the Harstad gap between Lofoten and Tromsø. Exclude voids and land. Treat vertical reference as unverified. |
 | Syke | Inland isolines in the Saimaa window only where detail cells survive the standard geography filter. This does not add coastal coverage. |
 | EMODnet 2024 | Approved for explicitly non-navigational contextual visualization only, including selected Baltic and Mediterranean shared Approach/Harbor cells. The [2024 product metadata](https://erddap.emodnet.eu/erddap/info/bathymetry_dtm_2024/index.html) permits free redistribution but warns against navigation and safety at sea. 116 m nominal spacing is not survey resolution. No soundings; retain partial-survey pattern, attribution and warning. |

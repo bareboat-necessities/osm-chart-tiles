@@ -20,6 +20,12 @@ OGRPolygon rectangle(Box b) {
     check(polygon.addRing(&ring)==OGRERR_NONE);
     return polygon;
 }
+// Depths stay on their chart for its whole display range. Twice the compilation
+// scale would end at 1:180,000 on Approach, which is shown from 1:200,000.
+int displayLimit(unsigned band) {
+    check(band>=1 && band<=4);
+    return band==1 ? osea::bands[0].scale*2 : osea::bands[band-2].floor;
+}
 Path coordinates(const OGRLineString& line) {
     Path path;
     for (const auto& point:line) {
@@ -126,7 +132,7 @@ Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
         Geometry cut(g->Intersection(&clip));
         check(bool(cut));
         append(block,*cut,{{"layer","DEPCNT"},{"VALDCO",std::to_string(int(level))},
-            {"SCAMIN",std::to_string(osea::bands.at(band-1).scale*2)}},false);
+            {"SCAMIN",std::to_string(displayLimit(band))}},false);
     }
     check(CPLGetLastErrorType()<CE_Failure);
     return block;
@@ -239,7 +245,7 @@ Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,con
     auto levels=src.meta.at("bands").at(band-1).get<std::vector<int>>();
     for(bool areas:{true,false})
         if(config.at(areas?"areas":"contours")==true)
-            extract(raster,clip,levels,areas,block,osea::bands[band-1].scale*2);
+            extract(raster,clip,levels,areas,block,displayLimit(band));
     return block;
 }
 }

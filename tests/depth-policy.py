@@ -11,6 +11,15 @@ from unittest.mock import Mock, patch
 
 verify = runpy.run_path("tools/check-depth.py")["verify"]
 registry = json.loads(Path("config/bathymetry.json").read_text())
+# Zooming in adds detail. A source that draws a contour on one chart must draw
+# it on every finer chart it supplies, or the line disappears at that scale.
+for source in registry:
+    drawn = set()
+    for band, levels in enumerate(source["bands"], 1):
+        missing = sorted(drawn - set(levels)) if levels else []
+        assert not missing, f"{source['dataset']} loses {missing} m on band {band}"
+        assert levels == sorted(set(levels)), f"{source['dataset']} band {band} levels"
+        drawn.update(levels)
 with tempfile.TemporaryDirectory() as d:
     path = Path(d)/"catalog.json"
     raw = b"test digest"

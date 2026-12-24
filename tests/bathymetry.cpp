@@ -10,6 +10,11 @@ int main() {
     check(samplingDensity(Json{{"sampleDensity",6000}},4)==6000);
     check(samplingDensity(Json{{"detailDensity",1800}},4)==1800);
     check(samplingDensity(Json{{"detailDensity",1734}},4)==1736);
+    // Each chart keeps its depths up to the scale where the broader one starts.
+    for(unsigned band=1;band<=4;++band) {
+        check(osea::bandForScale(displayLimit(band))==band);
+        check(band==1 || osea::bandForScale(displayLimit(band)+1)==band-1);
+    }
     Block saddle;
     saddle.shapes.push_back({Json{{"layer","DEPARE"}},
         {{{0,0},{10000,0},{5000,5000},{10000,10000},{0,10000},{5000,5000},{0,0}}},true});
@@ -123,6 +128,7 @@ int main() {
     check(!polygons.shapes.empty() && lines.shapes.size()>=4);
     check(a.shapes.size()==polygons.shapes.size()+lines.shapes.size());
     for(auto& s:polygons.shapes) check(s.polygon);
+    for(auto& s:a.shapes) check(s.attributes.at("SCAMIN")=="700000");
     for(auto& s:lines.shapes) {
         check(!s.polygon);
         for(auto& path:s.paths) for(auto v:path)
@@ -157,6 +163,9 @@ int main() {
         in.meta["detailDensity"]=1734;
         in.meta["bands"][3]={57,59,61,63};
         check(joined(4,.25));
+        const auto approach=window(in,{0,0,.25,.25},rectangle({0,0,.25,.25}),4,Json{{"areas",true},{"contours",true}});
+        check(!approach.shapes.empty());
+        for(auto& s:approach.shapes) check(s.attributes.at("SCAMIN")=="200000");
     }
 
     // Project the same synthetic raster into Web Mercator. The small
@@ -201,7 +210,8 @@ int main() {
     auto westLines=isolines(linesIn,rectangle(left),3);
     auto eastLines=isolines(linesIn,rectangle(right),3);
     check(westLines.shapes.size()==1 && eastLines.shapes.size()==1 && westLines.points.empty());
-    check(westLines.shapes.at(0).attributes.at("VALDCO")=="40");
+    check(westLines.shapes.at(0).attributes.at("VALDCO")=="40" &&
+          westLines.shapes[0].attributes.at("SCAMIN")=="700000");
     check(westLines.shapes[0].paths[0].back()==eastLines.shapes[0].paths[0].front());
     check(decode(encode(westLines))==westLines);
 
