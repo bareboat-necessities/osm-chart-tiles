@@ -20,6 +20,12 @@ OGRPolygon rectangle(Box b) {
     check(polygon.addRing(&ring)==OGRERR_NONE);
     return polygon;
 }
+// Depths stay on their chart for its whole display range. Twice the compilation
+// scale would end at 1:180,000 on Approach, which is shown from 1:200,000.
+int displayLimit(unsigned band) {
+    check(band>=1 && band<=4);
+    return band==1 ? osea::bands[0].scale*2 : osea::bands[band-2].floor;
+}
 Path coordinates(const OGRLineString& line) {
     Path path;
     for (const auto& point:line) {
@@ -75,8 +81,23 @@ void extract(GDALRasterBand* band,const OGRGeometry& clip,const std::vector<int>
     options.SetNameValue("FIXED_LEVELS",list.c_str());
     options.SetNameValue("NODATA","-32000");
     check(GDALContourGenerateEx(band,layer,options.List(),nullptr,nullptr)==CE_None);
+    double range[2]{};
+    if(areas) check(band->ComputeRasterMinMax(FALSE,range)==CE_None);
+    const auto first=block.shapes.size();
+    size_t inferred=0;
     for(auto&& feature:*layer) {
         int low=feature->GetFieldAsInteger(0),high=feature->GetFieldAsInteger(1);
+        bool shallowest=false;
+        if(areas && low<levels.front()) {
+            // GDAL ignores levels shallower than every sample and starts the
+            // first interval at zero. Use the level all samples lie beyond, or
+            // this area would be missing up to the edge of the tile.
+            const auto next=std::ranges::lower_bound(levels,high);
+            if(next!=levels.begin() && range[0]>=*std::prev(next)) {
+                low=*std::prev(next);
+                shallowest=true;
+            }
+        }
         if(low<levels.front() || (areas && high<=low)) continue;
         auto g=feature->GetGeometryRef();
         check(g);
@@ -97,8 +118,13 @@ void extract(GDALRasterBand* band,const OGRGeometry& clip,const std::vector<int>
             attrs["layer"]="DEPCNT";
             attrs["VALDCO"]=std::to_string(low);
         }
+        const auto before=block.shapes.size();
         append(block,*cut,attrs,areas);
+        if(shallowest) inferred+=block.shapes.size()-before;
     }
+    // A tile without a single contour still takes the broader chart's depths.
+    if(block.shapes.size()-first==inferred)
+        block.shapes.erase(block.shapes.begin()+std::ptrdiff_t(first),block.shapes.end());
 }
 
 // Vector inputs have already been transformed and indexed in WGS84.
@@ -126,7 +152,7 @@ Block isolines(const Source& src,const OGRGeometry& clip,unsigned band) {
         Geometry cut(g->Intersection(&clip));
         check(bool(cut));
         append(block,*cut,{{"layer","DEPCNT"},{"VALDCO",std::to_string(int(level))},
-            {"SCAMIN",std::to_string(osea::bands.at(band-1).scale*2)}},false);
+            {"SCAMIN",std::to_string(displayLimit(band))}},false);
     }
     check(CPLGetLastErrorType()<CE_Failure);
     return block;
@@ -239,7 +265,7 @@ Block window(const Source& src, Box b, const OGRGeometry& clip,unsigned band,con
     auto levels=src.meta.at("bands").at(band-1).get<std::vector<int>>();
     for(bool areas:{true,false})
         if(config.at(areas?"areas":"contours")==true)
-            extract(raster,clip,levels,areas,block,osea::bands[band-1].scale*2);
+            extract(raster,clip,levels,areas,block,displayLimit(band));
     return block;
 }
 }
