@@ -151,7 +151,18 @@ def push(name, dockerfile, directory):
     (directory/"Dockerfile").write_text(dockerfile)
     subprocess.run(["docker", "build", "-q", "--provenance=false", "-t", image, str(directory)], check=True)
     try:
-        subprocess.run(["docker", "push", "-q", image], check=True)
+        # GHCR can reject a just-uploaded layer with "unknown blob". Keep the
+        # image until all attempts finish so retries reuse the verified input.
+        for attempt in range(3):
+            try:
+                subprocess.run(["docker", "push", "-q", image], check=True)
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                delay = 5 * (2 ** attempt)
+                print(f"::warning::Could not push {name}; retrying in {delay} s", flush=True)
+                time.sleep(delay)
     finally:
         subprocess.run(["docker", "image", "rm", "-f", image], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(["docker", "builder", "prune", "-af"], check=True, stdout=subprocess.DEVNULL)

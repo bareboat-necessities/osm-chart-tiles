@@ -5,6 +5,7 @@ import io
 import json
 import os
 import runpy
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -151,6 +152,29 @@ with tempfile.TemporaryDirectory() as d:
         else:
             raise AssertionError("Uploaded to a public package")
 server.shutdown()
+
+# Registry failures must retry the same image before removing it. Exhausted
+# retries still fail the seed rather than claiming an input was stored.
+with tempfile.TemporaryDirectory() as d:
+    image = f"ghcr.io/{tool.REPOSITORY}:fixture"
+    build = ["docker", "build", "-q", "--provenance=false", "-t", image, d]
+    push = ["docker", "push", "-q", image]
+    cleanup = [["docker", "image", "rm", "-f", image], ["docker", "builder", "prune", "-af"]]
+    for failures in (0, 2, 3):
+        error = subprocess.CalledProcessError(1, push)
+        results = [None] + [error] * failures + ([None] if failures < 3 else []) + [None, None]
+        with patch.object(tool.subprocess, "run", side_effect=results) as commands, \
+                patch.object(tool.time, "sleep") as sleeps:
+            try:
+                tool.push("fixture", "FROM scratch\n", Path(d))
+            except subprocess.CalledProcessError as actual:
+                assert failures == 3 and actual is error
+            else:
+                assert failures < 3
+        attempts = min(failures + 1, 3)
+        assert [call.args[0] for call in commands.call_args_list] == [build] + [push] * attempts + cleanup
+        assert [call.args[0] for call in sleeps.call_args_list] == [5, 10][:min(failures, 2)]
+        assert (Path(d)/"Dockerfile").read_text() == "FROM scratch\n"
 
 # Every published input has a cache name that agrees with the generator's.
 for market, count in (("australia", 80), ("europe", 80), ("japan", 20)):
