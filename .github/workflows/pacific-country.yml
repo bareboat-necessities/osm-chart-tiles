@@ -185,7 +185,8 @@ jobs:
       contents: write
       packages: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 160
+    # Uploads can wait for the hourly API allowance to reset, more than once.
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v6
         with:

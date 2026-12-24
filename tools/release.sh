@@ -21,10 +21,32 @@ chart_product() {
 exe=${OSEA_TRANSLATE:-./osea-translate}
 source tools/sources.sh
 api() { gh api "repos/$repo/$1" "${@:2}"; }
+# All workflows of this repository share one hourly allowance of API requests,
+# and every uploaded file uses one. Prints the requests left, the reset time
+# and the allowance. Reading them is free.
+quota() { gh api rate_limit --jq '.resources.core|"\(.remaining) \(.reset) \(.limit)"' 2>/dev/null || true; }
+# Pause while fewer than $1 requests are left, then carry on after the reset.
+# If the allowance cannot be read, go ahead and let the request itself decide.
+await_quota() {
+    local left reset pause
+    for _ in {1..6}; do
+        read -r left reset _ < <(quota) || return 0
+        [[ $left =~ ^[0-9]+$ && $reset =~ ^[0-9]+$ ]] || return 0
+        (( left < $1 )) || return 0
+        pause=$((reset - $(date +%s) + 5))
+        if (( pause < 5 )); then pause=5; elif (( pause > 3605 )); then pause=3605; fi
+        echo "$left GitHub API requests left. Waiting $pause s for the hourly reset" >&2
+        sleep "$pause"
+    done
+}
+# Requests to keep free before a batch of uploads. The three markets can
+# publish at the same time, and each batch holds up to 32 files.
+upload_reserve=150
 retry() {
     local pause
     for pause in 2 6 12 0; do
         if "$@" > "$state/retry.tmp"; then cat "$state/retry.tmp"; return 0; fi
+        await_quota 1
         sleep "$pause"
     done
     return 1
@@ -395,6 +417,7 @@ write_asset() {
             fi
             api "releases/assets/$id" --method DELETE || return 1
         fi
+        await_quota "$upload_reserve"
         gh release upload "$tag" "$path" --repo "$repo" "${args[@]}" || true
         sleep "$pause"
         inventory "$tag" || return 1
@@ -444,20 +467,22 @@ stage_release() {
         if jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then continue; fi
         pending+=("$dir/$key")
     done < "$state/missing"
-    if [[ $market == europe && $catalog_tag == "$public_tag" ]]; then
+    if [[ $catalog_tag == "$public_tag" ]]; then
         # gh resolves the release for each invocation. Share that lookup
         # across companions, then reconcile even a partially uploaded batch.
         local i
         echo "Staging ${#pending[@]} new assets for $tag" >&2
         for ((i=0; i<${#pending[@]}; i+=32)); do
+            await_quota "$upload_reserve"
             if ! gh release upload "$tag" "${pending[@]:i:32}" --repo "$repo"; then
                 echo "Rechecking incomplete batch at offset $i in $tag" >&2
                 break
             fi
         done
     else
-        local path
+        local path n=0
         for path in "${pending[@]}"; do
+            if (( n++ % 16 == 0 )); then await_quota "$upload_reserve"; fi
             gh release upload "$tag" "$path" --repo "$repo" &
             if (( $(jobs -pr | wc -l) >= 3 )); then wait -n || true; fi
         done
@@ -587,7 +612,9 @@ publish_snapshot() {
     local dir=$1 next=$1/catalog.json tag
     references "$next" > "$state/next"
     jq -r 'keys[]' "$state/next" > "$state/tags"
+    echo "GitHub API requests left, reset time and hourly allowance: $(quota)" >&2
     while read -r tag; do
+        await_quota "$upload_reserve"
         open_release "$tag" create
         reserve "$tag"
     done < "$state/tags"

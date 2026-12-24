@@ -153,6 +153,25 @@ with tempfile.TemporaryDirectory() as d:
             raise AssertionError("Uploaded to a public package")
 server.shutdown()
 
+# A refused visibility lookup waits for the hourly reset once. Any other error,
+# or a second refusal, leaves the visibility unknown so nothing is uploaded.
+def reply(code, out="", err=""):
+    return subprocess.CompletedProcess([], code, out, err)
+
+
+refused, private = reply(1, '{"message":"API rate limit exceeded"}', "gh: API rate limit exceeded"), reply(0, "private\n")
+for replies, expected, waits in (
+        ([private], "private", 0),
+        ([refused, reply(0, "1000\n"), private], "private", 1),
+        ([refused, reply(0, "1000\n"), refused, reply(0, "")], "", 1),
+        ([reply(1, err="gh: Not Found"), reply(0, "")], "", 0),
+        ([refused, reply(1)], "", 0)):
+    with patch("subprocess.run", side_effect=replies) as run, patch("time.sleep") as sleep, \
+            patch("time.time", lambda: 900):
+        assert tool.visibility() == expected
+        assert run.call_count == len(replies)
+        assert [c.args for c in sleep.call_args_list] == [(105,)] * waits
+
 # Registry failures must retry the same image before removing it. Exhausted
 # retries still fail the seed rather than claiming an input was stored.
 with tempfile.TemporaryDirectory() as d:
