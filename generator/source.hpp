@@ -5,6 +5,7 @@
 #include <unordered_set>
 // Multi-resolution working cells belong to the regional generator only.
 namespace osea::source {
+using Omitted = std::unordered_set<std::string>;
 struct Block {
   unsigned kind, lod, count, scale;
   Bounds bounds;
@@ -12,8 +13,9 @@ struct Block {
   std::vector<uint8_t> compressed;
   unsigned localScale = 0;
   unsigned coreBytes = 0, coreRaw = 0;
+  // Features of this block that another cell labels.
+  const Omitted *muted = nullptr;
 };
-using Omitted = std::unordered_set<std::string>;
 // Return the number of retained rows separately. The input block stays valid.
 struct PublicFrame {
   std::vector<uint8_t> core, inspection;

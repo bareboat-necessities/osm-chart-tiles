@@ -103,17 +103,26 @@ struct Pack {
 };
 
 Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sheet,
-                 const Geography &geography, PassageIndex &passage) try {
+                 const Geography &geography, PassageIndex &passage,
+                 const Muted &muted) try {
   const auto id = "b" + std::to_string(band) + "_" + tileId(b) + ".osea";
   vector<Block> blocks;
   Selection selection;
+  auto mute = [&](size_t first, const Box &cell) {
+    if (auto *ids = muted.at(cell))
+      for (; first < blocks.size(); ++first) blocks[first].muted = ids;
+  };
   if (band <= 3) {
     auto land = surface(sheet(b, osea::bands.at(band - 1).surface));
     vector<Geo> water;
     vector<GridBank> banks;
     for (auto cell : cells) {
       auto &entry = passage.at(cell->bounds);
-      if (band == 3) entry = selectPassage(*cell, band, blocks);
+      if (band == 3) {
+        const auto first = blocks.size();
+        entry = selectPassage(*cell, band, blocks);
+        mute(first, cell->bounds);
+      }
       auto mask = std::move(entry.water[band - 1]);
       if (!mask.empty()) {
         water.push_back(fromWkb(mask));
@@ -131,10 +140,11 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
                                original.get(), banks));
   }
   if (band <= 2)
-    regionalNames(cells, b, band, geography, passage, blocks);
+    regionalNames(cells, b, band, geography, passage, muted, blocks);
   else if (band == 4) {
     check(cells.size() == 1 && cells.front()->bounds == b, "detail grid");
     selection = selectDetail(*cells.front(), blocks);
+    mute(0, b);
   }
   const unsigned last = band < 4 ? band : osea::bands.size();
   const unsigned views = band < 4 ? osea::bandBit(band) : osea::detailViews;
@@ -195,8 +205,8 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
 // tiles, but stop assigning work at 128 MiB of ready data or eight tasks
 // per worker. Each active encoder may still produce one bounded slice.
 void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
-              const Geography &geography, PassageIndex &passage, unsigned jobs,
-              const set<Cell> &cuts) {
+              const Geography &geography, PassageIndex &passage, const Muted &muted,
+              unsigned jobs, const set<Cell> &cuts) {
   struct Task {
     Box bounds;
     const Group *cells;
@@ -223,7 +233,7 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
         const auto i = next++;
         lock.unlock();
         auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells,
-                                sheet, geography, passage);
+                                sheet, geography, passage, muted);
         lock.lock();
         buffered += slice.bytes.size();
         ready[i % ready.size()].emplace(std::move(slice));
@@ -350,10 +360,23 @@ void publishBands(const File &src, const File &cache, const File &out,
     if (input.metadata.contains(k)) cat[k] = input.metadata.at(k);
   cat["basemap"] = basemapInputs(cat.at("basemap"));
   const auto cuts = detailExclusions();
-  // A grouped chart may draw records from multiple regional generations.
-  // Resolve the original quarter-degree cell before interpreting its indices.
+  // One limit can be labelled in cells of different regions. The first cell
+  // keeps the label, preferably one with its own chart. The whole catalog
+  // decides, so every partition agrees.
+  Muted muted;
   {
     auto source = readJson(index);
+    map<string, set<pair<bool, Box>>> labels;
+    for (auto &tile : source.at("tiles"))
+      if (auto b = tile.at("bounds").get<Box>();
+          tile.contains("limitLabels") && owns(scope, {b[0], b[1]}))
+        for (auto &id : tile.at("limitLabels"))
+          labels[id].emplace(excluded(cuts, b), b);
+    for (auto &[id, cells] : labels)
+      for (auto it = std::next(cells.begin()); it != cells.end(); ++it)
+        muted.cells[it->second].insert(id);
+    // A grouped chart may draw records from multiple regional generations.
+    // Resolve the original quarter-degree cell before interpreting its indices.
     for (auto &tile : source.at("tiles"))
       if (auto b = tile.at("bounds").get<Box>(); owns(scope, {b[0], b[1]})) {
         if (excluded(cuts, b)) continue;
@@ -410,7 +433,7 @@ void publishBands(const File &src, const File &cache, const File &out,
     for (auto &tile : input.tiles)
       if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
     Pack pack{cat, tables[band - 1], out, band, {}};
-    generate(areas, pack, sheet, geography, passage, jobs, cuts);
+    generate(areas, pack, sheet, geography, passage, muted, jobs, cuts);
     std::cout << spec.name << " group encoded in "
               << seconds(begin) << " s" << std::endl;
   }

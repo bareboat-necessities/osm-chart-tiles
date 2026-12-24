@@ -571,6 +571,50 @@ expect '.sourceCellCount==1 and (.sourceRegions|keys)==["-450000000_520000000.os
     [.tiles[]|select(.id|test("^b[3-5]_"))|.id] ==
     ["b3_-450000000_512500000.osea","b4_-450000000_520000000.osea"]' "$root/edge-bands/catalog.json"
 
+# Regional extracts can hold different parts of one limit and give it a label
+# point each. Only one cell may label it in any band, whether the claims share
+# a Coastal tile or lie in separate 15 degree partitions.
+setup '[14.51,54.26,14.74,54.49]' 10 50 11 51
+fixture=$root/limits
+mkdir "$fixture"
+n=0
+for lon in 14.5 14.75 15; do
+    n=$((n + 1))
+    jq -nr --argjson n "$n" --argjson x "$lon" '
+        "<osm version=\"0.6\">",
+        (range(3)|"<node id=\"\($n*10+.)\" version=\"1\" lon=\"\($x+0.05+.*0.06)\" lat=\"54.3\(.)\"/>"),
+        "<way id=\"\($n)\" version=\"1\">\([range(3)|"<nd ref=\"\($n*10+.)\"/>"]|add)</way>",
+        "<relation id=\"900\" version=\"1\">\([1,2,3|"<member type=\"way\" ref=\"\(.)\" role=\"outer\"/>"]|add)",
+        "<tag k=\"type\" v=\"boundary\"/><tag k=\"boundary\" v=\"maritime\"/><tag k=\"border_type\" v=\"territorial\"/></relation></osm>"
+        ' > "$fixture/limit$n.osm"
+done
+jq '.regions={
+    test:{view:[14.51,54.26,14.74,54.49]},
+    middle:{view:[14.76,54.26,14.99,54.49]},
+    east:{view:[15.01,54.26,15.24,54.49]}}' "$OSEA_CONFIG/europe.json" > "$root/three.json"
+mv "$root/three.json" "$OSEA_CONFIG/europe.json"
+jq --arg a "$(sha256sum "$fixture/limit1.osm" | cut -d' ' -f1)" --arg b "$(sha256sum "$fixture/limit2.osm" | cut -d' ' -f1)" \
+    --arg c "$(sha256sum "$fixture/limit3.osm" | cut -d' ' -f1)" '.regions |
+    .test.inputs=[{file:"limits/limit1.osm",sha256:$a}] |
+    .middle.inputs=[{file:"limits/limit2.osm",sha256:$b}] |
+    .east.inputs=[{file:"limits/limit3.osm",sha256:$c}]' "$OSEA_CONFIG/europe.json" > "$root/lock.json"
+"$exe" windows "$root" "$root/limit-cells"
+"$exe" pack "$root/limit-cells" "$root/limit-work"
+expect '[.tiles[].limitLabels|select(.==["r900/TerritorialSeaArea"])]|length==3' "$root/limit-work/catalog.json"
+"$exe" bands "$root/limit-work" "$root" "$root/limit-bands"
+for part in 0 1 2; do
+    "$exe" bands "$root/limit-work" "$root" "$root/limit-part-$part" 2 "$part" 3
+done
+"$exe" join-bands "$root/limit-work/catalog.json" "$root/limit-merged" "$root"/limit-part-*/catalog.json
+cmp "$root/limit-bands/catalog.json" "$root/limit-merged/catalog.json"
+for scale in 4000000 1000000 350000 90000 15000; do
+    "$charts" "$root/limit-bands/catalog.json" --features-only --scale "$scale" --dump |
+        jq -s . > "$root/limit-rows"
+    expect '[.[]|select(.id=="r900/TerritorialSeaArea")]|length>=2 and
+        ([.[]|select(.owner)|.anchor]|length==1 and .[0][0]>145000000 and .[0][0]<147500000)' "$root/limit-rows"
+done
+fixture=tests/fixtures
+
 # The public limit is exactly 75° N. A working Arctic cell must not become
 # a logical detail view, even when its source was successfully generated.
 setup '[15.01,74.90,15.20,75.10]' 14 74 16 76

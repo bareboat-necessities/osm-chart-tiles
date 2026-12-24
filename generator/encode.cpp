@@ -538,6 +538,7 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
     extent = {180, 90, -180, -90};
   };
   Shape shape;
+  J limitLabels = J::array();
   const Object *last = nullptr;
   for (auto f : order) {
     auto &o = *f->source;
@@ -568,6 +569,10 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
       owner = present;
     }
     pool.push(f->id, f->component, shape.paths, shape.edges, &o, owner);
+    // Regional extracts can hold different parts of one limit, and each part
+    // has its own label point. The publisher settles which cell labels it.
+    if (owner && limitClass(f->component.kind))
+      limitLabels.push_back(f->id);
     ++count;
   }
   flush();
@@ -586,6 +591,8 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
                  {"region", id},
                  {"state", "available"},
                  {"reducePattern", deep}};
+  if (!limitLabels.empty())
+    result.tile["limitLabels"] = std::move(limitLabels);
   return result;
 }
 namespace {
@@ -897,7 +904,8 @@ PassageCell selectPassage(const osea::Tile &tile, unsigned band,
 // supplies a label or a mapped axis, never an inferred shipping lane.
 void regionalNames(const vector<const osea::Tile *> &cells, Box b,
                    unsigned band, const Geography &geography,
-                   const PassageIndex &passage, vector<Block> &blocks) {
+                   const PassageIndex &passage, const Muted &muted,
+                   vector<Block> &blocks) {
   const unsigned floor = osea::bands.at(band - 1).floor;
   map<unsigned, Pool> pools;
   map<unsigned, Box> extents;
@@ -979,8 +987,11 @@ void regionalNames(const vector<const osea::Tile *> &cells, Box b,
             limit.lines.push_back(line(points));
         }
         XY xy{f.anchor->lonE7 / 1e7, f.anchor->latE7 / 1e7};
-        limit.owner |= f.ownsSymbol && owns(b, xy);
-        limit.object.xy = xy;
+        // Keep the label point of the cell that owns it.
+        const bool labelled = f.ownsSymbol && owns(b, xy) &&
+                              !muted.contains(cell->bounds, f.id);
+        if (labelled || !limit.owner) limit.object.xy = xy;
+        limit.owner |= labelled;
         limit.object.tags = std::move(f.source);
         limit.object.origin = std::move(f.provenance);
         limit.component = {f.type, "", std::move(f.attributes)};

@@ -257,6 +257,35 @@ bool lighthouse(const J &t) {
   }
   return false;
 }
+// A lighthouse, or a landmark that states it supports a light.
+bool supportsLight(const J &t) {
+  if (lighthouse(t))
+    return true;
+  auto functions = split(str(t, "seamark:landmark:function"));
+  return std::ranges::find(functions, "light_support") != functions.end();
+}
+// Whether the lights of t add anything to those of a second mapping on the
+// same tower. A bare light type or a copy does not. Under one list of lights
+// number the same light can be worded differently, but not hold more sectors.
+bool ownLight(const J &t, const J &other) {
+  const string prefix = "seamark:light:";
+  bool copy = true, sectors = false;
+  for (auto &[k, v] : t.items()) {
+    if (!k.starts_with(prefix))
+      continue;
+    copy &= other.contains(k) && other.at(k) == v;
+    auto group = k.substr(0, k.find(':', prefix.size()) + 1);
+    if (std::isdigit(static_cast<unsigned char>(k[prefix.size()])))
+      sectors |= std::ranges::none_of(other.items(), [&](auto &e) {
+        return e.key().starts_with(group);
+      });
+  }
+  if (copy)
+    return false;
+  auto &reference = str(t, "seamark:light:reference");
+  return sectors || reference.empty() ||
+         reference != str(other, "seamark:light:reference");
+}
 // An object holding only a light and the equipment fitted with it.
 bool bareLight(const Object &o) {
   bool light = false;
@@ -1034,7 +1063,6 @@ J report() {
     r[k] = J::object();
   return r;
 }
-namespace {
 J names(const J &t) {
   J out = J::array();
   string s = first(t, {"name", "seamark:name", "name:en", "bridge:name",
@@ -1076,6 +1104,7 @@ J names(const J &t) {
                      {"nameUsage", 2}});
   return out;
 }
+namespace {
 void validate(const string &kind, J &a, J &rep) {
   if (kind.starts_with("osea:"))
     return;
@@ -2151,6 +2180,10 @@ vector<Feature> translate(const Object &o, J &rep) {
   bool plain = parts.size() == 1 && parts[0].kind == "Building" &&
                !prefix(t, "seamark:");
   J labels = plain ? J::array() : names(t);
+  // A lighthouse without a name takes the one on its second mapping.
+  bool borrowed = !plain && labels.empty() && o.twin;
+  if (borrowed)
+    labels = names(o.twin->tags);
   int scale = 0;
   set<string> mapped;
   for (auto &c : parts) {
@@ -2159,6 +2192,8 @@ vector<Feature> translate(const Object &o, J &rep) {
         !one(k, {"Building", "SpanFixed", "SpanOpening", "RadarReflector"}) &&
         (k.starts_with("osea:") || bindings.at(k).contains("featureName")))
       c.attrs["featureName"] = labels;
+    if (borrowed && c.attrs.contains("featureName"))
+      c.inferred.push_back("featureName");
     validate(k, c.attrs, rep);
     J inferred = J::array();
     for (auto &field : c.inferred)
