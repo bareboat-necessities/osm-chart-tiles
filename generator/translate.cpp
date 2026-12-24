@@ -557,7 +557,9 @@ void mergeLighthouses(vector<Object *> &context, vector<Object *> &inside,
         members.push_back(o);
     }
     for (auto *o : members)
-      if (o->roles.empty() && dropped.insert(o).second) {
+      // A mapping outside the cell already counts as context-only.
+      if (o->roles.empty() && dropped.insert(o).second &&
+          std::ranges::find(inside, o) != inside.end()) {
         add(stats["rejections"], "duplicate-lighthouse");
         stats["rejectedNautical"].push_back({o->key, "duplicate-lighthouse"});
       }
