@@ -199,6 +199,8 @@ each finer band the source supplies. A level missing from the finer list erases
 that line where the finer chart takes over. `tests/depth-policy.py` checks this
 for the whole registry. Contours and areas carry the upper display limit of
 their band as SCAMIN, so 1:200,000 on Approach.
+The shallowest area of a tile starts at the deepest listed level that lies
+above every sample. Water shoaler than the first level stays unknown.
 
 Retain GEBCO for Overview, General and Coastal context at 50 m and deeper, not
 Approach/Harbor. A finer source that owns only part of an Approach/Harbor cell

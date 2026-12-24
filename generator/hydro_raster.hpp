@@ -81,8 +81,23 @@ void extract(GDALRasterBand* band,const OGRGeometry& clip,const std::vector<int>
     options.SetNameValue("FIXED_LEVELS",list.c_str());
     options.SetNameValue("NODATA","-32000");
     check(GDALContourGenerateEx(band,layer,options.List(),nullptr,nullptr)==CE_None);
+    double range[2]{};
+    if(areas) check(band->ComputeRasterMinMax(FALSE,range)==CE_None);
+    const auto first=block.shapes.size();
+    size_t inferred=0;
     for(auto&& feature:*layer) {
         int low=feature->GetFieldAsInteger(0),high=feature->GetFieldAsInteger(1);
+        bool shallowest=false;
+        if(areas && low<levels.front()) {
+            // GDAL ignores levels shallower than every sample and starts the
+            // first interval at zero. Use the level all samples lie beyond, or
+            // this area would be missing up to the edge of the tile.
+            const auto next=std::ranges::lower_bound(levels,high);
+            if(next!=levels.begin() && range[0]>=*std::prev(next)) {
+                low=*std::prev(next);
+                shallowest=true;
+            }
+        }
         if(low<levels.front() || (areas && high<=low)) continue;
         auto g=feature->GetGeometryRef();
         check(g);
@@ -103,8 +118,13 @@ void extract(GDALRasterBand* band,const OGRGeometry& clip,const std::vector<int>
             attrs["layer"]="DEPCNT";
             attrs["VALDCO"]=std::to_string(low);
         }
+        const auto before=block.shapes.size();
         append(block,*cut,attrs,areas);
+        if(shallowest) inferred+=block.shapes.size()-before;
     }
+    // A tile without a single contour still takes the broader chart's depths.
+    if(block.shapes.size()-first==inferred)
+        block.shapes.erase(block.shapes.begin()+std::ptrdiff_t(first),block.shapes.end());
 }
 
 // Vector inputs have already been transformed and indexed in WGS84.

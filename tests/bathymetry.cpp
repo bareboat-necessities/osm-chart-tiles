@@ -166,6 +166,26 @@ int main() {
         const auto approach=window(in,{0,0,.25,.25},rectangle({0,0,.25,.25}),4,Json{{"areas",true},{"contours",true}});
         check(!approach.shapes.empty());
         for(auto& s:approach.shapes) check(s.attributes.at("SCAMIN")=="200000");
+        // Every sample of this tile is deeper than 30 m. The first interval
+        // still starts at a listed level and the areas fill the whole tile.
+        const Box deep{0,0,1.25,1.25};
+        auto areas=[&](Json levels) {
+            in.meta["bands"][2]=std::move(levels);
+            return window(in,deep,rectangle(deep),3,Json{{"areas",true},{"contours",false}}).shapes;
+        };
+        double covered=0;
+        std::set<std::pair<std::string,std::string>> intervals;
+        for(auto& s:areas({10,20,40,50})) {
+            intervals.emplace(s.attributes.at("DRVAL1"),s.attributes.at("DRVAL2"));
+            for(auto& p:s.paths) for(size_t i=1;i<p.size();++i)
+                covered+=(double(p[i-1][0])*p[i][1]-double(p[i][0])*p[i-1][1])/2e14;
+        }
+        check(intervals==std::set<std::pair<std::string,std::string>>{{"20","40"},{"40","50"},{"50","12000"}});
+        check(std::abs(std::abs(covered)-1.25*1.25)<1e-4);
+        // Shoaler water than the first level stays unknown.
+        for(auto& s:areas({40,50})) check(s.attributes.at("DRVAL1")!="0");
+        // Without any contour the broader chart remains the better context.
+        check(areas({10,20}).empty());
     }
 
     // Project the same synthetic raster into Web Mercator. The small
