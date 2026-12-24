@@ -266,4 +266,26 @@
   <node id="19" version="1" lon="0.220110" lat="0.080050">
     <tag k="man_made" v="lighthouse" />
   </node>
+  <!-- A separate copy of the light named as the lighthouse adds nothing. -->
+  <node id="21" version="1" lon="0.020050" lat="0.040050">
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 21" />
+    <tag k="name" v="Named Lighthouse" />
+  </node>
+  <node id="1201" version="1" lon="0.020000" lat="0.040000" />
+  <node id="1202" version="1" lon="0.020100" lat="0.040000" />
+  <node id="1203" version="1" lon="0.020100" lat="0.040100" />
+  <node id="1204" version="1" lon="0.020000" lat="0.040100" />
+  <way id="21" version="1">
+    <nd ref="1201" /><nd ref="1202" /><nd ref="1203" /><nd ref="1204" /><nd ref="1201" />
+    <tag k="building" v="yes" />
+    <tag k="man_made" v="lighthouse" />
+    <tag k="seamark:type" v="light_minor" />
+    <tag k="seamark:light:character" v="Fl" />
+    <tag k="seamark:light:colour" v="white" />
+    <tag k="seamark:light:reference" v="A 21" />
+    <tag k="seamark:light:period" v="5" />
+  </way>
 </osm>

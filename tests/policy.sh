@@ -192,9 +192,9 @@ setup '[0,0,0.25,0.25]' -1 -1 1 0.125
 window lighthouses lighthouses
 rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
     ([.[]|select(.type=="Landmark")|.id|split("/")[0]]|sort)==
-      ["n1","n10","n11","n13","n15","n17","n18","n2","n3","n6","n7","n9","w12","w19","w20","w4","w5"] and
+      ["n1","n10","n11","n13","n15","n17","n18","n2","n3","n6","n7","n9","w12","w19","w20","w21","w4","w5"] and
     ([.[]|select(.type|startswith("Light"))|.id|split("/")[0]]|sort)==
-      ["n1","n12","n13","n15","n16","n17","n18","n2","n3","n6","w17","w18","w3"] and
+      ["n1","n12","n13","n15","n16","n17","n18","n2","n3","n6","w17","w18","w21","w3"] and
     a("n13/Landmark").featureName[0].name=="Wide Tower" and
     (a("n1/Landmark")|.featureName[0].name=="Twin Head" and (.["osea:inferred"]|index("featureName")) and
       .scaleMinimum>=349999) and
