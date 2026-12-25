@@ -45,7 +45,9 @@ jobs:
       - name: Check retained extracts from identical production plans
         id: retained
         # A replacement producer can reuse same-day verified bins immediately.
-        if: github.ref == 'refs/heads/main'
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (inputs.parent != '' || github.event_name == 'push' || github.event_name == 'schedule')
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
