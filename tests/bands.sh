@@ -336,8 +336,14 @@ for view in "--scale 350000" "--scale 5000 --features-only"; do
 done
 [[ $(stat -c%s "$sealed") -lt $(($(stat -c%s "$index") / 2)) ]]
 zstd -dcq "$sealed" | jq -e --slurpfile full "$index" '
-    (has("sourceRegions") or has("coverageEvidence")|not) and .generation==$full[0].generation and
+    (has("sourceRegions") or has("coverageEvidence") or has("progress")|not) and .generation==$full[0].generation and
     all(.assets[]; has("square") and (has("url")|not)) and all(.tiles[]; has("offset")|not)' >/dev/null
+# A client can tell an unfinished release from a whole region.
+mkdir "$root/partial"
+jq '.progress={complete:false,pending:["n3-e4"]}' "$index" > "$root/partial/catalog.json"
+seal "$root/partial/catalog.json" "$root/partial"
+"$charts" "$root/partial/charts.json.zst" --catalog-only
+zstd -dcq "$root/partial/charts.json.zst" | jq -e '.progress=={complete:false}' >/dev/null
 # Search and navigate without opening a chart.
 "$charts" "$sealed" --find "test sea" | jq -se '.[0].names[0]=="Test Sea" and .[0].type=="SeaAreaNamedWaterArea"' >/dev/null
 "$charts" "$sealed" --find "WEST li" --near 4 52 | jq -se 'length>0 and .[0].names[0]=="West Light" and .[0].object=="n8101" and .[0].type=="Landmark"' >/dev/null

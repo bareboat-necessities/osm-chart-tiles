@@ -48,6 +48,8 @@ void clientCatalog(const File &index, const File &out, const File &key) {
     if (record.contains(name)) cat[name] = record.at(name);
   for (const auto &[name, source] : record.value("sourceInventory", J::object()).items())
     if (source.contains("date")) cat["sourceDates"][name] = source.at("date");
+  // A client can use an unfinished release, but must not take it for a whole region.
+  if (!record.value("progress", J::object()).value("complete", true)) cat["progress"] = {{"complete", false}};
   cat["assets"] = J::object();
   for (const auto &[name, a] : record.at("assets").items()) {
     auto &slim = cat["assets"][name];

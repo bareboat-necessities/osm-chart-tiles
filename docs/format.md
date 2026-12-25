@@ -24,6 +24,7 @@ The files below are little endian. Coordinates are signed WGS84 longitude and la
 | `tiles` | One row for each slice |
 | `hydrography` | Header of each depth source by ID |
 | `attribution`, `generation`, `targetFC` | Credits, identity of the build and the feature catalogue it follows |
+| `progress` | `{"complete": false}` while a rebuild still has regions to publish, otherwise absent. The listed charts are usable in both cases |
 
 The address of a file is `releases.charts`, `square`, `/` and the file name. A tile row holds `id`, `pack`, `length`, `sha256`, `features` and, where they apply, `display` and `depth`. Slices lie back to back in row order, so the offset of a slice is the sum of the lengths before it in the same pack. `display` is present only when symbols reach past the bounds that the ID implies. `depth` holds `pack`, `offset`, `bytes`, `sha256` and `sources`, a list of `hydrography` IDs.
 
