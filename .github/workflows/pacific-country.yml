@@ -27,13 +27,9 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/native-packages
-      - run: bash tools/native-build.sh
+      - uses: ./.github/actions/native-tools
       - id: plan
-        run: |
-          bash tools/pacific.sh "$COUNTRY" plan
-          install -m755 build/osea-inspect public-inspect
-          install -m755 build/generator/osea-bathymetry .
+        run: bash tools/pacific.sh "$COUNTRY" plan
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.country }}-plan
@@ -43,6 +39,7 @@ jobs:
             osea-inspect
             public-inspect
             osea-bathymetry
+            runtime.tar.zst
           retention-days: 7
           overwrite: true
   route:

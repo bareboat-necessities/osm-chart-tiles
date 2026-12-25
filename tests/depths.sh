@@ -2,7 +2,7 @@
 # Release a catalog with surveys, models and shared depth files, in the order
 # of the European job.
 source tests/common.sh
-charts=$5 depths=$6
+charts=$5 depths=$6 models=$7
 setup '[4.01,52.01,4.49,52.24]' 3 51 4.2 53
 echo '{}' > "$OSEA_CONFIG/geography.json"
 window harbour harbour capital passage
@@ -32,6 +32,30 @@ text = json.dumps(catalog, sort_keys=True, separators=(",", ":"), ensure_ascii=F
 catalog["generation"] = hashlib.sha256((text+"\n").encode()).hexdigest()
 index.write_text(json.dumps(catalog, sort_keys=True, separators=(",", ":"), ensure_ascii=False)+"\n")
 PY
+# The number of processes must not change the depths. A failed one leaves the
+# catalog as it was.
+python3 - "$root" <<'PY'
+import json, math, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+rows = "\n".join(" ".join(str(-round(60+55*math.sin(x/9)*math.cos(y/7), 1)) for x in range(420)) for y in range(420))
+(root/"model.asc").write_text(f"ncols 420\nnrows 420\nxllcorner 3\nyllcorner 50\ncellsize {1/60!r}\nNODATA_value -32767\n{rows}\n")
+(root/"model.prj").write_text('GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]')
+sources = [dict(s, processingSha256="a"*64) for s in json.load(open("config/bathymetry.json"))
+           if s["dataset"] in ("gebco-2026-europe", "de-bsh-north-50m")]
+for workers in (1, 5):
+    for name, path in (("model", "model.asc"), ("absent", "absent.asc")):
+        (root/f"{name}-{workers}").write_text(json.dumps(dict(areas=True, contours=True, rebuild=[], refresh=False,
+            cache=str(root/f"blocks-{workers}"), workers=workers, sources=[dict(path=str(root/path), metadata=s) for s in sources])))
+PY
+for workers in 1 5; do
+    cp -r "$root/result" "$root/models-$workers"
+    reject "$models" "$root/models-$workers/catalog.json" < "$root/absent-$workers"
+    cmp "$index" "$root/models-$workers/catalog.json"
+    "$models" "$root/models-$workers/catalog.json" < "$root/model-$workers" > "$root/counts-$workers"
+done
+expect '.tiles>3 and .areas>0 and .contours>0' "$root/counts-1"
+cmp "$root/counts-1" "$root/counts-5"
+diff -r "$root/models-1" "$root/models-5"
 "$depths" "$index" tests/fixtures/he622-headers.json config/bathymetry.json
 source tools/release.sh
 source tests/mock-releases.sh

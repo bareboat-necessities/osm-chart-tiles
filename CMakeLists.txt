@@ -56,7 +56,7 @@ if(BUILD_TESTING AND OSEA_GENERATOR)
     add_test(NAME ${test} COMMAND bash ${PROJECT_SOURCE_DIR}/tests/${test}.sh
       $<TARGET_FILE:osea-translate> $<TARGET_FILE:osea-source-inspect>
       $<TARGET_FILE:reader-tests> $<TARGET_FILE:surface-fixture> $<TARGET_FILE:osea-inspect>
-      $<TARGET_FILE:depth-fixture>)
+      $<TARGET_FILE:depth-fixture> $<TARGET_FILE:osea-bathymetry>)
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
       ENVIRONMENT "OPENBLAS_NUM_THREADS=1")
   endforeach()

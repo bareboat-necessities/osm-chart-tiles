@@ -26,25 +26,6 @@ on:
       - generator/hydro_topology.hpp
       - config/australia/**
       - config/japan/**
-  pull_request:
-    paths:
-      - .github/workflows/pacific*.yml
-      - tools/pacific.sh
-      - generator/bands.*
-      - generator/translate.cpp
-      - generator/encode.cpp
-      - tools/sources.sh
-      - tools/nied-cache.sh
-      - tools/*depth*.py
-      - tools/bathymetry.py
-      - config/bathymetry.json
-      - generator/bathymetry.cpp
-      - include/osea/hydro.hpp
-      - generator/hydro_attach.hpp
-      - generator/hydro_raster.hpp
-      - generator/hydro_topology.hpp
-      - config/australia/**
-      - config/japan/**
   schedule:
     - cron: '37 6 * * 1'
     - cron: '37 6 * * 5'
@@ -52,8 +33,8 @@ permissions:
   contents: read
 concurrency:
   group: pacific-${{ github.ref }}
-  # Supersede read-only previews only. Never interrupt a production writer.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Never interrupt a production writer.
+  cancel-in-progress: false
 jobs:
   charts:
     strategy:

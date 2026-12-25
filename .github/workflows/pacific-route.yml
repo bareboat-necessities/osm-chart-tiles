@@ -44,16 +44,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.country }}-plan
-      - run: bash tools/native-runtime.sh
       # A refused runner can stay unreachable throughout the retry window.
       # Hand off just the missing extracts early. Keep the full final retry
       # budget and the normal transfer timeout for large, healthy downloads.
-      - name: Download the assigned extract
+      - name: Download the assigned extract and install the runtime
         id: download
         continue-on-error: ${{ !inputs.final_attempt }}
         env:
-          OSEA_FETCH_WINDOW: ${{ inputs.final_attempt && '900' || '120' }}
-        run: bash tools/pacific.sh "$COUNTRY" download "$SOURCE"
+          OSEA_FETCH_WINDOW: ${{ inputs.final_attempt && '900' || '60' }}
+        run: bash tools/with-runtime.sh bash tools/pacific.sh "$COUNTRY" download "$SOURCE"
       - name: Schedule a failed download on a fresh runner
         if: steps.download.outcome == 'failure'
         run: |

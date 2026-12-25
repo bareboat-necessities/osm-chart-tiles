@@ -8,3 +8,5 @@
 *.sqlite*
 __pycache__/
 node_modules/
+/runtime/
+/runtime.tar.zst

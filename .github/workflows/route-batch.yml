@@ -63,7 +63,7 @@ jobs:
           github-token: ${{ inputs.parent && github.token || '' }}
       - name: Select the tools for this architecture
         if: runner.arch == 'ARM64' && steps.retained.outputs.restored != 'true'
-        run: install -m 755 arm/osea-translate arm/osea-inspect .
+        run: install -m 755 arm/* .
       - name: Download the assigned PBF and install the runtime
         id: download
         if: steps.retained.outputs.restored != 'true'
