@@ -418,14 +418,16 @@ done
         [[ $status == "$code" && $(cat "$RUNNER_TEMP/out") == "inputs $code" ]]
     done
     # A killed command fails. It must not hold the job until its time limit.
+    # Its child process can appear a moment after the start.
+    child() { until pgrep -P "$(cat "$RUNNER_TEMP/background/pid")"; do sleep .05; done; }
     background start sleep 60
-    pkill -P "$(cat "$RUNNER_TEMP/background/pid")" sleep || true
+    kill "$(child)"
     status=0; background wait >/dev/null 2>&1 || status=$?
     [[ $status == 143 ]]
     background start sleep 60
     pid=$(cat "$RUNNER_TEMP/background/pid")
-    child=$(pgrep -P "$pid")
-    kill -9 "$pid"; kill "$child"
+    sleeper=$(child)
+    kill -9 "$pid"; kill "$sleeper"
     reject background wait
 )
 # The runtime is installed during the download. Either failure is reported.
