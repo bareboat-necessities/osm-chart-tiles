@@ -12,7 +12,7 @@ artifacts() {
         jq '[.[].artifacts[]|select(.expired==false)|{key:.name,value:{id,digest}}]|from_entries'
 }
 unpack() {
-    local item=$1 dest=$2 mode=$3 id digest tmp
+    local item=$1 dest=$2 mode=$3 id digest tmp name
     id=$(jq -er '.id|numbers' <<< "$item")
     digest=$(jq -er '.digest|select(test("^sha256:[a-f0-9]{64}$"))' <<< "$item")
     mkdir -p "$dest"
@@ -26,7 +26,9 @@ unpack() {
     if grep -Evq '^[a-zA-Z0-9_-][a-zA-Z0-9_.+-]*$' "$tmp/names"; then echo 'Unexpected archive member' >&2; return 1; fi
     if zipinfo -l "$tmp/artifact.zip" | grep -E '^l' >/dev/null; then echo 'Unexpected symlink' >&2; return 1; fi
     case $mode in
-        plan) unzip -pq "$tmp/artifact.zip" plan.json > "$dest/plan.json" ;;
+        plan) for name in plan.json regions.json routes.json; do
+            if grep -Fxq "$name" "$tmp/names"; then unzip -pq "$tmp/artifact.zip" "$name" > "$dest/$name"; fi
+        done ;;
         routed|chart)
             [[ $(sort -u "$tmp/names" | wc -l) == "$(wc -l < "$tmp/names")" ]]
             local -a selected=()
@@ -39,7 +41,6 @@ unpack() {
                     .jobs as $jobs | $members[] as $key | $jobs[$key].cells[] |
                     select(.[1]|index($src)) | "\($src).\(.[0][0]).\(.[0][1]).route.zst"
                 ' regions.json > "$tmp/bins"
-                if [[ -n ${5:-} ]]; then LC_ALL=C sort -u "$tmp/bins" > "$5"; fi
                 mapfile -t selected < <(grep -Fx -f "$tmp/bins" "$tmp/names")
                 # Producers from before the compressed journal can still be resumed.
                 local journal=$source.versions
@@ -48,7 +49,7 @@ unpack() {
             fi
             unzip -qq "$tmp/artifact.zip" "${selected[@]}" -d "$tmp/files"
             if [[ $mode == routed && $journal == *.zst ]]; then zstd -dq --rm "$tmp/files/$journal"; fi
-            local path name
+            local path
             for path in "$tmp/files"/*; do
                 name=${path##*/}
                 case $mode:$name in
@@ -229,45 +230,73 @@ producer_config() {
     git merge-base --is-ancestor "$revision" HEAD
     git restore --source="$revision" -- config
 }
-# Compare against the producer that built the retry's tools. A retry can
-# run on a newer main checkout while that production run is still active.
-restore_routed() {
-    local parent=$1 key=$2 revision run sha item plan=$PWD/plan.json
-    [[ $parent =~ ^[0-9]+$ && $key =~ ^[a-z0-9_-]+$ ]]
-    [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_REF == refs/heads/main ]]
-    jq -e --arg k "$key" '.pilot == null and (.sources[$k] | type == "string")' plan.json >/dev/null
-    revision=$(retry api "actions/runs/$parent" | trusted_producers | jq -er .head_sha)
-    producer_config "$revision"
-    api 'actions/workflows/coast.yml/runs?branch=main&status=completed&per_page=10' |
-        jq -c '.workflow_runs[]' | trusted_producers |
-        jq -r --argjson parent "$parent" 'select(.id < $parent) | [.id,.head_sha] | @tsv' > "$state/runs"
+# Everything that shapes a routed extract: the code, the map file, its place in
+# the source order, the padding and the assigned cells.
+route_code=(CMakeLists.txt generator/CMakeLists.txt generator/{routing,model,geometry}.cpp
+    generator/{buildings,native,source}.hpp include/osea/{identity,reader,vocabulary}.hpp)
+route_view() {
+    jq '. as $plan | .supplemental as $extra |
+        (reduce (.jobs[].cells[]) as [$cell,$names] ({}; reduce $names[] as $k (.; .[$k] += [$cell]))) as $cells |
+        .sourceOrder | to_entries | map(.key as $at | .value as $k | select($cells[$k]) |
+            {key:$k,value:[$plan.sources[$k],$at,$plan.routingFormat,$plan.policy.contextDegrees,($cells[$k]|sort),
+             (if $extra.name==$k then $extra.sha256 else null end)]}) | from_entries' "$1"
+}
+# Extracts routed by earlier builds on main can serve this plan, too. Even an
+# interrupted build is good, because it uploads only complete extracts.
+# GitHub keeps them for a week. Leave a day for this build. An hourly job
+# deletes interrupted builds after eight hours, so take only recent ones.
+find_routes() {
+    local wanted=$state/wanted run part sha
+    route_view regions.json > "$wanted"
+    echo '{}' > "$state/routes"
+    retry api 'actions/workflows/coast.yml/runs?branch=main&per_page=10' > "$state/producers"
+    jq -c '.workflow_runs[]' "$state/producers" | trusted_producers |
+        jq -r --argjson self "$GITHUB_RUN_ID" '
+            select(.id<$self and (.conclusion=="success" or (.updated_at|fromdate)>now-4*3600)) |
+            [.id,.head_sha]|@tsv' > "$state/runs"
+    # Separate runs recover the downloads that failed, with the same tools.
+    retry api 'actions/workflows/route.yml/runs?branch=main&event=workflow_dispatch&per_page=100' > "$state/recoveries"
     while read -r run sha; do
         [[ $run =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || continue
-        git merge-base --is-ancestor "$sha" "$revision" || continue
-        git diff --quiet "$sha" "$revision" -- generator/{routing,model,geometry,plan}.cpp generator/{pipeline,native}.hpp || continue
-        artifacts "$run" > "$state/list"
-        item=$(jq -c --arg k "pbf-$key" 'select(.plan) | .[$k] // empty' "$state/list")
-        [[ -n $item ]] || continue
-        unpack "$(jq -c .plan "$state/list")" "$state" plan
-        cmp -s plan.json "$state/plan.json" || continue
-        # Extract only the planned bins, journal and manifest, never tools.
-        MEMBERS=$(jq -c '.jobs | keys' regions.json)
-        unpack "$item" "$state/routed" routed "$key" "$state/bins" </dev/null
-        (
-            cd "$state/routed"
-            jq -er '.files | keys[]' "$key.json" | cmp - "$state/bins"
-            jq -er --arg k "$key" --slurpfile plan "$plan" '
-                select(.url==$plan[0].sources[$k] and (.sha256|test("^[0-9a-f]{64}$"))) |
-                select([.revisionSha256, (.files[] | select(.!=null))] | all(test("^[0-9a-f]{64}$"))) |
-                (.revisionSha256+"  "+$k+".versions"),
-                (.files | to_entries[] | select(.value!=null) | .value+"  "+.key)
-            ' "$key.json" | sha256sum --strict --status -c -
-        )
-        mv "$state/routed" routed
-        echo "Verified $key from matching Coastal Europe run $run"
-        echo 'restored=true' >> "$GITHUB_OUTPUT"
-        return
+        git merge-base --is-ancestor "$sha" HEAD || continue
+        git diff --quiet "$sha" HEAD -- "${route_code[@]}" || continue
+        echo '{}' > "$state/list"
+        while read -r part; do
+            retry list_artifacts "$part" > "$state/pages"
+            jq --argjson run "$part" --slurpfile list "$state/list" '[.[].artifacts[] |
+                select(.expired==false and (.expires_at|fromdate)>now+86400) |
+                {key:.name,value:{id,digest,expires_at,run:$run}}]|from_entries+$list[0]' "$state/pages" > "$state/next"
+            mv "$state/next" "$state/list"
+        done < <(echo "$run"; jq -r --arg repo "$repo" --arg run "$run" '.workflow_runs[]|select(.head_branch=="main" and
+            .head_repository.full_name==$repo and .display_title=="Route coastal extracts from "+$run)|.id' "$state/recoveries")
+        jq -e .plan "$state/list" >/dev/null || continue
+        rm -rf "$state/old"
+        unpack "$(jq -c .plan "$state/list")" "$state/old" plan </dev/null
+        [[ -s $state/old/regions.json ]] || continue
+        route_view "$state/old/regions.json" > "$state/view"
+        # That build may itself have used extracts of an older one.
+        [[ -s $state/old/routes.json ]] || echo '{}' > "$state/old/routes.json"
+        jq -n --slurpfile wanted "$wanted" --slurpfile view "$state/view" --slurpfile old "$state/old/routes.json" \
+            --slurpfile list "$state/list" --slurpfile routes "$state/routes" '
+            ($old[0]|with_entries(select((.value.expires_at|fromdate)>now+86400)))+$list[0] as $items |
+            [$wanted[0]|to_entries[]|.key as $k|select($view[0][$k]==.value)|("pbf-"+$k)|
+             select($items[.])|{key:.,value:$items[.]}] | from_entries+$routes[0]' > "$state/next"
+        mv "$state/next" "$state/routes"
+        if jq -e --slurpfile wanted "$wanted" 'length==($wanted[0]|length)' "$state/routes" >/dev/null; then break; fi
     done < "$state/runs"
+    mv "$state/routes" routes.json
+}
+# A resume can start days later. Forget extracts that no longer exist.
+present_routes() {
+    local run
+    echo '[]' > "$state/ids"
+    while read -r run; do
+        retry list_artifacts "$run" > "$state/pages" || continue
+        jq -s '.[0]+[.[1][].artifacts[]|select(.expired==false)|.id]' "$state/ids" "$state/pages" > "$state/ids.next"
+        mv "$state/ids.next" "$state/ids"
+    done < <(jq -r '[.[].run]|unique[]' "$1")
+    jq --slurpfile ids "$state/ids" '(reduce $ids[0][] as $i ({}; .[$i|tostring]=true)) as $have |
+        with_entries(select($have[.value.id|tostring])|.value|={id,digest})' "$1"
 }
 missing_inputs() {
     jq -r --slurpfile available "$2" '
@@ -295,8 +324,8 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
         producer_config "$REVISION"
         exit 0
     fi
-    if [[ $1 == restore-routed ]]; then
-        restore_routed "$PARENT" "$SOURCE"
+    if [[ $1 == find-routes ]]; then
+        find_routes
         exit 0
     fi
     if [[ $1 == retry-list ]]; then
