@@ -1,58 +1,206 @@
-# OSEA 6 scale charts
+# OSEA 7 scale charts
 
-Public catalogs use `tiles-<region>-catalog-v6/catalog.json` for `europe`, `australia` and `japan`. Australia and Japan require a v6 reader that recognizes their separate pack namespaces. Europe-only builds reject those catalogs. If rolling back the reader, deselect the Pacific catalogs first. Both `format` and `schema` must equal 6. The [band definitions](../README.md#what-is-available) specify exclusive lower display denominators in `above`. These community data are for evaluation only. All water is unsurveyed.
+Format 7 replaces format 6. A reader accepts one of them, and charts of one format cannot be mixed with the other. These community data are for evaluation only. All water is unsurveyed.
 
-## Physical charts and views
+The files below are little endian. Coordinates are signed WGS84 longitude and latitude in 1e-7 degree, called E7. The [test vectors](../tests/vectors/README.md) hold small charts with their decoded rows. The [C++ reader](../include/osea/reader.hpp) and the [TypeScript reader](../typescript/src/osea.ts) both decode them.
 
-A catalog row names one physical slice by `b<band>_<westE7>_<southE7>.osea`, aligned to the band grid. The row gives display reach, SHA-256, pack, offset, length and an array of thematic counts called `features`. Each immutable pack contains one physical group in one [15° square](#geographic-releases). In catalog order its slices must partition all bytes. The asset supplies the group, SHA-256, size and geographic URL.
+| File | Contents |
+|---|---|
+| `charts.json.zst` | Client catalog of one market |
+| `<sha256>.pack` | Slices of one scale group in one 15° square |
+| `<sha256>.depth` | Depth companions of one 15° square |
+| `<sha256>.names` | Search index of one 15° square |
+| `<sha256>.waterways` | Waterway graph of one 15° square |
 
-| Physical group | Feature counts in order | Logical views |
+## Catalog
+
+`charts.json.zst` in `tiles-<market>-catalog-v7` is the entry point for `europe`, `australia` and `japan`. The same release keeps every version as `<sha256>.charts.json.zst`. The file is one Zstandard frame of JSON. `format` and `schema` equal 7. The [band definitions](../README.md#what-is-available) give exclusive lower display denominators in `above`.
+
+| Field | Meaning |
+|---|---|
+| `releases.charts` | Start of the address of every file, up to the square |
+| `releases.catalog` | Address of the catalog release |
+| `assets` | Files by name with `sha256`, `bytes`, `square` and either `band` for a chart pack or `kind` for `names`, `waterways` and `depth` |
+| `tiles` | One row for each slice |
+| `hydrography` | Header of each depth source by ID |
+| `attribution`, `generation`, `targetFC` | Credits, identity of the build and the feature catalogue it follows |
+
+The address of a file is `releases.charts`, `square`, `/` and the file name. A tile row holds `id`, `pack`, `length`, `sha256`, `features` and, where they apply, `display` and `depth`. Slices lie back to back in row order, so the offset of a slice is the sum of the lengths before it in the same pack. `display` is present only when symbols reach past the bounds that the ID implies. `depth` holds `pack`, `offset`, `bytes`, `sha256` and `sources`, a list of `hydrography` IDs.
+
+A reader ignores fields and asset kinds it does not know. The generator keeps its own complete record as `catalog.json` beside this file. It holds the evidence for the build and is not meant for clients.
+
+### Signature
+
+A catalog can end with a Zstandard skippable frame that signs all bytes before it. Decoders skip the frame, so a reader that does not check signatures needs no change.
+
+| Offset | Bytes | Field |
 |---|---|---|
-| 1, 2 or 3 | One count | The corresponding broad band |
-| 4 | Two counts | Approach and Harbor, with Harbor extending to the closest zoom |
+| 0 | 4 | `5e 2a 4d 18`, a skippable frame |
+| 4 | 4 | Length 104 |
+| 8 | 8 | `OSEA`, then 1 as u32 |
+| 16 | 32 | Ed25519 public key |
+| 48 | 64 | Ed25519 signature |
 
-`Catalog::open` exposes logical IDs numbered 1–5. The local views of a cell share one pack slice and one digest. An extracted file uses the logical ID as its filename. Use `Catalog::query` for display selection. A zero denominator selects the finest available view with SCAMIN disabled. The [model](model.md#dense-waterfronts) explains the building and road selections. Policy 2 records deleted context once per physical slice as `omittedContext`. An absent count means zero.
+The catalog names the digest of every slice, index and depth companion, so its signature covers all of them. A client compares the public key with the keys it trusts before it uses the catalog. [`osea/signature.hpp`](../include/osea/signature.hpp) does this with OpenSSL. The publisher signs when the repository has the secret `OSEA_SIGNING_KEY`.
 
-The grids exclude their north and east edges. Europe covers `[-45,15,75,75]`, Australia `[90,-60,180,0]` and Japan `[120,15,165,60]`. The reader requires coveragePolicy 3. The publisher records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs. The private source index remains separate.
+### Geographic releases
 
-## Public header and directory
+For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the square. Write latitude, then longitude, as unsigned whole degrees after `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. Longitude −0.25° and latitude 50° give the release `tiles-europe-v7-n45-w15`. Sydney is in `tiles-australia-v7-s45-e150` and Tokyo in `tiles-japan-v7-n30-e135`. Each cell belongs to one square. Display reach does not change this.
 
-The 28-byte little-endian header `<4sHH4iI` contains OSEA, version 6, a bit mask with bit `band−1` for each supplied view and bit 8 for shared surface references, west/south/east/north bounds in E7 and the directory count. Each 48-byte entry uses `<BBHI4iIIIIII`. The first entry is the surface. Subsequent entries group at most 64 thematic records. The union of all views stores each block once.
+## Slices
 
-| Byte | Field |
+A slice is named `b<band>_<westE7>_<southE7>.osea` and aligned to the band grid. The grids exclude their north and east edges.
+
+| Scale group | Counts in `features` | Views |
+|---|---|---|
+| 1, 2 or 3 | One | Overview, General or Coastal |
+| 4 | Two | Approach and Harbor. Harbor extends to the closest zoom |
+
+### Header
+
+| Offset | Type | Field |
+|---|---|---|
+| 0 | 4 bytes | ASCII `OSEA` |
+| 4 | u16 | Version 7 |
+| 6 | u16 | Bit `band − 1` for each view, and bit 8 when objects refer to the shoreline of the surface |
+| 8 | 4 × i32 | West, south, east, north |
+| 24 | u32 | Number of blocks |
+| 28 | u32 | Compressed directory size |
+| 32 | u32 | Directory size |
+
+The compressed directory follows the header, then the blocks without gaps. Every compressed part of a slice is one Zstandard frame with a content size and checksum, made with the shared [32 KB dictionary](../schema/dictionary.zdict). The frame carries no dictionary ID, because the format allows only this one.
+
+### Directory
+
+The directory is a sequence of varints, one column after the other. A varint is unsigned LEB128 in its shortest form. Signed numbers use ZigZag: 0, −1, 1, −2 become 0, 1, 2, 3.
+
+| Column | Value for each block |
 |---|---|
-| 0, 1, 2 | Kind (surface 0 or thematic 1), view mask, uint16 row count |
-| 4 | SCAMIN for passage visibility, zero for surfaces |
-| 8 | Four signed E7 display bounds including symbol reach |
-| 24, 28, 32 | Byte offset within the slice, compressed and decoded block sizes |
-| 36, 40 | Compressed and decoded sizes of the core stream |
-| 44 | Original local SCAMIN, otherwise the effective SCAMIN for broad charts |
+| 1 | Number of objects |
+| 2 | Scale minimum for passage, zero for the surface |
+| 3 | Scale minimum minus the local scale minimum |
+| 4 | Mask of the layers in the block |
+| 5–8 | West, south, east and north of the display extent, each as a signed difference from the same side of the header |
+| 9–10 | Compressed and decoded size of the core frame |
+| 11–12 | Compressed and decoded size of the inspection frame |
 
-Every block contains two independent checksummed Zstandard streams. Both carry a definite-length CBOR root and their own local string pool. The core is `[6, strings, rows, approachMask]`. Supplementary inspection data are `[6, strings, rows]`. Both streams have the same row count and order. A caller can skip whole blocks using view, bounds, scale or section filters. Setting `Query::inspection` to false skips the second stream. Full verification reads both.
+Block 0 is the surface with land and water. Every other block holds at most 64 objects with one scale minimum. A reader skips blocks by scale, extent, layer and view. Approach leaves out blocks whose scale minimum is 65,000 or less. In both detail views a block shows at its local scale minimum when that reaches the lower limit of the next broader band, and otherwise at its scale minimum.
 
-The [vocabulary](../include/osea/vocabulary.hpp) assigns explicit unsigned IDs per domain. IDs are append-only. Encode a known symbol as a positive CBOR integer. For an unlisted spelling use `[0, index]` where the index identifies a string in this frame, starting at zero. Bare zero, invalid indices, unknown positive IDs, duplicate keys after expansion and duplicate numeric assignments are errors. The wire encoding is independent of the C++ enum layout. CBOR uses the shortest available unsigned integer encoding.
+The core frame draws and names the objects. The inspection frame adds the remaining source tags and the date of each object. A renderer never needs it.
 
-The standalone reader exports the [producer and product identities](../include/osea/identity.hpp) and the vocabulary domains. `Feature::classCode` and `Association::code` carry the typed IDs alongside the original text. Known spellings in a literal escape resolve to the same IDs. Future spellings remain `Literal` with their exact text. Consumers can use `vocabulary::spelling` for attribute and source keys. Catalog IDs are separate from wire codes.
+### Layers
 
-| Row position | Meaning |
+| Bit | Layer | Bit | Layer |
+|---|---|---|---|
+| 0 | other | 8 | recreation |
+| 1 | aids | 9 | live |
+| 2 | hazards | 10 | water |
+| 3 | rules | 11 | land |
+| 4 | routes | 12 | seabed |
+| 5 | structures | 13 | limits |
+| 6 | services | 14 | names |
+| 7 | safety | 15 | surface |
+
+Every class belongs to one layer in the [vocabulary](../schema/vocabulary.json). Blocks never mix a surface with objects. They can mix other layers, so a reader also filters objects.
+
+## Frames
+
+A frame is a list of columns. Each starts with `id * 2 + critical` and its length in bytes, both varints. IDs ascend. Empty columns are left out. A reader skips an unknown column when the critical bit is clear and rejects the frame when it is set. All columns below are critical.
+
+| ID | Column | Contents |
+|---|---|---|
+| 1 | Strings | Length and UTF-8 bytes of each string of this frame |
+| 2 | Identities | One head for each object |
+| 3 | Numbers | OSM number as a signed difference from the previous object of the same kind |
+| 4 | Classes | Class symbol |
+| 5 | Flags | Bit 0 when this fragment draws the symbol, plus twice the anchor form |
+| 6 | Anchors | Longitude and latitude for anchor form 2 |
+| 7 | Attribute counts | Number of attributes |
+| 8 | Attribute keys | Attribute symbols |
+| 9 | Attribute values | Typed values |
+| 10 | Tag counts | Number of source tags |
+| 11 | Tag keys | Source symbols |
+| 12 | Tag values | Coded or spelled values |
+| 13 | Links | Number of links, then each link |
+| 14 | Path heads | Number of paths and the head of each, first for the geometry, then for the real edges |
+| 15 | Runs | Repeated vertices |
+| 16, 17 | Longitude and latitude steps | One byte for each new vertex |
+| 18 | Step bits | Low bits of the steps |
+| 19 | Keep mask | Shoreline vertices that Approach keeps |
+| 20 | Times | Zero for no date, otherwise 1 plus the signed difference in Unix seconds |
+
+The inspection frame uses columns 1, 10, 11, 12 and 20. An object lists all its values together, so columns read in step with the objects.
+
+**Symbols.** The vocabulary numbers every known class, attribute, association and source key. The number is written as it is. Zero announces a name outside the vocabulary, and the index of its string follows. A reader that meets a number above its own table skips an attribute, a tag or a link. It delivers an object as `osea:Unknown-<number>`, since it can be a hazard.
+
+**Identities.** The head is `form * 4 + kind`. Kinds 0, 1 and 2 are an OSM node, way and relation, and column 3 holds the number. Form 0 ends the ID with `/` and the class, form 1 ends it after the number, and a higher form adds string `form − 2`. Kind 3 is the string `form` alone.
+
+**Links.** A link is an association symbol and a target. The target is an object of the same block as its row number plus 1, or 0, an identity head and the difference from the number of the object itself.
+
+**Values.** The low three bits of the first varint give the type. The rest is `n`.
+
+| Type | Value |
 |---|---|
-| 0 | Feature identity as described below |
-| 1 | Class symbol |
-| 2 | Flat alternating attribute symbols and typed values. Nested keys stay literal. Absent keys and explicit nulls are distinct. |
-| 3 | Flat alternating source symbols and coded values. OSM values retain their original spelling and script. |
-| 4 | Flat alternating association symbols and target IDs, preserving order |
-| 5–6 | E7 anchor pair or null, followed by the ownership boolean |
-| 7–8 | Geometry and real shoreline byte strings |
+| 0, 1 | The integer `n`, or `−1 − n` |
+| 2 | String `n` |
+| 3 | `n` values |
+| 4 | `n` pairs of an attribute symbol and a value |
+| 5 | False, true or null for `n` = 0, 1 or 2 |
+| 6 | An IEEE 754 double in the next eight bytes |
+| 7 | A signed varint divided by `10^n` |
 
-The core contains names, translations and seamark tags. Inspection rows are pairs of supplementary tags and UTC Unix seconds (unsigned integer or null). SCAMIN stays in the directory. No visibility explanation is stored.
+The scale minimum of an object comes from its block and is not repeated. A tag value is `index * 2 + 1` for a string, or `code * 2` for a value that the vocabulary lists under its key.
 
-Feature and association identities with an OSM prefix use `[4 × id + kind, suffixIndex]`. Kind 0 means node, 1 means way and 2 means relation. The suffix includes the slash before the class. Other identities use text. Revision numbers, input ordinals and relation membership stay in private working data.
+**Paths.** The head is `vertices * 8 + exact * 4 + kind`. Kind 0 is a point, 1 a line, 2 the outer ring of a polygon and 3 a hole of the ring before it. A ring leaves out its closing vertex. New vertices lie on a grid of 1000, 250, 100, 10 and 10 E7 units for bands 1 to 5. Points and anchors always use 10 units, which is 0.11 m. A path with the exact bit uses 1 unit.
 
-Each tag value is either a positive integer in the key's domain in `valueDomains()` or a negative integer equal to −1 minus its string pool index. Append values in order. The reader rejects invalid codes and preserves exact spelling for uncoded values, including names in any script. Duplicate keys after expansion are invalid.
+A line or ring alternates between new and repeated vertices. The first varint in column 15 says how many vertices remain after the new ones. If it is zero, the path is complete. Otherwise the next varint is `run * 4 + shared * 2 + reverse`, followed by the signed difference between the start of the run and the vertex after the previous run of the same kind. A run copies vertices from the new vertices of this frame or, with the shared bit, from those of the surface frame. This repeats until the path is complete. A run never refers to a run.
 
-Geometry uses unsigned LEB128. Each byte string starts with a path count. Each path begins with `4 × point count + kind`, using the kinds described below. Start each path at (0, 0). An even command gives twice the ZigZag longitude delta, followed by the ZigZag latitude delta. Append the resulting E7 point to the frame's literal table. An odd command gives twice a zero-based literal index plus one. The next integer is twice a run length plus a reverse bit. Copy at least two existing literals in that direction. Codes 0 and 1 instead select the tile's surface literal table in forward or reverse order, followed by the run length. These references are valid only in thematic blocks with header bit 8 set. Feature-only reads then decode the surface core once using the original coordinates before Approach filtering. No neighboring tile or other scale file is needed. Only literal points enter the table. The final copied coordinate becomes the next delta origin. Counts, closure, coordinate ranges, references and exact end positions are checked.
+A new vertex is a step from the last vertex in grid cells. Round a value to its cell with `floor((value + floor(grid / 2)) / grid)`. The first step of a frame starts at the southwest corner of the slice. The step is one byte for each axis. Below 16 the byte is the ZigZag number itself. Otherwise the number has `byte / 8 − 1` low bits in column 18, and `8 + byte % 8` above them. Column 18 is filled from its lowest bit, longitude before latitude.
 
-A nonempty surface mask contains one bit per original vertex, least significant bit first, in row order with geometry before real edges. A point path must retain its single vertex. Lines must retain both endpoints and polygon rings at least four vertices including the closing point. Verification checks the mask and the bounds of the original geometry before any simplification. Approach retains the marked vertices. Harbor uses the exact original E7 paths. The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area. An empty mask means every view uses the full surface. The producer round-trips the ordered full records before compression and verifies every view with the standalone reader before publishing the catalog last.
+**Keep mask.** The mask has one bit for each original vertex of the surface, lowest bit first, geometry before real edges. Approach keeps the marked vertices. Harbor uses all. An empty mask keeps everything.
+
+**Anchors.** Form 0 has no anchor, form 1 uses the first vertex, and form 2 adds signed steps of 10 units to the first vertex.
+
+## Vocabulary
+
+[`schema/vocabulary.json`](../schema/vocabulary.json) is the source of all numbers. [`tools/vocabulary.py`](../tools/vocabulary.py) writes the tables for C++ and TypeScript, and CI checks that they agree. Numbers are only ever added. The dictionary is fixed for format 7.
+
+## Indexes
+
+Both indexes start with a 20-byte header: ASCII `OSEI`, version 7 as u16, kind as u16, the west and south of the square as i32 and the decoded size as u32. One Zstandard frame without the dictionary follows. It holds columns as above, with these IDs. Positions are signed steps of 10 units.
+
+| ID | Names, kind 1 | Waterways, kind 2 |
+|---|---|---|
+| 1 | Strings | Strings |
+| 2 | Number of names of each place | Junction longitudes |
+| 3 | String of each name, as a signed step from the one after the last | Junction latitudes |
+| 4 | Class symbol | Rows of a class symbol, name index plus 1, flags and four limits |
+| 5 | Longitudes | First junction of each edge, as a signed step |
+| 6 | Latitudes | Second junction, as a signed step from the first |
+| 7 | Smallest scale that shows the place | Row in column 4 |
+| 8 | OSM kind, or 3 for none | Number of vertices between the junctions |
+| 9 | OSM number, as a signed step for each kind | Longitudes of these vertices |
+| 10 | | Latitudes |
+
+Limits are the largest draught, beam, height and length in centimetres, or zero when OpenStreetMap has none. Flag 1 is a lock and flag 2 a way that is disused or closed to boats. A route over these graphs is a planning aid. It knows nothing about depth, traffic or closures.
+
+## Validation and error handling
+
+Reject other versions, invalid references, bad lengths, counts that do not match and data left over in any column. Check the digest of a slice before it enters a cache. Digests find damage, and only the signature says who made the file.
+
+The C++ reader allows 32 MiB for a catalog, 128 MiB for a slice, 16,384 blocks and 192 MiB of decoded data in one read. A block may decode to 8 MiB and the surface to 16 MiB. The Zstandard window is limited to 8 MiB, a frame to 4 million vertices and one million other items. `Limits` sets tighter bounds. Violations raise exceptions. Cancellation can happen after some callbacks, so collect results first when they have to apply together.
+
+## Depth companions
+
+A detail cell can refer to depth areas and contours. Several cells of one square share a `.depth` file of at most 32 MiB, and a client downloads only the interval it needs. The blocks use the unchanged [OH6 codec](../include/osea/hydro.hpp). Each keeps the header of its source and never crosses a datum boundary. Approach and Harbor share a companion. Modeled companions are limited to 4 MiB for each cell and [checked against the depth policy](../tools/check-depth.py) before publication. The reader has no table of sources, so a new source needs no new reader.
+
+## Publishing
+
+The public grid covers `[-45,15,75,75]` for Europe, `[90,-60,180,0]` for Australia and `[120,15,165,60]` for Japan. The reader requires coveragePolicy 3. `catalog.json` records the working index hash in `sourceCatalogSHA256` and the interior quarter-degree inventory in `sourceRegions`. The first publication checks all 9,343 cells in the [frozen footprint](../config/coverage.json) from catalog SHA-256 `7f719d44f3e6b5c9e9a3fe56fe5bc4ab499746b00003ea72b60b94ce81df5fae`. Each key gives a quarter-degree latitude row, each pair an inclusive range of quarter-degree longitude columns. Later publications check the current inventory and require identical counts and display bounds for unchanged inputs.
+
+The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area on the vertex grid. If a surface fails on the grid, it stays exact. The generator decodes every slice with the public reader and compares all rows before it publishes the catalog last.
+
+The working format below is private to the generator. Its version, tags and packs did not change with format 7.
 
 ## Regional working format
 
@@ -66,9 +214,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 `available` indicates a built window. `empty-nautical` has a verified surface with zero nautical rows. `unbuilt` denotes regions deliberately omitted from the run. `unavailable` is the default outside configured samples. Failed regions produce an error report and cannot replace earlier verified cells. A pending region without earlier tiles is unavailable. None of these states certifies clear water.
 
-### Geographic releases
-
-The public scale catalog lists a release for every chart pack. For a tile with southwest corner `(west, south)`, use `15 * floor(south / 15)` and `15 * floor(west / 15)` for the area origin. Format latitude then longitude as unsigned whole degrees preceded by `n` or `s`, then `e` or `w`. Zero uses `n0` and `e0`. For example, longitude −0.25° and latitude 50° give `tiles-europe-v6-n45-w15`. Use `tiles-australia-v6-s45-e150` for Sydney and `tiles-japan-v6-n30-e135` for Tokyo. Each quarter-degree cell belongs to exactly one area. Display reach and worker grouping do not affect placement.
+### Working releases
 
 The generator reads its separate working index from `tiles-europe-build-v6/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v6-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v6-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 
@@ -151,18 +297,3 @@ Each tile carries four `seams` hashes named W, E, S and N. Each hashes five orde
 ## Regional transitions
 
 Read the ordered source IDs in `sourceOrder`. A new inland coverage plan appends entries, keeping existing ordinals. For a retained region the fields `mapping`, `bindingIndex` and `scamin` under its source record override the catalogue defaults until replacement. Input metadata and hashes in its `revisions` object override the corresponding source inventory entry. The geographic plan has separate inland and coastal index hashes.
-
-## Independent depth data
-
-A physical tile may carry a depth object with bytes, sha256 and the source
-and datum of a single origin. For a partitioned tile the sources object
-maps each contributing dataset ID to its native datum. Exactly one of those
-representations applies according to cardinality. The blocks retain individual
-headers and may never span a datum boundary. Each tile references one
-immutable SHA-256.depth.pack alongside its geographic pack. The existing OH6
-wire codec is unchanged. Band 4 shares its pack with the Harbor view.
-The generated reader rules limit each modeled source by region, digest,
-datum and band. Modeled companions are limited to 4 MiB per physical tile
-at catalog admission and verification. Survey packs retain the 128 MiB limit.
-Catalog hydrography records include processingSha256 and
-the reviewed source digest, separately from the OSM slice digest.

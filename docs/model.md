@@ -31,7 +31,7 @@ Water always has unknown depth. Each public band carries `UnsurveyedArea` indepe
 
 [The C++ mapping](../generator/model.cpp) uses a [versioned vocabulary and scale ladder](../config/translation.json). The attribute dictionary is a typed projection. Retained nautical sources keep all raw tags. Uncertain units, unknown enumeration strings, conditional restrictions and community depths remain available there. Reports count raw keys retained, standard or extension fields emitted, explicit unknowns, missing mandatory fields, excluded building keys and rejection reasons. These counters overlap. Source keys do not necessarily correspond one-to-one to output fields.
 
-Mapping policy 3 distinguishes unspecified moorings from positively identified buoys, piles, bollards and dolphins. A ferry stop alone cannot establish a ferry route. The translator counts direct, recognized keys for typed marks, lights, clearances, names, topmarks and contact records in `mappedSource`. The others count toward `unmappedPreserved`, which can include redundant tags. This is a conversion coverage metric. It cannot verify that a meaning has been translated correctly or that the source is complete.
+The mapping distinguishes unspecified moorings from positively identified buoys, piles, bollards and dolphins. A ferry stop alone cannot establish a ferry route. The translator counts direct, recognized keys for typed marks, lights, clearances, names, topmarks and contact records in `mappedSource`. The others count toward `unmappedPreserved`, which can include redundant tags. This is a conversion coverage metric. It cannot verify that a meaning has been translated correctly or that the source is complete.
 
 | Input evidence | Representation |
 |---|---|
@@ -69,7 +69,40 @@ Mapping policy 3 distinguishes unspecified moorings from positively identified b
 | Customs, tide or water level gauge, crane, tank or silo, sailing club, naval base, swimming area | Checkpoint 1, SignalStationWarning 12 or 15, Crane, SiloTank, SmallCraftFacility 2, HarbourFacility 6 and RestrictedArea 18 |
 | Depth contour or depth area from OpenSeaMap | DepthContour, DepthArea or DredgedArea with depths in metres when stated. The plotter converts them to the unit the user selects |
 | Older `seamark=buoy` with `buoy`, `buoy:colour`, `topmark:*` and `light:*` | The buoy class of the equivalent `seamark:*` tags |
-| Other nautical detail | Standard names where applicable, otherwise osea:Nautical, osea:Water, osea:Shoal or osea:Mooring. Unsupported information is inspectable. Navigation notices (`seamark:type=notice`) have no S-101 class. Woods are left out |
+| Other nautical detail | Standard names where applicable, otherwise osea:Nautical, osea:Water, osea:Shoal or osea:Mooring. Unsupported information is inspectable. Woods are left out |
+| Swept area | HighConfidenceDepthArea with depthRangeMinimumValue |
+| Tidal or wave machine, offshore well | Obstruction category 20 or 2 with its water level effect when stated |
+| Berth, mooring buoy, mooring area, lock, dock, gate, bridge | Largest draught and length, clearances, cargo, visitors and minimum depth where S-101 has an attribute for that class. Other limits stay in the extension attributes below |
+| `opening_hours` and `service_times` of a harbour, lock, bridge, gate, berth or service | ServiceHours beside ContactDetails, one for each season. Text the parser does not know stays as information text and `scheduleByDayOfWeek` is incomplete |
+| Lifeboat and rescue station | RescueStation with categoryOfRescueStation |
+| Seasonal ban, such as `access:conditional=no @ (Apr 1-Jul 31)` | A second RestrictedArea component `closure1` with periodicDateRange. The permanent rules stay on the first |
+
+### Objects without an S-101 class
+
+These extension classes hold objects that matter to a boat and have no class in the feature catalogue. The [vocabulary](../schema/vocabulary.json) gives each a layer.
+
+| Class | Source | Attributes |
+|---|---|---|
+| osea:NoticeMark | `seamark:type=notice`, `waterway=sign` | `osea:notice` lists each board with its category, function, system, impact, orientation, addition and text |
+| osea:TurningBasin | `waterway=turning_point`, `seamark:type=turning_basin` | `osea:maximumLength` |
+| osea:LiveData | Gauges, weather and wave stations, webcams | `osea:liveData` and the address of the feed in `onlineResource` |
+| osea:SafetyEquipment | Life rings, defibrillators, lifeguards, emergency phones | `osea:safetyEquipment` |
+| osea:CrewService | Shops, pharmacies, doctors, hospitals, cash machines, laundries, showers, chandlers, transport | `osea:service` |
+| osea:BoatCampsite | Camp sites and huts that boats or canoes may use | `osea:fee`, `osea:maximumStay` |
+| osea:WaterSportsArea | Water ski, kite, wind surf, jet ski and similar areas | `osea:waterSport` |
+| osea:DiveSite | `sport=scuba_diving` and dive spots | |
+| osea:PaddleAccess | Put-in and egress points | |
+| osea:Portage | `portage`, `canoe=portage` | |
+| osea:IceRoad | `ice_road` and winter roads over water | |
+
+DistanceMark carries `measuredDistanceValue` from `waterway=milestone` and distance marks. Crew services and defibrillators stay only within 400 m of a harbour, slipway, berth, boatyard, fuel dock or mooring, and hospitals within 1,500 m. The limits are in `landing` in the [mapping rules](../config/translation.json). Crew services and safety equipment appear from 1:8,000 and never take part in the density of marks.
+
+| Extension attribute | Meaning |
+|---|---|
+| `osea:maximumDraught`, `osea:maximumBeam`, `osea:maximumHeight`, `osea:maximumLength` | Largest vessel in metres for a river, canal, lock, gate, tunnel or harbour |
+| `osea:vesselSpeedLimit` | Speed limit of a waterway or harbour. S-101 has one only for certain areas |
+| `osea:mooringPermission` | Who may moor: visitor, guest, private, commercial, waiting and similar |
+| `osea:maximumStay`, `osea:fee` | Longest stay and whether it costs money |
 
 The extension namespace version is 1. `osea:incomplete` lists missing mandatory fields. `osea:coLocated` joins different components on the same object without claiming a standard relationship. `osea:inferred` lists attributes derived from the mark's other tags, its light or its IALA region instead of a direct tag. `osea:information` contains locally addressable contact records. Separate OSM entities linked only by proximity are never assumed to have a business relationship. The local OSM name becomes the default featureName with nameUsage 1. A distinct English spelling has nameUsage 2. Use the language of an unambiguous matching name tag or [ISO 639-2 und](https://loc.gov/standards/iso639-2/faq.html) when the language is undetermined. Other source spellings remain inspectable. Ordinary building footprints keep their restricted tag list. Clients should label owned features using the default feature name, including islands carried by named LandArea features. Surface fills have no feature names.
 
