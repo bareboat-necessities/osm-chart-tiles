@@ -401,7 +401,9 @@ rm "$root/download"
 (export -f fetch hash_file curl; root=$root OSEA_FETCH_WAIT=0 bash -euc 'fetch https://example.org/a "$1"' _ "$root/download")
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
-PYTHONDONTWRITEBYTECODE=1 python3 tests/extract-cache.py > "$root/extracts" 2>&1 || { cat "$root/extracts"; exit 1; }
+for test in extract-cache routed-inputs; do
+    PYTHONDONTWRITEBYTECODE=1 python3 "tests/$test.py" > "$root/$test" 2>&1 || { cat "$root/$test"; exit 1; }
+done
 # A background command outlives the step that starts it and keeps its status.
 (
     export RUNNER_TEMP=$root/background-test

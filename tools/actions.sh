@@ -324,6 +324,12 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     ' regions.json > "$state/inputs"
     jq -er 'keys[]' <<< "$ROUTED" > "$state/supplied"
     cmp "$state/inputs" "$state/supplied"
+    # Most regions need only a few cells of a large extract. Read just those.
+    if [[ -n ${GH_TOKEN:-} ]]; then
+        if python3 tools/routed-inputs.py regions.json routed; then exit 0; fi
+        echo '::warning::Could not read single cells. Downloading the complete extracts instead'
+        rm -rf routed
+    fi
     while read -r key; do
         item=$(jq -ce --arg k "$key" '.[$k]' <<< "$ROUTED")
         unpack "$item" routed routed "$key" </dev/null

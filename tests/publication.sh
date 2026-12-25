@@ -52,7 +52,7 @@ build original
         esac
     }
     export -f gh
-    unset state
+    unset state GH_TOKEN
     export MEMBERS='["west","east"]' ROUTED
     # Retry only failed downloads in this batch, even if outputs from
     # earlier attempts or unrelated sources are present on other pages.
@@ -178,7 +178,12 @@ build original
     echo '{"done":{},"gaps":{}}' > work
     ROUTED=$("$exe" ready regions.json available work 1 | jq -ce '.[0].artifacts')
     rm pages  # workers must never list the producer again
+    # A failure while reading single cells falls back to the complete archives.
+    python3() { [[ $1 == tools/routed-inputs.py ]]; mkdir "$3"; touch "$3/a.json"; return 1; }
+    export -f python3
+    export GH_TOKEN=fixture
     bash tools/actions.sh inputs
+    unset GH_TOKEN
     for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst b.json b.versions c.json c.versions; do
         cmp "$file" "routed/${file##*/}"
     done
