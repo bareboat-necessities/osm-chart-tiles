@@ -20,6 +20,7 @@ on:
       - tools/bathymetry.py
       - config/bathymetry.json
       - generator/bathymetry.cpp
+      - include/osea/hydro.hpp
       - generator/hydro_attach.hpp
       - generator/hydro_raster.hpp
       - generator/hydro_topology.hpp
@@ -38,6 +39,7 @@ on:
       - tools/bathymetry.py
       - config/bathymetry.json
       - generator/bathymetry.cpp
+      - include/osea/hydro.hpp
       - generator/hydro_attach.hpp
       - generator/hydro_raster.hpp
       - generator/hydro_topology.hpp

@@ -1,6 +1,6 @@
 # European depth supplements
 
-Use the same OH6 attachment builder, content-addressed cache, reader and release gate as the Pacific regions. Start with a fresh geography catalog and run the existing HE622 step first. From the repository root with GDAL Python bindings and the generator built, run
+Use the same OH7 attachment builder, content-addressed cache, reader and release gate as the Pacific regions. Start with a fresh geography catalog and run the existing HE622 step first. From the repository root with GDAL Python bindings and the generator built, run
 
 ```sh
 python3 tools/bathymetry.py europe catalog.json --exe build/generator/osea-bathymetry --cache cache

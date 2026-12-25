@@ -11,7 +11,7 @@ after removing the depth reference.
 | Geographic assets, unchanged bytes | 79,292,667 | 84,166,232 |
 | Baseline catalog bytes | 1,030,499 | 481,541 |
 | Supplemented catalog bytes | 1,093,585 | 506,320 |
-| Compressed OH6 bytes | 9,835,026 | 2,730,896 |
+| Compressed depth block bytes | 9,835,026 | 2,730,896 |
 | Baseline download bytes | 80,323,166 | 84,647,773 |
 | Supplemented download bytes | 90,221,278 | 87,403,448 |
 | Physical tiles with depth | 418 | 129 |
@@ -33,7 +33,7 @@ Generation timings precede the final E7 validity pass. Both regions started with
 469 cached blocks for Australia took 6.66 seconds and 150 cached blocks
 for Japan took 6.62 seconds. Each reproduced its catalog byte for byte.
 The final topology pass was replayed on the independently hashed
-intermediate OH6 blocks. All sizes, feature counts and BBN checks above
+intermediate depth blocks. All sizes, feature counts and BBN checks above
 refer to the corrected outputs. Rebuilding the polygons after quantization
 and checking OGR validity found 158 invalid rings in Japan and two in
 Australia before repair. After repair all 39,449 polygons passed.
@@ -53,7 +53,7 @@ establish a water area percentage or effective survey resolution.
 | Metadata and framing bytes | 314,415 | 104,170 |
 | Area marginal bytes | 8,909,585 | 2,481,122 |
 | Contour marginal bytes | 611,026 | 145,604 |
-| Uncompressed OH6 frame payload bytes | 18,689,088 | 5,500,402 |
+| Uncompressed depth frame payload bytes | 18,689,088 | 5,500,402 |
 | Traversed segments | 4,647,895 | 1,417,421 |
 | Unique undirected segments within blocks | 1,712,189 | 529,333 |
 

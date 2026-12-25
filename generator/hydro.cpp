@@ -72,7 +72,7 @@ int main(int argc,char** argv) try {
         auto save=[&](Block& block) {
             auto data=encode(block);
             check(decode(data)==block);
-            auto name=file.stem().string()+"-"+std::to_string(index++)+".oh6";
+            auto name=file.stem().string()+"-"+std::to_string(index++)+".oh7";
             std::ofstream out(fs::path(argv[2])/name,std::ios::binary);
             out.write(reinterpret_cast<const char*>(data.data()),data.size());
             out.close();

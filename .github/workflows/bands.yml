@@ -7,6 +7,7 @@ on:
     paths:
       - tools/bands.sh
       - generator/helgoland.cpp
+      - include/osea/hydro.hpp
       - generator/hydro_attach.hpp
       - generator/hydro_raster.hpp
       - generator/bathymetry.cpp
@@ -42,6 +43,7 @@ on:
       - .github/actions/native-packages/action.yml
       - tools/bands.sh
       - generator/helgoland.cpp
+      - include/osea/hydro.hpp
       - generator/hydro_attach.hpp
       - generator/hydro_raster.hpp
       - generator/bathymetry.cpp

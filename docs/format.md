@@ -1,6 +1,6 @@
 # OSEA 7 scale charts
 
-Format 7 replaces format 6. A reader accepts one of them, and charts of one format cannot be mixed with the other. These community data are for evaluation only. All water is unsurveyed.
+Readers, tools and depth blocks accept format 7 only. Earlier formats are not supported. These community data are for evaluation only. All water is unsurveyed.
 
 The files below are little endian. Coordinates are signed WGS84 longitude and latitude in 1e-7 degree, called E7. The [test vectors](../tests/vectors/README.md) hold small charts with their decoded rows. The [C++ reader](../include/osea/reader.hpp) and the [TypeScript reader](../typescript/src/osea.ts) both decode them.
 
@@ -193,7 +193,7 @@ The C++ reader allows 32 MiB for a catalog, 128 MiB for a slice, 16,384 blocks a
 
 ## Depth companions
 
-A detail cell can refer to depth areas and contours. Several cells of one square share a `.depth` file of at most 32 MiB, and a client downloads only the interval it needs. The blocks use the unchanged [OH6 codec](../include/osea/hydro.hpp). Each keeps the header of its source and never crosses a datum boundary. Approach and Harbor share a companion. Modeled companions are limited to 4 MiB for each cell and [checked against the depth policy](../tools/check-depth.py) before publication. The reader has no table of sources, so a new source needs no new reader.
+A detail cell can refer to depth areas and contours. Several cells of one square share a `.depth` file of at most 32 MiB, and a client downloads only the interval it needs. The blocks use the [OH7 codec](../include/osea/hydro.hpp). Each keeps the header of its source and never crosses a datum boundary. Approach and Harbor share a companion. Modeled companions are limited to 4 MiB for each cell and [checked against the depth policy](../tools/check-depth.py) before publication. The reader has no table of sources, so a new source needs no new reader.
 
 ## Publishing
 

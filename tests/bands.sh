@@ -258,18 +258,10 @@ check_bands "$state/active.json" "$index"
     reject check_bands "$root/extra.json" "$root/missing-parent.json"
     jq '.tiles[0].sha256="changed"' "$limited" > "$root/changed-slice.json"
     reject check_bands "$index" "$root/changed-slice.json"
-    jq '.coveragePolicy=2' "$index" > "$root/prior.json"
-    check_bands "$root/prior.json" "$limited"
     jq '.tiles[0].features[0]+=1' "$limited" > "$root/changed.json"
-    reject check_bands "$root/prior.json" "$root/changed.json"
-    jq '.coveragePolicy=1' "$index" > "$root/original.json"
-    check_bands "$root/original.json" "$limited"
+    reject check_bands "$index" "$root/changed.json"
     bash tools/coverage-report.sh "$limited" | jq -e '.coverage.expectedCells==1 and .coverage.missingExpectedCells==0'
     reject bash tools/coverage-report.sh "$index"
-    jq 'del(.passagePolicy)' "$root/original.json" > "$root/combined.json"
-    reject compare_bands "$root/combined.json" "$limited"
-    jq '.tiles[0].sha256="changed"' "$limited" > "$root/mutated.json"
-    reject check_bands "$root/original.json" "$root/mutated.json"
     check_bands "$state/active.json" "$limited"
     reject check_bands "$state/active.json" "$index"
     expect '.sourceCellCount==1 and (.sourceRegions|keys)==["40000000_520000000.osea"]' "$limited"
@@ -277,25 +269,13 @@ check_bands "$state/active.json" "$index"
         def broad: [.tiles[]|select(.id|startswith("b4_")|not)];
         broad==($full[0]|broad)' "$limited" >/dev/null
 )
-# The only permitted same-input shoreline change is the reviewed step up.
-jq '.basemap.levels.retired=.basemap.levels.low |
-    .broadSurface.levels=["retired","low","medium"] | del(.broadSurface.waterToleranceDegrees) |
-    .broadSurface.toleranceDegrees=[0.006,0.0015,0.00045] |
-    .generation="previous" | .tiles[0].sha256="previous"' "$index" > "$root/coarser"
-compare_bands "$root/coarser" "$index"
-reject compare_bands "$index" "$root/coarser"
-for change in '.tiles[-1].sha256="other"' '.tiles[0].depth={}' '.tiles[0].features[0]+=1' \
-              '.broadSurface.levels[2]="full"' '.broadSurface.toleranceDegrees[1]=0.1'; do
-    jq "$change" "$index" > "$root/wrong-surface"
-    reject check_bands "$root/coarser" "$root/wrong-surface"
-done
-# A band table change must preserve broad slices and both detail endpoints.
-jq '.bands[4].above=100 | .bands+=[{above:0}] |
-    (.tiles[]|select(.id|startswith("b4_")).features) |= [.[0],.[0],.[1]]' "$index" > "$root/other-table"
-compare_bands "$root/other-table" "$index"
+# The same input cannot change the shoreline source or the band table.
+jq '.broadSurface.levels[2]="full"' "$index" > "$root/other-surface"
+reject check_bands "$index" "$root/other-surface"
+reject compare_bands "$root/other-surface" "$index"
+jq '.bands[4].above=100' "$index" > "$root/other-table"
 reject check_bands "$index" "$root/other-table"
-jq '(.tiles[]|select(.id|startswith("b4_")).features[-1]) += 1' "$root/other-table" > "$root/more-detail"
-reject compare_bands "$root/more-detail" "$index"
+reject compare_bands "$root/other-table" "$index"
 jq 'del(.tiles[0])' "$index" > "$root/missing.json"
 reject check_bands "$state/active.json" "$root/missing.json"
 jq '.sourceCatalogSHA256="new" | del(.tiles[-1])' "$index" > "$root/lost-detail.json"
@@ -304,13 +284,13 @@ jq '.sourceCatalogSHA256="new" | .tiles += [{id:"b4_750000000_300000000.osea"}]'
 reject check_bands "$state/active.json" "$root/outside.json"
 jq '.tiles[0].features[0]+=1' "$index" > "$root/different.json"
 reject check_bands "$index" "$root/different.json"
-jq 'del(.passagePolicy)' "$index" > "$root/previous.json"
-check_bands "$root/previous.json" "$root/different.json"
-compare_bands "$root/previous.json" "$root/different.json" | grep -q "Passage policy updated"
-reject check_bands "$index" "$root/previous.json"
-jq 'del(.passagePolicy)' "$root/different.json" > "$root/more.json"
-reject check_bands "$root/more.json" "$index"
-reject compare_bands "$root/more.json" "$index"
+for change in 'del(.passagePolicy)' '.coveragePolicy=2' '.format=6'; do
+    jq "$change" "$index" > "$root/previous.json"
+    reject check_bands "$index" "$root/previous.json"
+    reject compare_bands "$root/previous.json" "$index"
+done
+jq '.format=6' "$index" > "$root/previous.json"
+reject public_inventory "$root/previous.json"
 jq 'del(.tiles[0])' "$root/work/catalog.json" > "$root/lost-source.json"
 reject check_coverage "$state/active.json" "$root/lost-source.json"
 (

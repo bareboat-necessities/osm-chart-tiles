@@ -90,7 +90,7 @@ int main(int argc,char** argv) try {
         throw std::runtime_error("usage: osea-hydro-tiles normalized catalog.json new-private-directory [--supplements-only]");
     std::vector<fs::path> files;
     for (auto& f : fs::directory_iterator(argv[1]))
-        if (f.path().extension()==".oh6") files.push_back(f.path());
+        if (f.path().extension()==".oh7") files.push_back(f.path());
     std::sort(files.begin(),files.end());
     auto input=fs::path(argv[2]), dest=fs::path(argv[3]);
     check(!files.empty() && fs::create_directory(dest));
