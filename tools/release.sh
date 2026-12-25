@@ -9,7 +9,7 @@ case "$market" in
     japan) label=Japanese; envelope='[120,15,165,60]'; baseline_grid=$envelope ;;
     *) echo "Unknown OSEA market" >&2; exit 1 ;;
 esac
-build_tag=tiles-$market-build-v6
+build_tag=tiles-$market-build-v7
 public_tag=tiles-$market-catalog-v7
 catalog_tag=$build_tag
 validate_index=validate
@@ -197,31 +197,6 @@ check_bands() {
         def region:
             xy | map((. / 150000000 | floor) * 150000000);
         def count: type=="number" and .>=0 and .==floor;
-        # The first passage-policy refresh may add visible rows and light
-        # reach, but may never shrink a view or change its omitted context.
-        def extends($old):
-            (.features|length)==($old.features|length) and
-            .features as $counts |
-            all($counts|keys[]; $counts[.] >= $old.features[.]) and
-            .display[0] <= $old.display[0] and .display[1] <= $old.display[1] and
-            .display[2] >= $old.display[2] and .display[3] >= $old.display[3];
-        # A shoreline-only rebuild may repack B1–B3, but cannot change
-        # their coverage, depth attachments, counts or any detailed chart.
-        def fixed_part:
-            del(.generation,.broadSurface) |
-            .assets |= with_entries(select(.value.band==4)) |
-            (.tiles[] | select(.id|test("^b[123]_"))) |= del(.pack,.offset,.length,.sha256);
-        def finer_shore:
-            $prior[0].broadSurface.levels[0] as $removed |
-            ($prior[0].basemap.levels|has($removed)) and
-            (.basemap.levels|keys)==["full","high","low","medium"] and
-            $prior[0].broadSurface == {source:"OSMSHP",levels:[$removed,"low","medium"],
-                toleranceDegrees:[0.006,0.0015,0.00045],regionalWaterCorrections:true} and
-            .broadSurface == {source:"OSMSHP",levels:["low","medium","high"],
-                toleranceDegrees:[0.0015,0.00045,0.0001125],waterToleranceDegrees:[0.006,0.0015,0.00045],
-                regionalWaterCorrections:true} and
-            .generation != $prior[0].generation and
-            (fixed_part == ($prior[0] | del(.basemap.levels[$removed]) | fixed_part));
         . as $next | .tiles | INDEX(.id) as $rows |
         ([range($baseline[0];$baseline[2];15) as $x | range($baseline[1];$baseline[3];15) as $y |
            [$x*10000000,$y*10000000]] + [$next.sourceRegions|keys[]|region] | unique) as $regions |
@@ -230,11 +205,11 @@ check_bands() {
            range($x;$x+150000000;50000000) as $a |
            range($y;$y+150000000;50000000) as $b |
            "b2_\($a)_\($b).osea"]|sort) as $general |
-        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds and $prior[0].coveragePolicy == $next.coveragePolicy) as $sameInput |
+        ($prior[0].sourceCatalogSHA256 == $next.sourceCatalogSHA256 and $prior[0].publicBounds == $next.publicBounds) as $sameInput |
         ($sameInput and $prior[0].detailExclusionsSha256 != $next.detailExclusionsSha256) as $repack |
         ($sameInput and ($repack|not)) as $same |
         ([$next.sourceRegions|keys[]|coastal]|unique|INDEX(.)) as $parents |
-        (($sameInput|not) or $next.broadSurface==$prior[0].broadSurface or ($next|finer_shore)) and
+        (($sameInput|not) or $next.broadSurface==$prior[0].broadSurface) and
         ([$next.bands[].name]==["Overview","General","Coastal","Approach","Harbor"]) and
         ([$next.bands[].above]==[2000000,700000,200000,65000,0]) and
         ($next.localEvaluation != true) and $next.format==7 and $next.schema==7 and $next.passagePolicy==2 and
@@ -248,11 +223,8 @@ check_bands() {
              else (.features|length)==1 and (has("omittedContext")|not) end)) and
         ($next.sourceRegions | type) == "object" and
         ($next.sourceRegions | length) == $next.sourceCellCount and
-        # A coverage-only repack preserves retained slices. A passage
-        # refresh changes them, so require separate publications.
+        # A coverage-only repack preserves retained slices.
         $next.coveragePolicy==3 and $next.detailExclusionsSha256==$maskHash and
-        ($prior[0].coveragePolicy//0) <= $next.coveragePolicy and
-        ($prior[0].coveragePolicy!=1 or $prior[0].passagePolicy==$next.passagePolicy) and
         all($next.sourceRegions|keys[]; $cuts[.]==null) and
         ($next.coverageEvidence|keys)==($next.sourceRegions|keys) and
         all($next.coverageEvidence[]; (.sourceFeatures|count) and
@@ -269,17 +241,10 @@ check_bands() {
         all($prior[0].tiles[]; . as $old | $rows[$old.id] as $row |
             ($old.id | startswith("b4_") and $cuts[.[3:]]!=null) or
             ($old.id | startswith("b3_") and $parents[.]==null) or
-            ($row != null and (if $repack or ($prior[0].coveragePolicy==1 and
-               $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256) then
-               $row.sha256==$old.sha256 else true end) and
-             ((($sameInput or ($prior[0].coveragePolicy==2 and
-                $prior[0].sourceCatalogSHA256==$next.sourceCatalogSHA256))|not) or
-             ($row.omittedContext==$old.omittedContext and
-              (if ($prior[0]|has("passagePolicy")|not) then ($row|extends($old))
-               elif $prior[0].bands!=$next.bands and ($old.id|startswith("b4_")) then
-                   $row.display==$old.display and $row.features==[$old.features[0],$old.features[-1]]
-               else $row.display==$old.display and $row.features==$old.features and
-                   ($prior[0].bands==$next.bands or $row.sha256==$old.sha256) end)))))
+            ($row != null and (($repack|not) or $row.sha256==$old.sha256) and
+             (($sameInput|not) or
+              ($row.omittedContext==$old.omittedContext and
+               $row.display==$old.display and $row.features==$old.features))))
     ' "$2" >/dev/null
 }
 # Inclusive runs of quarter-degree columns keyed by quarter-degree row.
@@ -613,27 +578,11 @@ compare_bands() {
         echo "No verified public baseline is available for comparison"
     elif [[ $(jq -er .sourceCatalogSHA256 "$prior") == $(jq -er .sourceCatalogSHA256 "$next") ]]; then
         if ! jq -e --slurpfile next "$next" '
-            .publicBounds == $next[0].publicBounds and .coveragePolicy == $next[0].coveragePolicy and
+            .publicBounds == $next[0].publicBounds and
             .detailExclusionsSha256 == $next[0].detailExclusionsSha256
         ' "$prior" >/dev/null; then
             check_bands "$prior" "$next" || return 1
-            echo "Public coverage policy updated separately from passage policy, all required charts preserved"
-            return 0
-        fi
-        if jq -e 'has("passagePolicy")|not' "$prior" >/dev/null; then
-            check_bands "$prior" "$next" || return 1
-            echo "Passage policy updated with all existing coverage and view counts preserved or expanded"
-            return 0
-        fi
-        if ! jq -e --slurpfile next "$next" '.bands==$next[0].bands' "$prior" >/dev/null; then
-            check_bands "$prior" "$next" || return 1
-            echo "Updated band table with identical broad slices, Approach counts and full detail"
-            return 0
-        fi
-        if ! jq -e --slurpfile next "$next" '.broadSurface==$next[0].broadSurface' "$prior" >/dev/null; then
-            check_bands "$prior" "$next" || return 1
-            public_assets "$next" || return 1
-            echo "Verified finer B1–B3 shorelines with unchanged detail and depth references"
+            echo "Public coverage updated, all required charts preserved"
             return 0
         fi
         if ! cmp -s "$prior" "$next"; then

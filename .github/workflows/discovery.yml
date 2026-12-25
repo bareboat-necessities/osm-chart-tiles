@@ -1,10 +1,6 @@
 name: Discover European waterways
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/v4-coverage]
-    paths:
-      - .github/workflows/discovery.yml
 permissions:
   contents: read
 concurrency:

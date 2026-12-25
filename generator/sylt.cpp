@@ -76,7 +76,7 @@ std::size_t measure(const std::vector<Sample>& rows,Json header,bool exact,std::
             check(c.pos==c.bytes.size());
         }
         if(!prefix.empty()) {
-            std::ofstream output(prefix+"-"+std::to_string(start)+".oh6",std::ios::binary);
+            std::ofstream output(prefix+"-"+std::to_string(start)+".oh7",std::ios::binary);
             output.write(reinterpret_cast<const char*>(payload.data()),payload.size());
             output.close();
             check(bool(output));

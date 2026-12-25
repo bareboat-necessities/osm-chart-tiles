@@ -90,7 +90,7 @@ int main(int argc,char**argv) try {
     const bool preview=argc==5 && std::string_view(argv[2])=="--preview";
     const bool attachBoth=preview || (argc==5 && std::string_view(argv[2])=="--attach");
     if(argc!=3 && !attachBoth)
-        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh6 | [--attach|--preview] catalog.json Sylt.tif)");
+        throw std::runtime_error("usage: osea-helgoland HE622.tif (destination.oh7 | [--attach|--preview] catalog.json Sylt.tif)");
     auto block=convert(argv[1],false);
     if (attachBoth) {
         Cells cells;

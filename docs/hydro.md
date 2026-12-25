@@ -29,7 +29,7 @@ Rijkswaterstaat exchange sets were acquired via https://www.vaarweginformatie.nl
 
 GDAL applied corrections across 81 base cells. Source-order delta streams required 5,545,735 bytes. Morton ordering required 4,887,387 bytes for 861,148 charted soundings (5.68 bytes each including block metadata). The initial geometry and coverage blocks required 96,632,666 bytes including 65,233 depth areas and 65,124 contours. Every block was decoded and compared against the normalized input. These are private engineering blocks. They exclude catalog costs and geographic retile overhead. FNC NL differs by 31 soundings and uses a different source snapshot. Total product compression cannot be inferred from these measurements.
 
-Each checksummed Zstandard frame contains OH, byte 6, length-prefixed CBOR source metadata, point count and three signed delta streams (E7 longitude, E7 latitude, depth in source increments). Integers use unsigned little-endian base 128 with ZigZag for negative deltas. Shapes carry CBOR attributes, packed path count and polygon bit, then counted vertex lists. Zero defines a new directed segment by endpoint delta. Code 1 continues a sequence of directed segment IDs within the path, incrementing forward or decrementing in reverse. Codes of 2 or more select a one-based segment index and reversal bit. Segment references are local to a block. No triangles are stored.
+Each checksummed Zstandard frame contains OH, byte 7, length-prefixed CBOR source metadata, point count and three signed delta streams (E7 longitude, E7 latitude, depth in source increments). Integers use unsigned little-endian base 128 with ZigZag for negative deltas. Shapes carry CBOR attributes, packed path count and polygon bit, then counted vertex lists. Zero defines a new directed segment by endpoint delta. Code 1 continues a sequence of directed segment IDs within the path, incrementing forward or decrementing in reverse. Codes of 2 or more select a one-based segment index and reversal bit. Segment references are local to a block. No triangles are stored.
 
 The original DSID, sounding datum code, depth multiplier, group attributes and survey metadata layers remain separate. Product dates are not survey dates. Survey linkage, coverage clipping, cross-cell deduplication and automated release clearance remain outstanding.
 
@@ -110,7 +110,7 @@ The source describes a June 6–20, 2023 cruise. Acquisition on 2026-12-21 yield
 
 ```sh
 curl -fL https://download.pangaea.de/dataset/972152/files/HE622_MBES_TiefeRinne_2m.tif -o he622.tif
-build/generator/osea-helgoland he622.tif /tmp/private-blocks/HE622.oh6
+build/generator/osea-helgoland he622.tif /tmp/private-blocks/HE622.oh7
 build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json with-helgoland
 ```
 
@@ -157,7 +157,7 @@ and derived blocks. Never check raw files into Git. Source order determines
 ownership within each band. The first reviewed footprint owns its overlap.
 Interior NoData remains unknown. The sampler uses an aligned halo, nearest
 neighbors and per-source levels. The GDAL line and polygon passes feed
-the same OH6 reversible edges and Zstandard stream. No points are generated.
+the same OH7 reversible edges and Zstandard stream. No points are generated.
 No vector shoreline mask or TID-based local confidence is applied yet.
 Small islands and mixed-source seams need visual review before release.
 

@@ -211,7 +211,7 @@ int main() {
         }
     check(westEnds.size()==2 && westEnds==eastEnds);
 
-    // Pre-generated contours use the same clipping and OH6 writer as DEMs.
+    // Pre-generated contours use the same clipping and OH7 writer as DEMs.
     auto driver=GetGDALDriverManager()->GetDriverByName("Memory");
     if(!driver) driver=GetGDALDriverManager()->GetDriverByName("MEM");
     Dataset vectors(driver->Create("",0,0,0,GDT_Unknown,nullptr));
