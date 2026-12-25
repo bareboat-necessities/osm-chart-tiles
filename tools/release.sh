@@ -9,7 +9,7 @@ case "$market" in
     japan) label=Japanese; envelope='[120,15,165,60]'; baseline_grid=$envelope ;;
     *) echo "Unknown OSEA market" >&2; exit 1 ;;
 esac
-build_tag=tiles-$market-build-v6
+build_tag=tiles-$market-build-v7
 public_tag=tiles-$market-catalog-v7
 catalog_tag=$build_tag
 validate_index=validate

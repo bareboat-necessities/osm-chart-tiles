@@ -201,7 +201,7 @@ The public grid covers `[-45,15,75,75]` for Europe, `[90,-60,180,0]` for Austral
 
 The generator simplifies land and water together, protects endpoints and seams, and checks ring validity, internal edge cancellation and total area on the vertex grid. If a surface fails on the grid, it stays exact. The generator decodes every slice with the public reader and compares all rows before it publishes the catalog last.
 
-The working format below is private to the generator. Its version, tags and packs did not change with format 7.
+The working format below is private to the generator and has its own version number.
 
 ## Regional working format
 
@@ -217,7 +217,7 @@ The UTF-8 JSON catalog includes format, schema, extensions, mapping and scamin v
 
 ### Working releases
 
-The generator reads its separate working index from `tiles-europe-build-v6/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v6-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v6-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
+The generator reads its separate working index from `tiles-europe-build-v7/catalog.json`. Source packs use 15° longitude strips. Both the working tile and its asset specify `https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v7-<longitude>/<sha256>.pack`. The example above uses `tiles-europe-build-v7-w15`. Writers target 32 MiB per pack, allowing a single larger tile up to 96 MiB. Source snapshots and preservation reports share the build index release. Installed files share a flat directory keyed by digest.
 
 ### Reuse across releases
 

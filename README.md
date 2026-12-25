@@ -173,7 +173,7 @@ Check the remaining work without downloading any packs. The plan uses the same d
 
 ```sh
 OSEA_GENERATOR_SHA256=$(bash tools/generator-digest.sh) "$OSEA_TRANSLATE" plan plan.json regions.json
-curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v6/catalog.json -o live.json
+curl -fsSL https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-europe-build-v7/catalog.json -o live.json
 "$OSEA_TRANSLATE" remaining regions.json live.json |
   jq '{regions, current: (.done|length), missingTiles, regionsWithGaps: (.gaps|length), priorityInputs, extracts: (.inputs|length)}'
 ```
@@ -203,7 +203,7 @@ For a repeat build, save the plan and each original PBF. Pass each saved PBF to 
 
 ## Regional working set
 
-The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v6`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v6-w15`. The build tags stay the same across public chart format revisions so a later run can resume work and build all five scale bands. Chart clients only need the public catalog and the geographic releases listed above.
+The generator stores its current source index, snapshots and preservation reports in `tiles-europe-build-v7`. It keeps the working packs in separate 15° longitude strips such as `tiles-europe-build-v7-w15`. A later run resumes from these releases and builds all five scale bands. If they do not exist yet, the next **Coastal Europe** run rebuilds every region. Chart clients only need the public catalog and the geographic releases listed above.
 
 Weekly production reads fresh extracts and resolves revisions across overlapping sources. Workers reuse verified cells when the padded geometry, tags, provenance, generator, configuration and build settings match. They regenerate changed cells and rebuild on missing or damaged cache entries. Separate worker caches last 15 days. Grouping changes can reduce reuse. The publisher still checks the entire snapshot and regenerates scale bands. Repeating the identical plan preserves verified progress. The [publisher](tools/release.sh) compares tile identities and digests, coverage, policy versions and chart metadata with the last verified catalog. If the chart is unchanged it performs **zero release uploads**. A different Git commit, download timestamp, source packaging or benchmark timing alone cannot trigger a release. Worker timings remain in Actions logs.
 
