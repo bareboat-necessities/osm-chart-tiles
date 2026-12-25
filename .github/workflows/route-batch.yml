@@ -18,6 +18,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: read
 
 jobs:
   source:
@@ -67,7 +68,12 @@ jobs:
         id: download
         if: steps.retained.outputs.restored != 'true'
         continue-on-error: ${{ inputs.attempt < 5 }}
-        run: bash tools/with-runtime.sh bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
+        env:
+          OSM_CACHE_TOKEN: ${{ github.token }}
+          # Geofabrik refuses some machines for a long time. Hand a missing
+          # extract to a fresh machine early and wait only on the last attempt.
+          OSEA_FETCH_WINDOW: ${{ inputs.attempt < 5 && '60' || '900' }}
+        run: bash tools/with-runtime.sh python3 tools/extract-cache.py fetch plan.json "$SOURCE" region.osm.pbf
       - name: Schedule only failed downloads on fresh runners
         if: always() && steps.download.outcome == 'failure'
         run: |
