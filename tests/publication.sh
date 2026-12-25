@@ -110,12 +110,6 @@ build original
     unrouted_inputs stopped partial > reported
     [[ $(jq -c 'keys' reported) == '["pbf-a","plan","retry-1-b","retry-1-c"]' ]]
     [[ $(retry_batch 2 stopped reported absent attempts) == '["b","c"]' ]]
-    # Two machines share five groups. No region or input gets lost.
-    jq -nc '[range(5) as $i | {key:"r\($i)",members:["r\($i)","s\($i)"],cells:(9-$i),
-        artifacts:{("p\($i)"):{id:$i},shared:{id:9}}}]' > groups
-    [[ $(deal 2 < groups | jq -c 'map(.key,.cells)') == '["r0",21,"r1",14]' ]]
-    [[ $(deal 2 < groups | jq -c '.[1]|.members,.artifacts') == $'["r1","s1","r3","s3"]\n{"p1":{"id":1},"shared":{"id":9},"p3":{"id":3}}' ]]
-    [[ $(deal 9 < groups) == "$(cat groups)" && $(deal 3 <<< '[]') == '[]' ]]
     mv originals pages
     state=$PWD
     # A detached retry may reuse all of a matching producer's bins and
@@ -176,7 +170,7 @@ build original
     jq -n --arg h "$(hash_file c.zip)" '{"pbf-c":{id:19,digest:("sha256:"+$h)}}' > retries
     available_inputs retries producer > available
     echo '{"done":{},"gaps":{}}' > work
-    ROUTED=$("$exe" ready regions.json available work 1 | jq -ce '.[0].artifacts')
+    ROUTED=$("$exe" ready regions.json available work 1 9 | jq -ce '.[0].artifacts')
     rm pages  # workers must never list the producer again
     # A failure while reading single cells falls back to the complete archives.
     python3() { [[ $1 == tools/routed-inputs.py ]]; mkdir "$3"; touch "$3/a.json"; return 1; }
@@ -394,7 +388,15 @@ jq '.jobs.north.inputs=["z"] | .jobs.east.inputs=["z"] | .sources.z="new"' "$pla
 "$exe" remaining "$root/new-plan" "$root/subset/catalog.json" > "$root/work"
 expect '.done=={} and .missingTiles==3 and .priorityInputs==1 and .inputs==["z","a"]' "$root/work"
 "$exe" remaining "$root/new-plan" "$root/first/catalog.json" > "$root/work"
-expect '.done=={} and .missingTiles==0 and .inputs==["a","z"]' "$root/work"
+expect '.done=={} and .missingTiles==0 and .inputs==["z","a"]' "$root/work"
+# Here the extract with the larger region came first. The cost of a region is
+# the size of its previous charts. The size of an extract counts as well.
+jq -e --slurpfile live "$root/first/catalog.json" '.costs==($live[0].tiles |
+    group_by(.region)|map({key:.[0].region[6:],value:(map(.length)|add)})|from_entries)' "$root/work" >/dev/null
+jq -cS 'del(.generation) | .sourceInventory={a:{bytes:1000000000},z:{bytes:900000000}}' "$root/first/catalog.json" > "$root/body"
+jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/sized"
+"$exe" remaining "$root/new-plan" "$root/sized" > "$root/work"
+expect '.inputs==["a","z"]' "$root/work"
 # Both sources of a two-cell gap precede an earlier one-cell gap. A
 # second gap depending on z breaks its tie with the other shared input.
 jq '.jobs.north.inputs=["y","z"] | .jobs.east.inputs=["a","z"] |

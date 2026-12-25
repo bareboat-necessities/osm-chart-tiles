@@ -86,15 +86,15 @@ collect() {
     done
 }
 launch() {
-    local free groups matrix='[]' run
+    local free members matrix='[]' run
     # GitHub starts about twenty jobs at once for all repositories of the
     # account. More workers would only wait.
     free=$((16-$(jq -s 'map(length)|add//0' "$state"/active/* /dev/null)))
     available_inputs "$state/recovered" "$listing" > "$state/available"
     # A dispatch holds at most 65,535 characters.
-    for groups in 6 4 3 2 1; do
+    for members in 48 24 12 6 3; do
         if (( free <= 0 )); then break; fi
-        matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$((free*groups))" | deal "$free")
+        matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$free" "$members")
         if (( ${#matrix} <= 48000 )); then break; fi
     done
     if [[ $matrix != '[]' ]]; then

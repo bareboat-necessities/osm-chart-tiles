@@ -193,15 +193,6 @@ unrouted_inputs() {
     jq --slurpfile work "$1" '. as $have |
         . + ([$work[0].inputs[] | select($have["pbf-"+.] == null) | {key:("retry-1-"+.),value:{}}] | from_entries)' "$2"
 }
-# Setting up a machine and waiting for one take longer than most regions.
-# Deal the ready groups, largest first, to a few machines. Each machine then
-# works through its hand.
-deal() {
-    jq -c --argjson machines "$1" '
-        . as $groups | length as $n | [range([$machines,$n] | min) as $i |
-        [$groups[range($i; $n; $machines)]] |
-        {key:.[0].key,members:(map(.members)|add),cells:(map(.cells)|add),artifacts:(map(.artifacts)|add)}]'
-}
 update_json() {
     local file=$1; shift
     jq "$@" "$file" > "$file.tmp"

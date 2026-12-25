@@ -48,19 +48,34 @@ jq 'del(.routingFormat)' "$plan" > "$root/unversioned"
 reject "$exe" regions "$root/unversioned" "$root/checked.json"
 jq '.sources|with_entries(.key="pbf-"+.key|.value={id:17,digest:"sha256:fixture"})' "$plan" > "$root/all"
 echo '{"done":{},"gaps":{}}' > "$root/none"
-"$exe" ready "$regional" "$root/all" "$root/none" 511 > "$root/groups"
-expect 'length<260 and ([.[].members[]]|unique|length)==511 and ([.[].cells]|add)==9447 and
-    all(.[];.cells<=72 and (.members|length)<=8)' "$root/groups"
+# One machine per region, then 16 machines share all of them evenly.
+"$exe" ready "$regional" "$root/all" "$root/none" 511 1 > "$root/hands"
+expect '([.[].members[]]|unique|length)==511 and ([.[].cells]|add)==9447' "$root/hands"
+"$exe" ready "$regional" "$root/all" "$root/none" 16 511 > "$root/hands"
+expect 'length==16 and ([.[].members[]]|unique|length)==([.[].members[]]|length) and
+    ([.[].cells]|add)>9400 and ([.[].cells]|max)<=591' "$root/hands"
 echo '{"pbf-malta":{"id":42,"digest":"x"}}' > "$root/one"
-"$exe" ready "$regional" "$root/one" "$root/none" 32 > "$root/groups"
-expect 'length==1 and .[0].artifacts=={malta:{id:42,digest:"x"}}' "$root/groups"
-# The only available slot goes to a two-cell gap ahead of a larger refresh.
+"$exe" ready "$regional" "$root/one" "$root/none" 32 48 > "$root/hands"
+expect 'length==1 and .[0].artifacts=={malta:{id:42,digest:"x"}}' "$root/hands"
+# The only free machine takes a two-cell gap ahead of a larger refresh.
 echo '{"jobs":{"refresh":{"inputs":["malta"],"cells":[1,2,3,4]},"gap":{"inputs":["malta"],"cells":[1,2]},"finished":{"inputs":["malta"],"cells":[1,2,3]}}}' > "$root/jobs"
 echo '{"done":{"finished":true},"gaps":{"gap":2}}' > "$root/work"
-"$exe" ready "$root/jobs" "$root/one" "$root/work" 1 > "$root/groups"
-expect 'length==1 and .[0].key=="gap" and .[0].members==["gap","refresh"]' "$root/groups"
-"$exe" ready "$root/jobs" "$root/one" "$root/work" 0 > "$root/groups"
-expect 'length==0' "$root/groups"
+"$exe" ready "$root/jobs" "$root/one" "$root/work" 1 48 > "$root/hands"
+expect 'length==1 and .[0].key=="gap" and .[0].members==["gap","refresh"]' "$root/hands"
+"$exe" ready "$root/jobs" "$root/one" "$root/work" 0 48 > "$root/hands"
+expect 'length==0' "$root/hands"
+# The size of the previous charts counts, not the number of cells. Nobody gets
+# more than a share of the work left, except for one region above that. A small
+# region joins the machine that reads its extract. The rest waits for a machine.
+jq -n '
+    def region($k): {inputs:[$k],cells:[[[0,0],[$k]]]};
+    {jobs:{city:region("a"),coast:region("b"),islet:region("a"),plain:region("b"),waits:region("c")}}' > "$root/jobs"
+echo '{"done":{},"gaps":{},"costs":{"city":400000000,"coast":80000000,"islet":1000000,"plain":70000000,"waits":9000000}}' > "$root/work"
+echo '{"pbf-a":{"id":1,"digest":"x"},"pbf-b":{"id":2,"digest":"y"}}' > "$root/two"
+"$exe" ready "$root/jobs" "$root/two" "$root/work" 2 48 > "$root/hands"
+expect 'map(.members)==[["city"],["coast","islet"]] and (.[1].artifacts|keys)==["a","b"]' "$root/hands"
+"$exe" ready "$root/jobs" "$root/two" "$root/work" 3 48 > "$root/hands"
+expect 'map(.members)==[["city"],["coast"],["plain","islet"]]' "$root/hands"
 # Discovery is deterministic and sparse. An Arctic seamark and an ordinary
 # stream must not create detail cells. The independent snapshot must preserve
 # all existing regional job names and source ordinals.
