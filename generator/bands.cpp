@@ -78,10 +78,10 @@ struct Pack {
   J &tiles;
   File out;
   unsigned band;
-  map<Box, SquareIndex> &indexes;
-  Box region;
-  Bytes data;
+  Box region{};
+  Bytes data{};
   J rows = J::array();
+  map<Box, SquareIndex> indexes{};
 
   void flush() {
     if (data.empty()) return;
@@ -211,42 +211,83 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
                            ".osea: " + e.what());
 }
 
-// Only the writer chooses pack boundaries. Allow workers to pass slow city
-// tiles, but stop assigning work at 128 MiB of ready data or eight tasks
-// per worker. Each active encoder may still produce one bounded slice.
-void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
-              const Geography &geography, PassageIndex &passage, const Muted &muted,
-              unsigned jobs, const set<Cell> &cuts) {
+// The charts of one band in this part.
+struct Stage {
   struct Task {
-    Box bounds;
+    Box region, bounds;
     const Group *cells;
   };
-  vector<Task> tasks;
-  for (const auto &[region, grid] : areas)
-    for (const auto &[box, cells] : grid)
-      tasks.push_back({box, &cells});
-  vector<std::optional<Slice>> ready(8 * jobs);
-  size_t buffered = 0;
+  Pack pack;
+  map<Box, Grid> areas{};
+  vector<Task> tasks{};
+  vector<std::optional<Slice>> ready{};
   size_t next = 0, written = 0;
+  double work = 0; // seconds of all workers together
+};
+
+// Workers share the charts of all bands. Broad charts come first, but each
+// one reads what the Coastal charts below it have found and waits for them.
+// Only the writer chooses pack boundaries. Allow workers to pass slow
+// city tiles, but stop assigning work at 128 MiB of ready data or eight tasks
+// of a band per worker. Each active encoder may still produce one bounded slice.
+void generate(vector<Stage> &stages, const SheetReader &sheet,
+              const Geography &geography, PassageIndex &passage, const Muted &muted,
+              unsigned jobs, const set<Cell> &cuts) {
+  map<Box, size_t> waiting; // unfinished Coastal charts below a broad chart
+  auto above = [](const Box &b) {
+    return std::array{parent(b, osea::bands[0].step), parent(b, osea::bands[1].step)};
+  };
+  size_t left = 0;
+  for (auto &stage : stages) {
+    for (const auto &[region, grid] : stage.areas)
+      for (const auto &[box, cells] : grid) {
+        stage.tasks.push_back({region, box, &cells});
+        if (stage.pack.band == 3)
+          for (auto &broad : above(box)) ++waiting[broad];
+      }
+    stage.ready.resize(8 * jobs);
+    left += stage.tasks.size();
+  }
+  const auto started = Clock::now();
+  size_t buffered = 0;
   std::mutex mutex;
   std::condition_variable_any changed;
   std::exception_ptr error;
+  auto pick = [&]() -> Stage * {
+    if (buffered >= (128u << 20)) return nullptr;
+    for (auto &stage : stages) {
+      if (stage.next == stage.tasks.size() || stage.next - stage.written >= stage.ready.size())
+        continue;
+      if (stage.pack.band <= 2)
+        if (auto it = waiting.find(stage.tasks[stage.next].bounds); it != waiting.end() && it->second)
+          continue;
+      return &stage;
+    }
+    return nullptr;
+  };
   auto worker = [&](std::stop_token stop) {
     try {
       for (;;) {
         std::unique_lock lock(mutex);
+        Stage *stage = nullptr;
         changed.wait(lock, stop, [&] {
-          return error || next == tasks.size() ||
-                 (next - written < ready.size() && buffered < (128u << 20));
+          return error || (stage = pick()) || std::ranges::all_of(stages, [](auto &s) {
+                   return s.next == s.tasks.size();
+                 });
         });
-        if (stop.stop_requested() || error || next == tasks.size()) return;
-        const auto i = next++;
+        if (stop.stop_requested() || error || !stage) return;
+        const auto i = stage->next++;
+        const auto &task = stage->tasks[i];
         lock.unlock();
-        auto slice = encodeTile(tasks[i].bounds, pack.band, *tasks[i].cells,
+        const auto begin = Clock::now();
+        auto slice = encodeTile(task.bounds, stage->pack.band, *task.cells,
                                 sheet, geography, passage, muted);
         lock.lock();
+        stage->work += seconds(begin);
+        if (stage->pack.band == 3)
+          for (auto &broad : above(task.bounds)) --waiting.at(broad);
         buffered += slice.bytes.size();
-        ready[i % ready.size()].emplace(std::move(slice));
+        stage->ready[i % stage->ready.size()].emplace(std::move(slice));
         changed.notify_all();
       }
     } catch (...) {
@@ -256,32 +297,43 @@ void generate(const map<Box, Grid> &areas, Pack &pack, const SheetReader &sheet,
     }
   };
   vector<std::jthread> workers;
-  for (size_t i = 0; i < std::min<size_t>(jobs, tasks.size()); ++i)
+  for (size_t i = 0; i < std::min<size_t>(jobs, left); ++i)
     workers.emplace_back(worker);
-  for (const auto &[region, grid] : areas) {
-    pack.region = region;
-    for (size_t i = 0; i < grid.size(); ++i) {
-      std::unique_lock lock(mutex);
-      auto &slot = ready[written % ready.size()];
-      changed.wait(lock, [&] { return error || slot.has_value(); });
-      if (error) std::rethrow_exception(error);
-      auto result = std::move(*slot);
-      buffered -= result.bytes.size();
-      slot.reset();
-      ++written;
-      lock.unlock();
-      changed.notify_all();
-      // The Coastal pass also populates the passage index used by the
-      // two broad bands. Suppress only the finished slice, so even at
-      // the new boundary every retained slice is byte-for-byte stable.
-      const auto &cells = *tasks[written - 1].cells;
-      if (pack.band != 3 ||
-          std::any_of(cells.begin(), cells.end(), [&](auto *cell) {
-            return !excluded(cuts, cell->bounds);
-          }))
-        pack.append(std::move(result));
+  for (; left; --left) {
+    std::unique_lock lock(mutex);
+    auto finished = [](const Stage &s) { return s.ready[s.written % s.ready.size()].has_value(); };
+    auto stage = stages.end();
+    changed.wait(lock, [&] {
+      return error || (stage = std::ranges::find_if(stages, finished)) != stages.end();
+    });
+    if (error) std::rethrow_exception(error);
+    auto &slot = stage->ready[stage->written % stage->ready.size()];
+    auto result = std::move(*slot);
+    const auto &task = stage->tasks[stage->written];
+    buffered -= result.bytes.size();
+    slot.reset();
+    const bool last = ++stage->written == stage->tasks.size();
+    lock.unlock();
+    changed.notify_all();
+    auto &pack = stage->pack;
+    if (pack.region != task.region) {
+      pack.flush();
+      pack.region = task.region;
     }
-    pack.flush();
+    // The Coastal pass also populates the passage index used by the
+    // two broad bands. Suppress only the finished slice, so even at
+    // the new boundary every retained slice is byte-for-byte stable.
+    if (pack.band != 3 ||
+        std::any_of(task.cells->begin(), task.cells->end(), [&](auto *cell) {
+          return !excluded(cuts, cell->bounds);
+        }))
+      pack.append(std::move(result));
+    if (last) {
+      pack.flush();
+      lock.lock();
+      std::cout << osea::bands[pack.band - 1].name << " charts ready after "
+                << seconds(started) << " s, " << stage->work << " s of work" << std::endl;
+    }
   }
 }
 void verifyPacks(const File &file) {
@@ -423,15 +475,13 @@ void publishBands(const File &src, const File &cache, const File &out,
   // each working cell, then release its index before opening the next one.
   std::array<J, 4> tables;
   static_assert(osea::bands[3].step == osea::bands[4].step);
-  // Index promotions during the existing Coastal scan. Broad bands can
-  // then skip local frames without discarding low-ranked route fragments.
-  // The final catalog is still assembled in band order.
+  // Index promotions during the Coastal scan. Broad bands can then skip
+  // local frames without discarding low-ranked route fragments.
   PassageIndex passage;
-  map<Box, SquareIndex> indexes;
-  for (unsigned band : {3u, 1u, 2u, 4u}) {
-    const auto begin = Clock::now();
+  vector<Stage> stages;
+  for (unsigned band : {1u, 2u, 3u, 4u}) {
     const auto &spec = osea::bands[band - 1];
-    map<Box, Grid> areas;
+    auto &areas = stages.emplace_back(Pack{cat, tables[band - 1], out, band}).areas;
     auto group = [&](Box b, const osea::Tile *tile) {
       auto region = parent(b, 15);
       if (!assigned.regions.contains(region)) return;
@@ -447,11 +497,13 @@ void publishBands(const File &src, const File &cache, const File &out,
             group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
       if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
-    Pack pack{cat, tables[band - 1], out, band, indexes, {}};
-    generate(areas, pack, sheet, geography, passage, muted, jobs, cuts);
-    std::cout << spec.name << " group encoded in "
-              << seconds(begin) << " s" << std::endl;
   }
+  generate(stages, sheet, geography, passage, muted, jobs, cuts);
+  // Harbor charts come last because they know the exact position of a name.
+  map<Box, SquareIndex> indexes;
+  for (unsigned band : {3u, 1u, 2u, 4u})
+    for (auto &[region, index] : stages[band - 1].pack.indexes)
+      indexes[region].merge(std::move(index));
   for (auto &[region, index] : indexes) index.write(cat, out, region);
   for (size_t i = 0; i < tables.size(); ++i) {
     std::cout << osea::bands[i].name << " " << tables[i].size() << " charts" << std::endl;

@@ -11,6 +11,7 @@ runs:
           osea-inspect
           public-inspect
           osea-bathymetry
+          osea-helgoland
           runtime.tar.zst
         key: native-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt', 'generator/**', 'src/**', 'include/**', 'examples/**', 'tools/native-*.sh', 'tools/ubuntu.sh', '.github/actions/native-*/action.yml') }}
     - if: steps.tools.outputs.cache-hit != 'true'
