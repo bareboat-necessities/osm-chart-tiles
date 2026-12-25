@@ -94,6 +94,8 @@ Json parseCatalog(const std::filesystem::path &path, const Limits &limits) {
     return true;
   });
 }
+// Interpolated depths of one cell are small. A larger file means a mistake.
+constexpr uint64_t modeledDepthLimit = 4u << 20;
 // One row may be served from a shared pack or from a file of its own.
 void readDepth(Tile &t, const Json &depth, const Json &headers, const Json &assets,
                const std::filesystem::path &dir, bool local) {
@@ -145,6 +147,7 @@ void readDepth(Tile &t, const Json &depth, const Json &headers, const Json &asse
     else if (t.depthDatum != datum) t.depthDatum = "mixed";
   }
   require(!surveyed || sources.size() == 1, "surveys cannot be mixed with models");
+  require(surveyed || t.depthBytes <= modeledDepthLimit, "modeled depth is too large");
 }
 } // namespace
 Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
