@@ -160,6 +160,8 @@ build original
         [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[18,42]}' ]]
         # The coordinator checks that the reused extracts still exist.
         [[ $(state=$scratch present_routes routes.json | jq -c 'map_values(keys)') == '{"pbf-a":["digest","id"],"pbf-b":["digest","id"]}' ]]
+        # It opens releases with the same state, which needs a folder "ids".
+        [[ ! -e $scratch/ids || -d $scratch/ids ]]
         jq '.[1].artifacts[0].expired=true' pages > next && mv next pages
         [[ $(state=$scratch present_routes routes.json | jq -c keys) == '["pbf-a"]' ]]
         # Another map file, more cells, another order or other padding differ.

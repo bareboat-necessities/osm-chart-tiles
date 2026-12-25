@@ -314,13 +314,13 @@ routes_day() {
 # A resume can start days later. Forget extracts that no longer exist.
 present_routes() {
     local run
-    echo '[]' > "$state/ids"
+    echo '[]' > "$state/present"
     while read -r run; do
         retry list_artifacts "$run" > "$state/pages" || continue
-        jq -s '.[0]+[.[1][].artifacts[]|select(.expired==false)|.id]' "$state/ids" "$state/pages" > "$state/ids.next"
-        mv "$state/ids.next" "$state/ids"
+        jq -s '.[0]+[.[1][].artifacts[]|select(.expired==false)|.id]' "$state/present" "$state/pages" > "$state/present.next"
+        mv "$state/present.next" "$state/present"
     done < <(jq -r '[.[].run]|unique[]' "$1")
-    jq --slurpfile ids "$state/ids" '(reduce $ids[0][] as $i ({}; .[$i|tostring]=true)) as $have |
+    jq --slurpfile ids "$state/present" '(reduce $ids[0][] as $i ({}; .[$i|tostring]=true)) as $have |
         with_entries(select($have[.value.id|tostring])|.value|={id,digest})' "$1"
 }
 missing_inputs() {
