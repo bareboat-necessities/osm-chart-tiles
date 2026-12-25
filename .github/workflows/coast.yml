@@ -157,8 +157,16 @@ jobs:
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
           if [[ -z "$PILOT" && "$PUBLISH" == true ]]; then
             env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
-            # Take the day whose extracts are all in the private cache.
-            python3 tools/extract-cache.py pin plan.json
+            # A change of the code alone keeps the map day of the last build.
+            # Otherwise take the day whose extracts are all in the private cache.
+            day=
+            if [[ $GITHUB_EVENT_NAME == push ]]; then day=$(bash tools/actions.sh routes-day) || day=; fi
+            if [[ -n $day ]]; then
+              echo "Keeping the map files of $day" | tee -a "$GITHUB_STEP_SUMMARY"
+              python3 tools/extract-cache.py move plan.json "$day"
+            else
+              python3 tools/extract-cache.py pin plan.json
+            fi
             ./osea-translate regions plan.json regions.json
             source tools/release.sh
             catalog=-

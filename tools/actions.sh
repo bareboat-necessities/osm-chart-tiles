@@ -18,7 +18,6 @@ unpack() {
     mkdir -p "$dest"
     tmp=$(mktemp -d "$state/unpack.XXXXXXXX")
     retry api "actions/artifacts/$id/zip" > "$tmp/artifact.zip"
-    rm -f "$state/retry.tmp"
     [[ sha256:$(hash_file "$tmp/artifact.zip") == "$digest" ]]
     # Materialize only regular flat files, never links, paths or programs.
     unzip -Z1 "$tmp/artifact.zip" > "$tmp/names"
@@ -245,46 +244,72 @@ route_view() {
 # interrupted build is good, because it uploads only complete extracts.
 # GitHub keeps them for a week. Leave a day for this build. An hourly job
 # deletes interrupted builds after eight hours, so take only recent ones.
-find_routes() {
-    local wanted=$state/wanted run part sha
-    route_view regions.json > "$wanted"
-    echo '{}' > "$state/routes"
+# Runs on main whose extracts were routed with this code, newest first.
+route_producers() {
+    local run sha
     retry api 'actions/workflows/coast.yml/runs?branch=main&per_page=10' > "$state/producers"
+    # Separate runs recover the downloads that failed, with the same tools.
+    retry api 'actions/workflows/route.yml/runs?branch=main&event=workflow_dispatch&per_page=100' > "$state/recoveries"
     jq -c '.workflow_runs[]' "$state/producers" | trusted_producers |
         jq -r --argjson self "$GITHUB_RUN_ID" '
             select(.id<$self and (.conclusion=="success" or (.updated_at|fromdate)>now-4*3600)) |
             [.id,.head_sha]|@tsv' > "$state/runs"
-    # Separate runs recover the downloads that failed, with the same tools.
-    retry api 'actions/workflows/route.yml/runs?branch=main&event=workflow_dispatch&per_page=100' > "$state/recoveries"
     while read -r run sha; do
         [[ $run =~ ^[0-9]+$ && $sha =~ ^[0-9a-f]{40}$ ]] || continue
         git merge-base --is-ancestor "$sha" HEAD || continue
         git diff --quiet "$sha" HEAD -- "${route_code[@]}" || continue
-        echo '{}' > "$state/list"
-        while read -r part; do
-            retry list_artifacts "$part" > "$state/pages"
-            jq --argjson run "$part" --slurpfile list "$state/list" '[.[].artifacts[] |
-                select(.expired==false and (.expires_at|fromdate)>now+86400) |
-                {key:.name,value:{id,digest,expires_at,run:$run}}]|from_entries+$list[0]' "$state/pages" > "$state/next"
-            mv "$state/next" "$state/list"
-        done < <(echo "$run"; jq -r --arg repo "$repo" --arg run "$run" '.workflow_runs[]|select(.head_branch=="main" and
-            .head_repository.full_name==$repo and .display_title=="Route coastal extracts from "+$run)|.id' "$state/recoveries")
-        jq -e .plan "$state/list" >/dev/null || continue
-        rm -rf "$state/old"
-        unpack "$(jq -c .plan "$state/list")" "$state/old" plan </dev/null
-        [[ -s $state/old/regions.json ]] || continue
-        route_view "$state/old/regions.json" > "$state/view"
-        # That build may itself have used extracts of an older one.
-        [[ -s $state/old/routes.json ]] || echo '{}' > "$state/old/routes.json"
-        jq -n --slurpfile wanted "$wanted" --slurpfile view "$state/view" --slurpfile old "$state/old/routes.json" \
-            --slurpfile list "$state/list" --slurpfile routes "$state/routes" '
-            ($old[0]|with_entries(select((.value.expires_at|fromdate)>now+86400)))+$list[0] as $items |
+        echo "$run"
+    done < "$state/runs"
+}
+# Write the extracts that a run routed or itself reused to $state/items, and
+# its plan to $state/old.
+routed_by() {
+    local run=$1 part
+    echo '{}' > "$state/list"
+    while read -r part; do
+        retry list_artifacts "$part" > "$state/pages"
+        jq --argjson run "$part" --slurpfile list "$state/list" '[.[].artifacts[] |
+            select(.expired==false and (.expires_at|fromdate)>now+86400) |
+            {key:.name,value:{id,digest,expires_at,run:$run}}]|from_entries+$list[0]' "$state/pages" > "$state/next"
+        mv "$state/next" "$state/list"
+    done < <(echo "$run"; jq -r --arg repo "$repo" --arg run "$run" '.workflow_runs[]|select(.head_branch=="main" and
+        .head_repository.full_name==$repo and .display_title=="Route coastal extracts from "+$run)|.id' "$state/recoveries")
+    jq -e .plan "$state/list" >/dev/null || return 1
+    rm -rf "$state/old"
+    unpack "$(jq -c .plan "$state/list")" "$state/old" plan </dev/null || return 1
+    [[ -s $state/old/regions.json ]] || return 1
+    [[ -s $state/old/routes.json ]] || echo '{}' > "$state/old/routes.json"
+    route_view "$state/old/regions.json" > "$state/view"
+    jq --slurpfile list "$state/list" \
+        'with_entries(select((.value.expires_at|fromdate)>now+86400))+$list[0]' "$state/old/routes.json" > "$state/items"
+}
+find_routes() {
+    local wanted=$state/wanted run
+    route_view regions.json > "$wanted"
+    echo '{}' > "$state/routes"
+    route_producers > "$state/usable"
+    while read -r run; do
+        routed_by "$run" || continue
+        jq --slurpfile wanted "$wanted" --slurpfile view "$state/view" --slurpfile routes "$state/routes" '. as $items |
             [$wanted[0]|to_entries[]|.key as $k|select($view[0][$k]==.value)|("pbf-"+$k)|
-             select($items[.])|{key:.,value:$items[.]}] | from_entries+$routes[0]' > "$state/next"
+             select($items[.])|{key:.,value:$items[.]}] | from_entries+$routes[0]' "$state/items" > "$state/next"
         mv "$state/next" "$state/routes"
         if jq -e --slurpfile wanted "$wanted" 'length==($wanted[0]|length)' "$state/routes" >/dev/null; then break; fi
-    done < "$state/runs"
+    done < "$state/usable"
     mv "$state/routes" routes.json
+}
+# Print the map day of the newest build that still has most of its extracts.
+# After a change of the code alone a plan for that day needs no new ones.
+routes_day() {
+    local run
+    route_producers > "$state/usable"
+    while read -r run; do
+        routed_by "$run" || continue
+        if jq -er --slurpfile view "$state/view" '. as $items | $view[0] | to_entries |
+            select((map(select($items["pbf-"+.key]))|length)*2 >= length) |
+            [.[].value[0] | capture("^https://download[.]geofabrik[.]de/.*-(?<day>[0-9]{6})[.]osm[.]pbf$").day] |
+            unique | select(length==1)[0]' "$state/items"; then return; fi
+    done < "$state/usable"
 }
 # A resume can start days later. Forget extracts that no longer exist.
 present_routes() {
@@ -326,6 +351,10 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
     fi
     if [[ $1 == find-routes ]]; then
         find_routes
+        exit 0
+    fi
+    if [[ $1 == routes-day ]]; then
+        routes_day
         exit 0
     fi
     if [[ $1 == retry-list ]]; then

@@ -195,8 +195,26 @@ build original
         run '.conclusion="cancelled" | .updated_at=(now-60|todate)'
         [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[18,42]}' ]]
         run .
+        # A plan after a change of the code alone keeps the map day of the last
+        # build, as long as at least half of its extracts remain.
+        dated() {
+            local url=https://download.geofabrik.de/europe
+            pack ".sources+={a:\"$url/a-$1.osm.pbf\",b:\"$url/b-$2.osm.pbf\"}"
+        }
+        day() { bash tools/actions.sh routes-day; }
+        dated 261223 261223
+        [[ $(day) == 261223 ]]
+        jq '.[1].artifacts[0].expired=true' pages > next && mv next pages
+        [[ $(day) == 261223 ]]
+        jq 'map(.artifacts|=map(select(.name=="plan")))' pages > next && mv next pages
+        [[ -z $(day) ]]
+        dated 261223 261224
+        [[ -z $(day) ]]
+        dated 261223 261223
         echo changed > generator/model.cpp
         git "${author[@]}" commit -qam changed
+        [[ -z $(day) ]]
+        pack .
         [[ $(found) == '{}' ]]
         mv initial pages
         mv members regions.json

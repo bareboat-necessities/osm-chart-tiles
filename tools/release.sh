@@ -40,28 +40,31 @@ await_quota() {
     done
 }
 # Requests to keep free before a batch of uploads. The three markets can
-# publish at the same time, and each batch holds up to 32 files.
-upload_reserve=150
+# publish at the same time, and Europe fills three releases at once. Each
+# batch holds up to 32 files.
+upload_reserve=200
 retry() {
-    local pause
+    local pause out=$state/retry.$BASHPID
     for pause in 2 6 12 0; do
-        if "$@" > "$state/retry.tmp"; then cat "$state/retry.tmp"; return 0; fi
+        if "$@" > "$out"; then cat "$out"; rm "$out"; return 0; fi
         await_quota 1
         sleep "$pause"
     done
+    rm "$out"
     return 1
 }
 # Only the coordinator writes. Cache each paginated inventory independently
 # and refresh just the tags changed by a batch.
 inventory() {
     local tag=$1 id
+    local list=$state/assets.$tag
     id=$(<"$state/ids/$tag")
     if ! retry api "releases/$id/assets?per_page=100" --paginate --slurp |
-        jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$state/assets.tmp"; then
+        jq -e 'add | map({key:.name,value:{id,size,digest,state}}) | from_entries' > "$list"; then
         echo "Could not read release inventory for $tag ($id)" >&2
         return 1
     fi
-    mv "$state/assets.tmp" "$state/assets/$tag"
+    mv "$list" "$state/assets/$tag"
 }
 release_notes() {
     local notices
@@ -92,6 +95,16 @@ open_release() {
     echo "$id" > "$state/ids/$tag"
     inventory "$tag"
 }
+# Read the inventories of all releases of $1 that are not known yet, eight at
+# a time. A release that does not exist is left to open_release.
+open_releases() (
+    while read -r tag; do
+        [[ ! -f $state/assets/$tag ]] || continue
+        while (( $(jobs -pr | wc -l) >= 8 )); do wait -n || true; done
+        open_release "$tag" read >/dev/null 2>&1 &
+    done < <(jq -r 'keys[]' "$1")
+    wait
+)
 matches() {
     jq -e --arg name "$2" --arg sha "$3" '.[$name]|.state=="uploaded" and .digest==("sha256:"+$sha)' "$state/assets/$1" >/dev/null
 }
@@ -154,6 +167,7 @@ missing() {
 }
 verify_inventory() {
     local refs=$1 tag
+    open_releases "$refs"
     while read -r tag; do
         open_release "$tag" read || return 1
         missing "$tag" "$refs" > "$state/missing" || return 1
@@ -466,10 +480,10 @@ publication_error() {
     echo "Publication failed at ${BASH_SOURCE[1]}:${BASH_LINENO[0]} in ${FUNCNAME[1]} ($1)" >&2
 }
 stage_release() {
-    local tag=$1 dir=$2 key
+    local tag=$1 dir=$2 key list=$state/missing.$1
     local -a pending=()
-    missing "$tag" "$state/next" > "$state/missing" || { publication_error "missing $tag"; return 1; }
-    [[ -s $state/missing ]] || return 0
+    missing "$tag" "$state/next" > "$list" || { publication_error "missing $tag"; return 1; }
+    [[ -s $list ]] || return 0
     while read -r key; do
         if [[ ! -f $dir/$key || $key != "$(hash_file "$dir/$key")".* ]]; then
             echo "Missing or invalid local file for $tag/$key" >&2
@@ -477,7 +491,7 @@ stage_release() {
         fi
         if jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then continue; fi
         pending+=("$dir/$key")
-    done < "$state/missing"
+    done < "$list"
     if [[ $catalog_tag == "$public_tag" ]]; then
         # gh resolves the release for each invocation. Share that lookup
         # across companions, then reconcile even a partially uploaded batch.
@@ -500,11 +514,24 @@ stage_release() {
         wait
     fi
     inventory "$tag" || { publication_error "inventory $tag"; return 1; }
-    missing "$tag" "$state/next" > "$state/missing" || { publication_error "missing $tag"; return 1; }
+    missing "$tag" "$state/next" > "$list" || { publication_error "missing $tag"; return 1; }
     while read -r key; do
         write_asset "$tag" "$dir/$key" || { publication_error "write_asset $tag/$key"; return 1; }
-    done < "$state/missing"
+    done < "$list"
 }
+# Fill the releases of all areas, three at a time. GitHub allows about 80 new
+# files a minute, and each release receives a few.
+stage_releases() (
+    rm -f "$state/failed"
+    while read -r tag; do
+        [[ $tag != "$catalog_tag" ]] || continue
+        while (( $(jobs -pr | wc -l) >= 3 )); do wait -n || true; done
+        [[ ! -e $state/failed ]] || break
+        { stage_release "$tag" "$1" || echo "$tag" >> "$state/failed"; } &
+    done < "$state/tags"
+    wait
+    [[ ! -e $state/failed ]] || { echo "Could not fill $(paste -sd' ' "$state/failed")" >&2; return 1; }
+)
 # A retried publisher may be holding a plan that a later run superseded.
 # Re-read the working pointer before committing even if uploads took time.
 require_current_input() {
@@ -629,16 +656,13 @@ publish_snapshot() {
     references "$next" "${client[@]}" > "$state/next"
     jq -r 'keys[]' "$state/next" > "$state/tags"
     echo "GitHub API requests left, reset time and hourly allowance: $(quota)" >&2
+    open_releases "$state/next"
     while read -r tag; do
         await_quota "$upload_reserve"
         open_release "$tag" create
         reserve "$tag"
     done < "$state/tags"
-    while read -r tag; do
-        if [[ $tag != "$catalog_tag" ]]; then
-            stage_release "$tag" "$dir" || { publication_error "stage_release $tag"; return 1; }
-        fi
-    done < "$state/tags"
+    stage_releases "$dir" || { publication_error "stage_releases"; return 1; }
     stage_release "$catalog_tag" "$dir" || { publication_error "stage_release $catalog_tag"; return 1; }
     verify_inventory "$state/next" || { publication_error "verify_inventory"; return 1; }
     if [[ -n ${2:-} ]]; then
