@@ -49,3 +49,14 @@ cairo=$(printf next | sha256sum | cut -d' ' -f1)
 TMPDIR=$root install_runtime bundle
 install_runtime absent
 [[ -e installed && -e direct ]]
+
+# A worker unpacks the libraries of the compiler instead of installing them.
+program=$(command -v jq)
+dpkg-query() { echo 'libgeos 1'; }
+TMPDIR=$root bundle_runtime "$program" bundle.tar.zst
+mkdir libraries
+zstd -dcq bundle.tar.zst | tar -C libraries -x
+[[ $(cat libraries/packages) == 'libgeos 1' ]]
+[[ -f $(echo libraries/libjq.so.*) && ! -L $(echo libraries/libjq.so.*) ]]
+if ls libraries | grep -E '^(libc|libm|ld-linux.*)\.so'; then exit 1; fi
+[[ $(LD_LIBRARY_PATH=libraries ldd "$program" | grep -c ' libraries/') == $(ls libraries/*.so* | wc -l) ]]

@@ -66,14 +66,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/native-packages
-      - run: bash tools/native-build.sh
+      - uses: ./.github/actions/native-tools
       - uses: actions/upload-artifact@v4
         with:
           name: arm-tools
           path: |
             osea-inspect
             osea-translate
+            runtime.tar.zst
           overwrite: true
           retention-days: 7
   plan:
@@ -93,13 +93,9 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - uses: ./.github/actions/native-packages
-      - name: Build once while preparing the shared surface cache
-        run: |
-          bash tools/sources.sh surface cache &
-          surface=$!
-          bash tools/native-build.sh
-          wait "$surface"
+      - uses: ./.github/actions/native-tools
+      - name: Prepare the shared surface cache
+        run: bash tools/sources.sh surface cache
       - id: plan
         name: Select shoreline cells and assign their owners
         env:
@@ -195,6 +191,7 @@ jobs:
             regions.json
             osea-inspect
             osea-translate
+            runtime.tar.zst
           overwrite: true
           retention-days: 7
 

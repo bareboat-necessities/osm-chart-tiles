@@ -16,9 +16,16 @@ else
     ubuntu_apt update -qq
     ubuntu_build_packages
 fi
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DOSEA_DEPTH_TEST_PYTHON=/usr/bin/python3
-cmake --build build --parallel 3
-install -m 755 build/generator/osea-translate .
+# "tools" compiles only what the chart jobs run.
+testing=ON targets=()
+if [[ ${1:-} == tools ]]; then
+    testing=OFF targets=(--target osea-translate osea-source-inspect osea-inspect osea-bathymetry)
+fi
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOSEA_GENERATOR=ON -DBUILD_TESTING=$testing -DOSEA_DEPTH_TEST_PYTHON=/usr/bin/python3
+cmake --build build --parallel "$(nproc)" "${targets[@]}"
+install -m 755 build/generator/{osea-translate,osea-bathymetry} .
 install -m 755 build/osea-source-inspect ./osea-inspect
+install -m 755 build/osea-inspect ./public-inspect
+bundle_runtime ./osea-translate runtime.tar.zst
 bash tools/check-native.sh ./osea-translate ./osea-inspect
 echo "OSEA_TRANSLATE=$PWD/osea-translate" >> "$GITHUB_ENV"

@@ -172,7 +172,7 @@ jobs:
             osea-bathymetry
             osea-inspect
             band-input/
-            runtime-debs/
+            runtime.tar.zst
           retention-days: 1
           overwrite: true
           if-no-files-found: error

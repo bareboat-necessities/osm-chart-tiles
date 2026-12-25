@@ -1,0 +1,22 @@
+name: Native tools
+description: Compile the tools once for each version of the code, with the libraries they need
+runs:
+  using: composite
+  steps:
+    - id: tools
+      uses: actions/cache@v4
+      with:
+        path: |
+          osea-translate
+          osea-inspect
+          public-inspect
+          osea-bathymetry
+          runtime.tar.zst
+        key: native-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('CMakeLists.txt', 'generator/**', 'src/**', 'include/**', 'examples/**', 'tools/native-*.sh', 'tools/ubuntu.sh', '.github/actions/native-*/action.yml') }}
+    - if: steps.tools.outputs.cache-hit != 'true'
+      uses: ./.github/actions/native-packages
+    - if: steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash tools/native-build.sh tools
+    - shell: bash
+      run: bash tools/native-runtime.sh tools

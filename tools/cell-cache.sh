@@ -7,7 +7,12 @@ version=$( {
         "$REVISION:config" "$REVISION:CMakeLists.txt"
     # A clean run of Coastal Europe has its own digest here.
     jq -r '.generatorSha256//empty' plan.json
-    dpkg-query -W 'libgeos*' 'libgdal*' 'libzstd*'
+    # Workers normally bring the libraries of the compiler with them.
+    if [[ -s runtime/packages ]]; then
+        cat runtime/packages
+    else
+        dpkg-query -W 'libgeos*' 'libgdal*' 'libzstd*'
+    fi
 } | sha256sum | cut -d' ' -f1)
 echo "OSEA_CELL_VERSION=$version" >> "$GITHUB_ENV"
 gh api -X GET "$repo/actions/artifacts" -f name="$CELL_ARTIFACT" -F per_page=20 \

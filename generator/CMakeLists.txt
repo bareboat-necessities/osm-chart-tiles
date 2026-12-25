@@ -12,6 +12,10 @@ add_executable(osea-translate shore_index.cpp plan.cpp packs.cpp bands.cpp index
 target_include_directories(osea-translate SYSTEM PRIVATE ${OSMIUM_INCLUDE} ${PROTOZERO_INCLUDE} ${GEOS_INCLUDE} ${GDAL_INCLUDE})
 target_link_libraries(osea-translate PRIVATE osea-source SQLite::SQLite3 Threads::Threads ZLIB::ZLIB EXPAT::EXPAT ${GEOS_C} ${GDAL} PkgConfig::ZSTD OpenSSL::Crypto)
 target_precompile_headers(osea-translate PRIVATE native.hpp)
+# Workers unpack the libraries beside the translator. RPATH, unlike RUNPATH,
+# also serves the libraries that these need themselves.
+set_target_properties(osea-translate PROPERTIES BUILD_RPATH "$ORIGIN/runtime")
+target_link_options(osea-translate PRIVATE LINKER:--disable-new-dtags)
 install(TARGETS osea-translate)
 find_path(CAIRO_INCLUDE cairo.h PATH_SUFFIXES cairo REQUIRED)
 find_library(CAIRO cairo REQUIRED)
