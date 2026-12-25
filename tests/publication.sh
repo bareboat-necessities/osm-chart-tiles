@@ -23,7 +23,9 @@ build original
     ln -s "$PWD/tools" "$root/worker/"
     cd "$root/worker"
     echo unrelated > a.9.9.route.zst
-    zip -q -j a.zip a.9.9.route.zst "$root/a.json" "$root/a.versions" "$root/"*.route.zst
+    # New producers compress the journal. The other two sources are older.
+    zstd -q "$root/a.versions" -o a.versions.zst
+    zip -q -j -0 a.zip a.9.9.route.zst "$root/a.json" a.versions.zst "$root/"*.route.zst
     for k in b c; do
         echo '{}' > "$k.json"
         touch "$k.versions"
@@ -146,8 +148,8 @@ build original
         mv routed recovered
         rm restored
         cp a.zip clean.zip
-        echo damaged > a.versions
-        zip -q a.zip a.versions
+        echo damaged | zstd -qf -o a.versions.zst
+        zip -q a.zip a.versions.zst
         jq --arg h "$(hash_file a.zip)" '(.[0].artifacts[] | select(.id==17)).digest="sha256:"+$h' pages > new
         mv pages valid
         mv new pages

@@ -288,6 +288,7 @@ jobs:
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
             bash tools/sources.sh surface cache
           fi
+          zstd -dq --rm routed/*.versions.zst
           ./osea-translate build plan.json ${{ matrix.id }} cache routed out 4
       - if: always()
         uses: actions/upload-artifact@v4
