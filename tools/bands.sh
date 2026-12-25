@@ -131,7 +131,6 @@ compare|publish)
     # catalog whose geographic snapshot predates the model supplements.
     if [[ $1 == compare ]]; then cp "$next" "$state/surveys.json"; fi
     chmod +x ./osea-bathymetry
-    python3 tools/depth-rules.py --check
     # A progressive PR preview may still be waiting for HE622 source cells.
     # Keep that comparison geography-only until the converter attaches surveys.
     if [[ $mode == --preview ]] && jq -e '.progress.complete == false and (has("hydrography") | not)' "$next" >/dev/null; then

@@ -85,7 +85,7 @@ struct Pack {
     save(out / name, data);
     manifest["assets"][name] = {{"band", band}, {"sha256", digest},
                                 {"bytes", data.size()},
-                                {"url", osea::packUrl(region, name)}};
+                                {"url", str(manifest.at("releases"), "charts") + osea::packSquare(region) + "/" + name}};
     for (auto &row : rows) {
       row["pack"] = name;
       tiles.push_back(std::move(row));
@@ -137,7 +137,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
     }
     blocks.insert(blocks.begin(),
                   surfaceBlock(land.get(), b, id, 0, 6, false, nullptr,
-                               original.get(), banks));
+                               original.get(), banks, osea::bands[band - 1].grid));
   }
   if (band <= 2)
     regionalNames(cells, b, band, geography, passage, muted, blocks);
@@ -152,12 +152,16 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   Box display = b;
   size_t raw = 0, omitted = 0;
   osea::source::Shoreline shore;
+  const auto place = [&](vector<osea::Feature> &rows, const Block &block) {
+    block.layers = osea::source::layerMask(rows);
+    return placeBlock(rows, block, b, band == 4);
+  };
   for (auto &block : blocks) {
     expand(display, block.bounds);
+    block.grid = osea::bands[band - 1].grid;
+    block.origin = {e7(b[0]), e7(b[1])};
     unsigned kept;
-    auto frame =
-        osea::source::publicFrame(block, selection.omitted, kept,
-                                  band == 4 ? approachMask : nullptr, &shore);
+    auto frame = osea::source::publicFrame(block, selection.omitted, kept, place, &shore);
     omitted += block.count - kept;
     block.count = kept;
     if (!kept)
@@ -174,20 +178,19 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
         counts[view - band] += kept;
     }
     check(block.lod, "unreferenced public block");
-    auto extra = compress(frame.inspection, 9);
-    block.compressed = compress(frame.core, 12);
+    auto extra = osea::source::compressFrame(frame.inspection, 19);
+    block.compressed = osea::source::compressFrame(frame.core, 19, frame.cuts);
     block.coreBytes = block.compressed.size();
     block.coreRaw = frame.core.size();
+    block.infoRaw = frame.inspection.size();
+    raw += block.coreRaw + block.infoRaw;
     block.compressed.insert(block.compressed.end(), extra.begin(),
                             extra.end());
-    block.size = frame.core.size() + frame.inspection.size();
     check(block.compressed.size() <= osea::Limits{}.blockBytes,
           "oversize compressed frame");
   }
   std::erase_if(blocks, [](auto &block) { return !block.count; });
-  auto bytes = encodeSections(b, blocks, views, raw);
-  if (shore.used)
-    bytes[7] |= 1;
+  auto bytes = encodeChart(b, blocks, views, shore.used);
   check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
             blocks.size() <= osea::Limits{}.maxBlocks,
         "oversize " + id);
@@ -345,8 +348,10 @@ void publishBands(const File &src, const File &cache, const File &out,
   });
   check(!input.tiles.empty(), "no working cells inside the public grid");
   fs::create_directories(out);
-  J cat = {{"format", 6},
-           {"schema", 6},
+  J cat = {{"format", 7},
+           {"schema", 7},
+           {"releases", {{"charts", releaseUrl("tiles-" + market() + "-v7-")},
+                         {"catalog", releaseUrl("tiles-" + market() + "-catalog-v7/")}}},
            {"publicBounds", scope},
            {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)},

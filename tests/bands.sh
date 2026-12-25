@@ -190,7 +190,7 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
   .coveragePolicy==3 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
-expect '.format==6 and .schema==6 and all(.assets[]; .url|contains("tiles-europe-v6-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
+expect '.format==7 and .schema==7 and all(.assets[]; .url|contains("tiles-europe-v7-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
   ([.assets[].band]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
@@ -336,7 +336,7 @@ publish_snapshot "$root/result"
     root=$root/companions
     mkdir -p "$root/files"
     source tests/mock-releases.sh
-    tag=tiles-europe-v6-n45-e0
+    tag=tiles-europe-v7-n45-e0
     open_release "$tag" create
     for n in {1..35}; do
         printf '%s' "$n" > "$root/sample"
@@ -414,7 +414,7 @@ publish_snapshot "$root/result"
     mkdir -p "$root/files"
     source tests/mock-releases.sh
     market=australia
-    tag=tiles-australia-v6-s45-e150
+    tag=tiles-australia-v7-s45-e150
     open_release "$tag" create
     for n in {1..100}; do
         printf '%s' "$n" > "$root/sample"

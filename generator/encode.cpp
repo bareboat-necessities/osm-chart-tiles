@@ -416,10 +416,18 @@ Bytes approachMask(const vector<osea::Feature> &features, Box b) {
 }
 Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
                    bool deep, J *seams, Raw originalLand,
-                   std::span<const GridBank> banks) {
+                   std::span<const GridBank> banks, int32_t grid) {
   auto frame = rect(b);
-  auto dry = surface(polygonal(clip(src, frame.get()).get()));
-  auto wet = surface(minus(frame.get(), dry.get()));
+  // Round the shoreline before cutting it, so land and water share every
+  // vertex and neither gains a sliver or a crossing.
+  const double step = grid / 1e7;
+  Geo rounded;
+  if (grid > 1 && !empty(src)) {
+    rounded = surface(take(GEOSGeom_setPrecision_r(ctx(), src, step, 0)));
+    src = rounded.get();
+  }
+  auto dry = surface(polygonal(take(GEOSIntersectionPrec_r(ctx(), src, frame.get(), step)).get()));
+  auto wet = surface(take(GEOSDifferencePrec_r(ctx(), frame.get(), dry.get(), step)));
   Paths land, water, edges;
   append(land, dry.get(), 2);
   append(water, wet.get(), 2);
@@ -430,7 +438,7 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
              area(clip(dry.get(), wet.get()).get()) < 1e-11),
         "surface partition");
   if (!empty(src)) {
-    auto coast = clip(boundary(src).get(), frame.get());
+    auto coast = take(GEOSIntersectionPrec_r(ctx(), boundary(src).get(), frame.get(), step));
     auto release = [](auto *p) { GEOSPreparedGeom_destroy_r(ctx(), p); };
     std::unique_ptr<const GEOSPreparedGeometry, decltype(release)> original(
         originalLand ? GEOSPrepare_r(ctx(), originalLand) : nullptr, release);
@@ -449,15 +457,13 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
               land.empty() ? edges : Paths{});
   return data.finish(0, i, 0, b, level);
 }
-Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
-                     size_t &raw) {
-  Bytes bytes{
-      'O', 'S', 'E', 'A', uint8_t(band ? 6 : 1), 0, uint8_t(band ? band : 1),
-      0};
+// The private working format keeps its uncompressed 36-byte directory.
+Bytes encodeSections(Box b, const vector<Block> &sections, size_t &raw) {
+  Bytes bytes{'O', 'S', 'E', 'A', 1, 0, 1, 0};
   for (double x : b)
     put(bytes, e7(x));
   put(bytes, sections.size());
-  size_t offset = 28 + (band ? 48 : 36) * sections.size();
+  size_t offset = 28 + 36 * sections.size();
   for (auto &block : sections) {
     put(bytes, block.kind, 1);
     put(bytes, block.lod, 1);
@@ -468,16 +474,33 @@ Bytes encodeSections(Box b, const vector<Block> &sections, unsigned band,
     put(bytes, offset);
     put(bytes, block.compressed.size());
     put(bytes, block.size);
-    if (band) {
-      put(bytes, block.coreBytes);
-      put(bytes, block.coreRaw);
-      put(bytes, block.localScale ? block.localScale : block.scale);
-    }
     raw += block.size;
     offset += block.compressed.size();
   }
   bytes.reserve(offset);
   for (auto &block : sections)
+    bytes.insert(bytes.end(), block.compressed.begin(), block.compressed.end());
+  return bytes;
+}
+Bytes encodeChart(Box b, const vector<Block> &blocks, unsigned views, bool shared) {
+  vector<osea::source::DirectoryEntry> entries;
+  size_t size = 0;
+  for (auto &block : blocks) {
+    entries.push_back({block.count, block.scale, block.localScale ? block.localScale : block.scale,
+                       block.layers, block.bounds, block.coreBytes, block.coreRaw,
+                       unsigned(block.compressed.size() - block.coreBytes), block.infoRaw});
+    size += block.compressed.size();
+  }
+  const auto directory = osea::source::encodeDirectory(entries, b);
+  const auto packed = osea::source::compressFrame(directory, 19);
+  Bytes bytes{'O', 'S', 'E', 'A', 7, 0, uint8_t(views), uint8_t(shared)};
+  for (double x : b) put(bytes, e7(x));
+  put(bytes, blocks.size());
+  put(bytes, packed.size());
+  put(bytes, directory.size());
+  bytes.insert(bytes.end(), packed.begin(), packed.end());
+  bytes.reserve(bytes.size() + size);
+  for (auto &block : blocks)
     bytes.insert(bytes.end(), block.compressed.begin(), block.compressed.end());
   return bytes;
 }
@@ -576,7 +599,7 @@ Result encode(Box b, const Levels &levels, const vector<Feature> &features,
     ++count;
   }
   flush();
-  auto bytes = encodeSections(b, sections, 0, result.raw);
+  auto bytes = encodeSections(b, sections, result.raw);
   auto name = id + ".osea";
   auto file = out / name;
   save(file, bytes);
@@ -671,6 +694,12 @@ void attest(const osea::Tile &tile, J &edges) {
 
 namespace chart {
 namespace {
+Paths deltas(const vector<osea::Path> &source);
+bool sound(const vector<osea::Path> &paths) {
+  vector<Geo> parts;
+  polygons(paths, [&](auto rings) { parts.push_back(pathPolygon(rings)); });
+  return parts.empty() || valid(collect(std::move(parts), GEOS_MULTIPOLYGON).get());
+}
 Paths deltas(const vector<osea::Path> &source) {
   Paths result;
   for (auto &path : source) {
@@ -753,9 +782,10 @@ void regionalWater(const osea::Tile &tile, vector<Geo> areas, PassageCell &entry
   });
 }
 
-// Reduce thematic water outlines at Coastal scale too. A single vertex
+// Reduce the outlines of water, named islands and seas at Coastal scale too.
+// The surface draws their shore. A single vertex
 // decision applies to fill and stroke. Pin cuts and all path endpoints.
-bool coastalWater(osea::Feature &f) {
+bool coastalArea(osea::Feature &f) {
   using P = osea::Point;
   vector<Geo> parts;
   polygons(f.geometry,
@@ -812,6 +842,39 @@ bool coastalWater(osea::Feature &f) {
   return true;
 }
 
+} // namespace
+// Rounding can pinch a narrow inlet shut or fold a small ring. Whatever stops
+// being a valid area keeps its exact vertices. Land and water move together,
+// because each is the other's outline.
+Bytes placeBlock(vector<osea::Feature> &rows, const Block &block, Box tile, bool approach) {
+  if (block.kind) {
+    for (auto &f : rows) {
+      const bool area = std::ranges::any_of(f.geometry, [](auto &p) { return p.kind >= osea::Path::exterior; });
+      if (!area) {
+        osea::source::snap(f, block.grid, tile);
+        continue;
+      }
+      auto geometry = f.geometry, edges = f.realEdges;
+      osea::source::snap(f, block.grid, tile);
+      if (f.geometry != geometry && !sound(f.geometry)) {
+        f.geometry = std::move(geometry);
+        f.realEdges = std::move(edges);
+      }
+    }
+    return {};
+  }
+  auto placed = rows;
+  Paths rings;
+  bool intact = true;
+  for (auto &f : placed) {
+    osea::source::snap(f, block.grid, tile);
+    intact = intact && sound(f.geometry);
+    for (auto &row : deltas(f.geometry)) rings.push_back(std::move(row));
+  }
+  if (intact && balanced(rings, {}, tile)) rows = std::move(placed);
+  return approach ? approachMask(rows, tile) : Bytes{};
+}
+namespace {
 // A working frame may contain a channel, roads and a local buoy at the
 // same scale. Move only qualifying rows and never append a second copy.
 void promote(Block &&block, unsigned band, vector<Block> &out,
@@ -851,8 +914,8 @@ void promote(Block &&block, unsigned band, vector<Block> &out,
     }
     unsigned scale = passageScale(kind, tags, block.scale);
     if (scale > floor) {
-      if (band == 3 && water(tags))
-        reduced |= coastalWater(paths[i]);
+      if (band == 3 && (water(tags) || one(kind, {"LandArea", "SeaAreaNamedWaterArea"})))
+        reduced |= coastalArea(paths[i]);
       groups[scale].push_back(i);
     }
   }

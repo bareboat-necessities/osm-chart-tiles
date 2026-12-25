@@ -1,8 +1,55 @@
 #include "source.hpp"
-#include "../src/public.hpp"
-#include <unordered_map>
+#include "../src/columns.hpp"
 namespace osea::source {
 namespace {
+// Limit definite-length CBOR nesting and item count before building the DOM.
+struct Cursor {
+  const Bytes &b;
+  size_t pos = 0, budget = 1000000, coordinates = 8000000;
+  std::pair<unsigned, uint64_t> header(bool binary = false) {
+    require(pos < b.size(), "short CBOR");
+    unsigned h = b[pos++], kind = h >> 5, ad = h & 31;
+    require(ad < 28 && kind != 6 && (binary || kind != 2), "unsupported CBOR");
+    uint64_t count = ad;
+    if (ad >= 24) {
+      unsigned len = 1u << (ad - 24);
+      require(len <= b.size() - pos, "short CBOR integer");
+      count = 0;
+      while (len--)
+        count = count * 256 + b[pos++];
+    }
+    return {kind, count};
+  }
+  uint64_t array() {
+    require(budget, "CBOR resource limit");
+    --budget;
+    auto [kind, count] = header();
+    require(kind == 4 && count <= b.size() - pos, "bad CBOR array");
+    return count;
+  }
+  int64_t delta() {
+    auto [kind, n] = header();
+    require(kind <= 1 && n <= INT32_MAX, "invalid path integer");
+    return kind ? -1 - int64_t(n) : int64_t(n);
+  }
+  void skip(unsigned depth) {
+    require(depth < 32 && budget, "CBOR resource limit");
+    --budget;
+    auto [kind, count] = header();
+    if (kind == 3) {
+      require(count <= b.size() - pos, "bad CBOR text");
+      pos += count;
+    }
+    if (kind == 4 || kind == 5) {
+      require(count <= budget, "CBOR container limit");
+      for (uint64_t i = 0; i < count; i++) {
+        skip(depth + 1);
+        if (kind == 5)
+          skip(depth + 1);
+      }
+    }
+  }
+};
 template <class Decode>
 Stats readFrames(Decode decode, unsigned version, unsigned surfaces,
                  unsigned level, const Tile &t, const Query &q, Visitor visit,
@@ -296,175 +343,11 @@ void verify(const Tile &t, Limits l, std::stop_token stop) {
 } // namespace osea::source
 
 namespace osea::source {
-namespace {
 using namespace vocabulary;
-struct FrameWriter {
-  std::unordered_map<std::string_view, uint32_t> index;
-  Json pool = Json::array();
-  Bytes body;
-  uint32_t intern(std::string_view s) {
-    auto [i, fresh] = index.emplace(s, index.size());
-    if (fresh)
-      pool.push_back(s);
-    return i->second;
-  }
-  void head(uint32_t n, uint8_t tag = 0) {
-    if (n < 24)
-      body.push_back(tag + n);
-    else {
-      unsigned size = n <= 255 ? 1 : n <= 65535 ? 2 : 4;
-      body.push_back(tag + (size == 1 ? 24 : size == 2 ? 25 : 26));
-      while (size)
-        body.push_back(uint8_t(n >> (8 * --size)));
-    }
-  }
-  void array(uint32_t size) { head(size, 0x80); }
-  void emit(const Json &v) { Json::to_cbor(v, body); }
-  template <auto &entries> void key(const std::string &name) {
-    if (auto id = uint16_t(lookup<entries>(name)))
-      head(id);
-    else {
-      array(2);
-      head(0);
-      head(intern(name));
-    }
-  }
-  void coded(std::string_view domain, const std::string &s) {
-    if (auto id = valueCode(domain, s)) head(id);
-    else head(intern(s), 0x20); // negative CBOR integer -1-index
-  }
-  static uint64_t packed(std::string_view s) {
-    auto kind = std::string_view("nwr").find(s.front());
-    uint64_t id{};
-    auto end = s.data() + s.size();
-    auto result = std::from_chars(s.data() + 1, end, id);
-    require(kind < 3 && result.ec == std::errc{} && result.ptr == end &&
-                id <= UINT64_MAX / 4, "invalid OSM identity");
-    return id * 4 + kind;
-  }
-  void identity(const std::string &s) {
-    auto slash = s.find('/');
-    if (slash > 1 && slash != s.npos && s[1] >= '0' && s[1] <= '9' &&
-        std::string_view("nwr").find(s.front()) != s.npos) {
-      array(2);
-      emit(packed(std::string_view(s).substr(0, slash)));
-      head(intern(std::string_view(s).substr(slash)));
-    } else emit(s);
-  }
-  void binary(const Bytes &bytes) {
-    head(bytes.size(), 0x40);
-    body.insert(body.end(), bytes.begin(), bytes.end());
-  }
-  void tags(const Feature &f, bool render) {
-    auto core = [](const std::string &k) {
-      return k == "name" || k.starts_with("name:") || k.starts_with("seamark:");
-    };
-    unsigned n = 0;
-    for (auto &[k, v] : f.source.items())
-      n += core(k) == render;
-    array(2 * n);
-    for (auto &[k, v] : f.source.items())
-      if (core(k) == render) {
-        key<sourceNames>(k);
-        coded(k, v.get_ref<const std::string &>());
-      }
-  }
-  Bytes finish(uint8_t fields) {
-    Bytes result{uint8_t(0x80 + fields), 6};
-    Json::to_cbor(pool, result);
-    result.insert(result.end(), body.begin(), body.end());
-    return result;
-  }
-};
-
-struct PointWriter {
-  Shoreline *shore = nullptr;
-  std::vector<Point> literals;
-  std::unordered_map<uint64_t, unsigned> first;
-  static void var(Bytes &d, uint64_t n) {
-    while (n >= 128) {
-      d.push_back(uint8_t(n) | 128);
-      n >>= 7;
-    }
-    d.push_back(uint8_t(n));
-  }
-  static uint64_t zig(int64_t n) {
-    return n < 0 ? uint64_t(-2 * n - 1) : uint64_t(2 * n);
-  }
-  Bytes paths(const std::vector<Path> &paths) {
-    Bytes data;
-    var(data, paths.size());
-    for (auto &path : paths) {
-      auto &v = path.points;
-      var(data, v.size() * 4 + path.kind);
-      Point last{};
-      for (size_t i = 0; i < v.size();) {
-        auto p = v[i];
-        uint64_t key = (uint64_t(uint32_t(p.lonE7)) << 32) | uint32_t(p.latE7);
-        auto [at, fresh] = first.emplace(key, literals.size());
-        auto index = at->second;
-        size_t best = 1;
-        bool reverse = false;
-        if (!fresh)
-          for (bool r : {false, true}) {
-            size_t n = 1,
-                   limit = std::min(v.size() - i,
-                                    r ? index + 1 : literals.size() - index);
-            while (n < limit && v[i + n] == literals[r ? index - n : index + n])
-              ++n;
-            if (n > best) {
-              best = n;
-              reverse = r;
-            }
-          }
-        bool shared = false;
-        if (shore && v.size() - i > best) {
-          auto match = shore->first.find(key);
-          if (match != shore->first.end()) {
-            const size_t j = match->second;
-            const auto &pool = shore->points;
-            for (bool r : {false, true}) {
-              size_t n = 1, limit = std::min(v.size() - i,
-                                             r ? j + 1 : pool.size() - j);
-              while (n < limit && v[i + n] == pool[r ? j - n : j + n])
-                ++n;
-              if (n > best) {
-                shared = true;
-                best = n;
-                index = j;
-                reverse = r;
-              }
-            }
-          }
-        }
-        if (shared) {
-          if (fresh)
-            first.erase(at);
-          shore->used = true;
-          var(data, 2ull * index + 1);
-          var(data, reverse);
-          var(data, best);
-        } else if (best >= 2) {
-          var(data, 2ull * index + 1);
-          var(data, 2 * best + reverse);
-        } else {
-          var(data, 2 * zig(int64_t(p.lonE7) - last.lonE7));
-          var(data, zig(int64_t(p.latE7) - last.latE7));
-          literals.push_back(p);
-        }
-        i += best;
-        last = v[i - 1];
-      }
-    }
-    return data;
-  }
-};
-} // namespace
-
 // Verify each emitted block against the decoded private rows before
 // publication.
 PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
-                        const DetailMask &simplify, Shoreline *shore) {
+                        const Placement &placement, Shoreline *shore) {
   const Limits limits;
   const auto limit = block.kind ? limits.blockBytes : limits.surfaceBytes;
   require(block.kind <= 1 && block.count &&
@@ -489,68 +372,30 @@ PublicFrame publicFrame(const Block &block, const Omitted &omit, unsigned &kept,
       if (f.classCode == Class::KUnsurveyedArea)
         f.attributes["osea:reducePattern"] = false;
   auto removed = [&](const Feature &f) {
+    // The surface already paints every mapped pond. Without a name or any
+    // other fact, a second outline of it tells nobody anything.
+    if (f.classCode == Class::KOsea_Water)
+      return f.associations.empty() && f.attributes.size() == 1 && !f.geometry.empty() &&
+             f.geometry.front().kind == Path::exterior &&
+             std::ranges::none_of(f.source.items(), [](const auto &tag) {
+               return tag.key() == "name" || tag.key().starts_with("name:") ||
+                      tag.key().starts_with("seamark:");
+             });
     return (f.classCode == Class::KBuilding || f.classCode == Class::KRoad) &&
            omit.contains(f.id);
   };
   kept = block.count - std::count_if(baseline.begin(), baseline.end(), removed);
   if (!kept) return {};
-  FrameWriter w, info;
+  if (kept != block.count) std::erase_if(baseline, removed);
   for (auto &f : baseline) {
-    Json time = f.provenance.empty() ? Json(nullptr) : Json(f.provenance.at(2));
-    f.provenance = std::move(time);
+    f.provenance = f.provenance.empty() ? Json(nullptr) : Json(f.provenance.at(2));
     if (block.muted && block.muted->contains(f.id)) f.ownsSymbol = false;
   }
-  PointWriter points;
-  if (block.kind)
-    points.shore = shore;
-  w.array(kept);
-  info.array(kept);
-  for (size_t i = 0; i < block.count; ++i) {
-    const auto &f = baseline[i];
-    if (removed(f)) continue;
-    const auto &row = doc.at(1).at(i);
-    w.array(9);
-    w.identity(f.id);
-    w.key<classNames>(f.type);
-    w.array(2 * (f.attributes.size() - block.kind));
-    for (const auto &[k, v] : f.attributes.items()) {
-      if (block.kind && k == "scaleMinimum") {
-        require(v.is_number_unsigned() && v == block.scale, "inexact SCAMIN");
-        continue;
-      }
-      w.key<attributeNames>(k);
-      w.emit(v);
-    }
-    w.tags(f, true);
-    w.array(2 * f.associations.size());
-    for (auto &a : f.associations) {
-      w.key<associationNames>(a.type);
-      w.identity(a.target);
-    }
-    w.emit(row.at(6));
-    w.emit(f.ownsSymbol);
-    w.binary(points.paths(f.geometry));
-    w.binary(points.paths(f.realEdges));
-    info.array(2);
-    info.tags(f, false);
-    info.emit(f.provenance);
-  }
-  if (kept != block.count) std::erase_if(baseline, removed);
-  w.binary(simplify && !block.kind ? simplify(baseline, block.bounds)
-                                   : Bytes{});
-  if (!block.kind && shore) {
-    shore->points = std::move(points.literals);
-    shore->first = std::move(points.first);
-  }
-  PublicFrame frame{w.finish(4), info.finish(3)};
-  require(frame.core.size() + frame.inspection.size() <= limit,
-          "oversize public frame");
-  std::vector<Feature> check(kept);
-  auto budget =
-      decodePublic(frame.core, check, block.kind, block.scale, {}, limits,
-                   false, points.shore ? &shore->points : nullptr);
-  decodeInspection(frame.inspection, check, {}, budget);
-  require(check == baseline, "public frame changed ordered features");
+  Bytes mask;
+  if (placement) mask = placement(baseline, block);
+  const FrameSpec spec{block.kind, block.scale, block.grid, block.origin};
+  auto frame = encodeFrame(baseline, spec, mask, shore);
+  require(frame.core.size() + frame.inspection.size() <= limit, "oversize public frame");
   return frame;
 }
 

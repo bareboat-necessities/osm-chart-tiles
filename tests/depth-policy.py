@@ -56,10 +56,10 @@ with tempfile.TemporaryDirectory() as d:
     # Historical inventory can establish a coverage floor after an edition
     # change, but the same stale header must never authorize a new release.
     key = sha+".pack"
-    prior = dict(catalog, format=6, schema=6, profile="Not for navigation",
+    prior = dict(catalog, format=7, schema=7, profile="Not for navigation",
         attribution="© OpenStreetMap contributors, ODbL 1.0 https://www.openstreetmap.org/copyright",
         assets={key:dict(band=3,sha256=sha,bytes=10,
-            url="https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-australia-v6-s45-e105/"+key)},
+            url="https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/tiles-australia-v7-s45-e105/"+key)},
         tiles=[dict(tile,pack=key)])
     def policy(command, passes):
         path.write_text(json.dumps(prior))

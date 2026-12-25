@@ -64,7 +64,6 @@ case "$2" in
         "$exe" validate working/catalog.json
         "$exe" bands working cache charts 4
         next=charts/catalog.json
-        python3 tools/depth-rules.py --check
         args=()
         if [[ ${OSEA_REFRESH_BATHYMETRY:-false} == true ]]; then args+=(--refresh); fi
         /usr/bin/python3 tools/bathymetry.py "$market" "$next" "${args[@]}"

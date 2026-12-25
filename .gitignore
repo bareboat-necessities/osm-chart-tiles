@@ -5,3 +5,5 @@
 *.pack
 *.osm.pbf
 *.sqlite*
+__pycache__/
+node_modules/

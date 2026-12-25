@@ -133,7 +133,7 @@ int main(int argc, char **argv) try {
     tiles.push_back(tile);
   } else {
     auto catalog = Catalog::open(file);
-    if (validate) catalog.verifyModeledDepths();
+    if (validate) catalog.verifyDepths();
     tiles = catalogOnly || (validate && !q.scale && !output)
                 ? std::move(catalog.tiles) : catalog.query(q.bounds, q.scale);
   }
