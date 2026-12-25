@@ -46,80 +46,11 @@ env:
   OSEA_ENABLE_DE_BAW_TRAVE: 'OFF'
   OSEA_ENABLE_EU_TRILAWATT: 'OFF'
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('bands-test-{0}', github.event.number) || 'european-scale-bands' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: european-scale-bands
+  # Newer code replaces a running publication, which writes its catalog last.
+  # The run after a regional build waits.
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' }}
 jobs:
-  supersede:
-    # A normal push cannot cancel a producer. Require an explicit run ID
-    # in the main commit and a replacement for this exact revision.
-    if: >-
-      github.repository == 'bareboat-necessities/osm-chart-tiles' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      contains(github.event.head_commit.message, 'Supersedes-Coastal-Run: ')
-    permissions:
-      actions: write
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Stop the specified superseded producer and its detached workers
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const match = /^Supersedes-Coastal-Run: ([0-9]+)$/m.exec(context.payload.head_commit.message)
-            if (!match) return
-            const actions = github.rest.actions
-            const repo = context.repo
-            const run_id = Number(match[1])
-            const {data: old} = await actions.getWorkflowRun({...repo, run_id})
-            const producer = run => run.head_branch === 'main' && run.event === 'push' &&
-              run.head_repository?.full_name === context.payload.repository.full_name &&
-              run.path === '.github/workflows/coast.yml'
-            if (!producer(old) || old.status === 'completed' || old.head_sha === context.sha) return
-            const {data} = await actions.listWorkflowRuns({...repo, workflow_id: 'coast.yml',
-              head_sha: context.sha, branch: 'main', event: 'push'})
-            const next = data.workflow_runs.find(r => producer(r) && r.id > run_id && r.status !== 'completed')
-            if (!next) throw new Error('No replacement producer queued for this revision')
-            const jobs = await github.paginate(actions.listJobsForWorkflowRun, {...repo, run_id, per_page: 100})
-            const coordinator = jobs.find(j => j.name === 'publish / coordinate' && j.status === 'in_progress')
-            const conflicts = []
-            const cancel = async run => {
-              core.info(`Superseded by ${next.id}, cancelling ${run.id} (${run.display_title})`)
-              try {
-                await actions.cancelWorkflowRun({...repo, run_id: run.id})
-              } catch (error) {
-                if (error.status !== 409) throw error
-                // The cancel endpoint can observe completion before the run
-                // endpoint does. Keep processing the rest of the workers.
-                conflicts.push(run.id)
-              }
-            }
-            const end = Date.now()
-            await cancel(old)
-            // Only this coordinator dispatches routing retries while it owns
-            // the production lock. Snapshot its time window before handover.
-            const workers = coordinator?.started_at ? ['regional.yml', 'route.yml'] : []
-            for (const workflow_id of workers) {
-              const runs = await github.paginate(actions.listWorkflowRuns, {...repo, workflow_id,
-                branch: 'main', event: 'workflow_dispatch', created: '>=' + coordinator.started_at, per_page: 100})
-              for (const run of runs) {
-                if (run.status === 'completed' || run.actor?.login !== 'github-actions[bot]' ||
-                    run.triggering_actor?.login !== 'github-actions[bot]' || run.head_branch !== 'main' ||
-                    run.event !== 'workflow_dispatch' || run.head_repository?.full_name !== old.head_repository.full_name ||
-                    !(Date.parse(run.created_at) >= Date.parse(coordinator.started_at) && Date.parse(run.created_at) <= end)) continue
-                if (workflow_id === 'regional.yml' && run.display_title !== `Coastal regions from ${run_id}`) continue
-                if (workflow_id === 'route.yml' && run.display_title !== `Route coastal extracts from ${run_id}`) continue
-                await cancel(run)
-              }
-            }
-            for (const id of conflicts) {
-              let done = false
-              for (const delay of [1000, 2000, 4000]) {
-                await new Promise(resolve => setTimeout(resolve, delay))
-                const {data: check} = await actions.getWorkflowRun({...repo, run_id: id})
-                if (check.status === 'completed') { done = true; break }
-              }
-              if (!done) core.setFailed(`Could not confirm that run ${id} stopped`)
-            }
   plan:
     if: >-
       github.repository == 'bareboat-necessities/osm-chart-tiles' &&
