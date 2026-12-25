@@ -450,6 +450,42 @@ publish_snapshot "$root/result"
     reject stage_release "$tag" "$root/files"
     [[ $(cat "$remote/$first") == broken && ! -e $remote/$tag/catalog.json ]]
 )
+# Several releases fill at the same time. A failure in one names it and stops
+# the publication, and a restart uploads only what is missing.
+(
+    root=$root/areas
+    mkdir -p "$root/files" "$root/busy"
+    source tests/mock-releases.sh
+    for n in {1..12}; do
+        printf '%s' "$n" > "$root/sample"
+        h=$(hash_file "$root/sample")
+        mv "$root/sample" "$root/files/$h.pack"
+        echo "tiles-europe-v7-n45-e$((n % 6 * 15)) $h ${#n}"
+    done | jq -Rn '[inputs|split(" ")] | group_by(.[0]) | map({key:.[0][0],
+        value:(map({key:(.[1]+".pack"),value:{sha256:.[1],bytes:(.[2]|tonumber)}})|from_entries)}) | from_entries' > "$state/next"
+    jq -r 'keys[]' "$state/next" > "$state/tags"
+    while read -r tag; do open_release "$tag" create; done < "$state/tags"
+    bad=tiles-europe-v7-n45-e30
+    gh() {
+        if [[ $1 == release ]]; then
+            touch "$root/busy/$3"
+            ls "$root/busy" | wc -l >> "$root/peak"
+            command sleep .2
+            rm "$root/busy/$3"
+            [[ $3 != "$bad" ]] || return 1
+        fi
+        mock_gh "$@"
+    }
+    if stage_releases "$root/files" 2>"$root/log"; then exit 1; fi
+    grep -q "Could not fill $bad" "$root/log"
+    [[ $(sort -n "$root/peak" | tail -1) == 3 ]]
+    bad=none
+    stage_releases "$root/files" 2>/dev/null
+    [[ $(wc -l < "$root/uploads") == 12 && $(sort -u "$root/uploads" | wc -l) == 12 ]]
+    # Known inventories are kept, and unknown ones are read from the server.
+    rm -r "$state/assets" "$state/ids"
+    verify_inventory "$state/next"
+)
 # Uploads share an hourly allowance with every other workflow. A publisher waits
 # for the reset instead of failing, in every market.
 (
@@ -478,12 +514,12 @@ publish_snapshot "$root/result"
     sleep() {
         if (( $1 > 500 )); then echo "$1" >> "$root/waits"; echo 1000 > "$root/left"; fi
     }
-    echo 200 > "$root/left"
+    echo 250 > "$root/left"
     stage_release "$tag" "$root/files" 2>"$root/log"
     verify_inventory "$state/next"
     [[ $(paste -sd, "$root/batches") == 32,32,32,4 && ! -e $root/refused ]]
     [[ $(wc -l < "$root/waits") == 1 && $(sort -u "$root/uploads" | wc -l) == 100 ]]
-    grep -q '^134 GitHub API requests left. Waiting' "$root/log"
+    grep -q '^184 GitHub API requests left. Waiting' "$root/log"
     # A lookup refused at zero also waits, then succeeds.
     echo 0 > "$root/left"
     inventory "$tag" 2>/dev/null

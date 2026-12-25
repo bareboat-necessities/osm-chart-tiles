@@ -252,22 +252,10 @@ J regional(J plan) {
   }
   return plan;
 }
-void orderInputs(Names &inputs, const map<string, size_t> &missing) {
-  const Names heavy = {
-      "northwestern-fed-district", "england", "sweden", "netherlands",
-      "finland", "volga-fed-district", "central-fed-district", "turkey",
-      "ukraine", "nord-est", "niedersachsen", "scotland"};
-  auto count = [&](const string &name) {
-    auto it = missing.find(name);
-    return it == missing.end() ? size_t{0} : it->second;
-  };
-  std::stable_sort(inputs.begin(), inputs.end(), [&](auto &a, auto &b) {
-    auto left = count(a), right = count(b);
-    if (left != right)
-      return left > right;
-    return std::ranges::find(heavy, a) < std::ranges::find(heavy, b);
-  });
-}
+// Measured on complete European builds: seconds of a machine for one megabyte
+// of an extract, and for one megabyte of finished charts.
+constexpr double extractRate = .113, chartRate = 1.65;
+constexpr double usualCell = 350e3, usualExtract = 200e6;
 // A plan can have full geographic coverage while still awaiting fresh data.
 // Only exact, complete regions from this plan can be skipped.
 J remaining(const J &plan, const File &catalog) {
@@ -282,19 +270,24 @@ J remaining(const J &plan, const File &catalog) {
     return sources.contains(key) && str(sources.at(key), "planSha256") == identity;
   };
   map<string, string> owners;
-  for (auto &tile : live.at("tiles"))
+  map<string, double> lengths;
+  for (auto &tile : live.at("tiles")) {
     owners.emplace(str(tile, "id"), str(tile, "region"));
-  J done = J::object(), gaps = J::object();
-  set<string> required;
+    lengths.emplace(str(tile, "id"), tile.value("length", usualCell));
+  }
+  J done = J::object(), gaps = J::object(), costs = J::object();
+  map<string, double> needs;
   map<string, size_t> priority;
   size_t missing = 0;
   for (auto &[key, job] : plan.at("jobs").items()) {
     auto region = "coast-" + key;
     bool complete = current(region);
     size_t absent = 0;
+    double cost = 0;
     for (auto &entry : job.at("cells")) {
       Cell c = entry.at(0);
       auto it = owners.find(tileId(bounds(c[0], c[1])) + ".osea");
+      cost += it == owners.end() ? usualCell : lengths.at(it->first);
       if (it == owners.end())
         ++absent;
       if (complete)
@@ -309,8 +302,11 @@ J remaining(const J &plan, const File &catalog) {
       gaps[key] = absent;
       missing += absent;
     }
+    costs[key] = std::llround(cost);
     for (string input : job.at("inputs")) {
-      required.insert(input);
+      // The time from the end of this extract to the end of its slowest region.
+      auto &rest = needs[input];
+      rest = std::max(rest, chartRate * cost / 1e6);
       // Every input of a shared region is needed to close its gaps.
       // Count the missing cells only once in the catalog total above.
       if (absent)
@@ -319,16 +315,29 @@ J remaining(const J &plan, const File &catalog) {
   }
   if (current("offshore"))
     done["offshore"] = true;
-  Names inputs(required.begin(), required.end());
-  orderInputs(inputs, priority);
-  return {{"inputs", inputs}, {"done", done}, {"gaps", gaps},
+  // Close gaps first. Then start with the extracts whose regions would
+  // otherwise finish last.
+  const auto inventory = live.value("sourceInventory", J::object());
+  vector<std::tuple<size_t, double, string>> order;
+  for (auto &[input, rest] : needs) {
+    double bytes = usualExtract;
+    if (auto it = inventory.find(input); it != inventory.end())
+      bytes = it->value("bytes", bytes);
+    order.emplace_back(priority[input], extractRate * bytes / 1e6 + rest, input);
+  }
+  std::ranges::stable_sort(order, [](auto &a, auto &b) {
+    return std::tie(std::get<0>(a), std::get<1>(a)) > std::tie(std::get<0>(b), std::get<1>(b));
+  });
+  Names inputs;
+  std::ranges::transform(order, std::back_inserter(inputs), [](auto &v) { return std::get<2>(v); });
+  std::erase_if(priority, [](auto &v) { return !v.second; });
+  return {{"inputs", inputs}, {"done", done}, {"gaps", gaps}, {"costs", costs},
           {"missingTiles", missing}, {"priorityInputs", priority.size()},
           {"regions", plan.at("jobs").size() + 1}};
 }
 void matrix(const J &plan) {
   if (auto path = std::getenv("GITHUB_OUTPUT")) {
     auto inputs = keys(plan.at("sources"));
-    orderInputs(inputs, {});
     J workers = J::array();
     for (auto &[id, v] : plan.at("jobs").items())
       workers.push_back(
@@ -346,9 +355,9 @@ bool planning(const Names &a) {
     std::cout << remaining(readJson(a[1]), a[2]) << "\n";
     return true;
   }
-  if (a[0] == "ready" && a.size() == 5) {
+  if (a[0] == "ready" && a.size() == 6) {
     std::cout << schedule(readJson(a[1]), readJson(a[2]), readJson(a[3]),
-                          std::stoul(a[4]))
+                          std::stoul(a[4]), std::stoul(a[5]))
               << "\n";
     return true;
   }
@@ -402,61 +411,72 @@ bool planning(const Names &a) {
 }
 } // namespace chart
 namespace chart {
-// First-fit decreasing by cell count. Merge small jobs only if their inputs
-// intersect. Never add an extract dependency to a region's tile manifest.
-J schedule(const J &plan, const J &available, const J &work,
-           size_t count) {
-  struct Group {
+// Deal the regions whose extracts are ready to the free machines. The size of
+// the previous charts predicts the work of a region. A machine gets at most a
+// fair share of all work left, because nobody can take over what it still
+// holds. A small region joins a machine that already reads the same extracts.
+J schedule(const J &plan, const J &available, const J &work, size_t machines,
+           size_t limit) {
+  struct Hand {
     Names ids;
     set<string> inputs;
     size_t cells = 0;
+    double cost = 0;
   };
-  vector<Group> groups;
+  constexpr double workers = 16, smallestShare = 90e6;
+  vector<Hand> hands;
   Names ready;
+  double left = 0;
   const auto &scheduled = work.at("done");
   const auto &gaps = work.at("gaps");
+  const auto costs = work.value("costs", J::object());
   auto &jobs = plan.at("jobs");
-  for (auto &[name, w] : jobs.items())
-    if (!scheduled.contains(name) &&
-        std::ranges::all_of(w.at("inputs"), [&](auto &k) {
+  auto cost = [&](auto &name) {
+    return costs.value(name, usualCell * jobs.at(name).at("cells").size());
+  };
+  for (auto &[name, w] : jobs.items()) {
+    if (scheduled.contains(name)) continue;
+    left += cost(name);
+    if (std::ranges::all_of(w.at("inputs"), [&](auto &k) {
           return available.contains("pbf-" + k.template get<string>());
         }))
       ready.push_back(name);
-  auto size = [&](auto &name) { return jobs.at(name).at("cells").size(); };
+  }
   std::stable_sort(ready.begin(), ready.end(), [&](auto &a, auto &b) {
-    auto left = gaps.value(a, 0), right = gaps.value(b, 0);
-    return left == right ? size(a) > size(b) : left > right;
+    return std::pair(gaps.value(a, 0), cost(a)) > std::pair(gaps.value(b, 0), cost(b));
   });
+  const auto share = std::max(smallestShare, left / workers);
   for (auto &name : ready) {
     auto names = jobs.at(name).at("inputs").get<Names>();
-    auto it = std::find_if(groups.begin(), groups.end(), [&](auto &g) {
-      if (g.ids.size() >= 8 || g.cells + size(name) > 72)
-        return false;
-      auto common = std::count_if(names.begin(), names.end(), [&](auto &k) {
-        return g.inputs.contains(k);
-      });
-      return common > 0 && g.inputs.size() + names.size() - common <= 4;
-    });
-    if (it == groups.end()) {
-      if (groups.size() >= count)
-        continue;
-      groups.emplace_back();
-      it = groups.end() - 1;
+    const auto size = cost(name);
+    Hand *best = nullptr;
+    std::pair<long, double> rank;
+    if (hands.size() == machines || size < share / 8)
+      for (auto &h : hands) {
+        if (h.ids.size() >= limit || h.cost + size > share) continue;
+        auto fresh = std::ranges::count_if(names, [&](auto &k) { return !h.inputs.contains(k); });
+        if (std::pair next(long(fresh), h.cost); !best || next < rank)
+          best = &h, rank = next;
+      }
+    if (!best) {
+      if (hands.size() >= machines) continue;
+      best = &hands.emplace_back();
     }
-    it->inputs.insert(names.begin(), names.end());
-    it->ids.push_back(name);
-    it->cells += size(name);
+    best->inputs.insert(names.begin(), names.end());
+    best->ids.push_back(name);
+    best->cells += jobs.at(name).at("cells").size();
+    best->cost += size;
   }
   J matrix = J::array();
-  for (auto &g : groups) {
+  for (auto &h : hands) {
     J files = J::object();
-    for (auto &key : g.inputs) {
+    for (auto &key : h.inputs) {
       auto &item = available.at("pbf-" + key);
       files[key] = {{"id", item.at("id")}, {"digest", item.at("digest")}};
     }
-    matrix.push_back({{"key", g.ids.front()},
-                      {"members", g.ids},
-                      {"cells", g.cells},
+    matrix.push_back({{"key", h.ids.front()},
+                      {"members", h.ids},
+                      {"cells", h.cells},
                       {"artifacts", files}});
   }
   return matrix;

@@ -6,7 +6,7 @@ source tools/release.sh
 state=$(mktemp -d)
 trap 'rm -r "$state"' EXIT
 input=band-input/catalog.json
-parts=4
+parts=6
 coverage_floor() {
     local target=$1
     frozen_coverage > "$target"
@@ -32,9 +32,13 @@ compile)
     source tools/ubuntu.sh
     ubuntu_package_manifest ubuntu_runtime_packages > "$state/runtime.sha256"
     bash tools/native-build.sh
-    install -m755 build/generator/osea-{helgoland,bathymetry} .
     mkdir runtime-debs
     seed_archives "$state/runtime.sha256" "$RUNNER_TEMP/osea-debs" runtime-debs
+    ;;
+depth-tools)
+    source tools/ubuntu.sh
+    ubuntu_apt update -qq
+    ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
     ;;
 plan)
     echo "GitHub API requests left, reset time and hourly allowance: $(quota)"
@@ -86,6 +90,7 @@ plan)
         fi
     fi
     echo 'build=yes' >> "$GITHUB_OUTPUT"
+    echo "parts=$(jq -cn --argjson parts "$parts" '[range($parts)]')" >> "$GITHUB_OUTPUT"
     echo "Frozen source $sha" | tee -a "$GITHUB_STEP_SUMMARY"
     ;;
 part)

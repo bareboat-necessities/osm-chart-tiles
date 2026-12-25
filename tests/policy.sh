@@ -401,7 +401,9 @@ rm "$root/download"
 (export -f fetch hash_file curl; root=$root OSEA_FETCH_WAIT=0 bash -euc 'fetch https://example.org/a "$1"' _ "$root/download")
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
-PYTHONDONTWRITEBYTECODE=1 python3 tests/extract-cache.py > "$root/extracts" 2>&1 || { cat "$root/extracts"; exit 1; }
+for test in extract-cache routed-inputs; do
+    PYTHONDONTWRITEBYTECODE=1 python3 "tests/$test.py" > "$root/$test" 2>&1 || { cat "$root/$test"; exit 1; }
+done
 # A background command outlives the step that starts it and keeps its status.
 (
     export RUNNER_TEMP=$root/background-test
@@ -416,14 +418,16 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/extract-cache.py > "$root/extracts" 2>&1
         [[ $status == "$code" && $(cat "$RUNNER_TEMP/out") == "inputs $code" ]]
     done
     # A killed command fails. It must not hold the job until its time limit.
+    # Its child process can appear a moment after the start.
+    child() { until pgrep -P "$(cat "$RUNNER_TEMP/background/pid")"; do sleep .05; done; }
     background start sleep 60
-    pkill -P "$(cat "$RUNNER_TEMP/background/pid")" sleep || true
+    kill "$(child)"
     status=0; background wait >/dev/null 2>&1 || status=$?
     [[ $status == 143 ]]
     background start sleep 60
     pid=$(cat "$RUNNER_TEMP/background/pid")
-    child=$(pgrep -P "$pid")
-    kill -9 "$pid"; kill "$child"
+    sleeper=$(child)
+    kill -9 "$pid"; kill "$sleeper"
     reject background wait
 )
 # The runtime is installed during the download. Either failure is reported.

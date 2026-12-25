@@ -23,12 +23,17 @@ jobs:
     outputs:
       sources: ${{ steps.plan.outputs.sources }}
       workers: ${{ steps.plan.outputs.workers }}
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: ./.github/actions/native-tools
       - id: plan
+        env:
+          OSM_CACHE_TOKEN: ${{ github.token }}
         run: bash tools/pacific.sh "$COUNTRY" plan
       - uses: actions/upload-artifact@v4
         with:
@@ -51,6 +56,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/pacific-route.yml
     with:
       country: ${{ inputs.country }}
@@ -62,6 +68,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/pacific-route.yml
     with:
       country: ${{ inputs.country }}
@@ -73,6 +80,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/pacific-route.yml
     with:
       country: ${{ inputs.country }}
@@ -84,6 +92,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/pacific-route.yml
     with:
       country: ${{ inputs.country }}
@@ -95,6 +104,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     uses: ./.github/workflows/pacific-route.yml
     with:
       country: ${{ inputs.country }}
@@ -136,6 +146,7 @@ jobs:
           pattern: ${{ inputs.country }}-pbf-@(${{ matrix.inputs }})
           merge-multiple: true
           path: routed
+      - run: zstd -dq -T0 --rm routed/*.versions.zst
       - uses: actions/cache/restore@v4
         with:
           path: |

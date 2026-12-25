@@ -46,13 +46,15 @@ build original
             repos/*/actions/artifacts/18/zip) cat b.zip ;;
             repos/*/actions/artifacts/19/zip) cat c.zip ;;
             repos/*/actions/artifacts/20/zip) cat plan.zip ;;
-            repos/*/actions/runs/43) cat parent ;;
+            repos/*/actions/runs/41/artifacts?per_page=100)
+                echo '[{"artifacts":[{"id":19,"name":"pbf-b","expired":false,"expires_at":"2999-01-01T00:00:00Z"}]}]' ;;
             repos/*/actions/workflows/coast.yml/runs\?*) cat prior ;;
+            repos/*/actions/workflows/route.yml/runs\?*) cat recovered ;;
             *) return 1 ;;
         esac
     }
     export -f gh
-    unset state
+    unset state GH_TOKEN
     export MEMBERS='["west","east"]' ROUTED
     # Retry only failed downloads in this batch, even if outputs from
     # earlier attempts or unrelated sources are present on other pages.
@@ -110,75 +112,125 @@ build original
     unrouted_inputs stopped partial > reported
     [[ $(jq -c 'keys' reported) == '["pbf-a","plan","retry-1-b","retry-1-c"]' ]]
     [[ $(retry_batch 2 stopped reported absent attempts) == '["b","c"]' ]]
-    # Two machines share five groups. No region or input gets lost.
-    jq -nc '[range(5) as $i | {key:"r\($i)",members:["r\($i)","s\($i)"],cells:(9-$i),
-        artifacts:{("p\($i)"):{id:$i},shared:{id:9}}}]' > groups
-    [[ $(deal 2 < groups | jq -c 'map(.key,.cells)') == '["r0",21,"r1",14]' ]]
-    [[ $(deal 2 < groups | jq -c '.[1]|.members,.artifacts') == $'["r1","s1","r3","s3"]\n{"p1":{"id":1},"shared":{"id":9},"p3":{"id":3}}' ]]
-    [[ $(deal 9 < groups) == "$(cat groups)" && $(deal 3 <<< '[]') == '[]' ]]
     mv originals pages
     state=$PWD
-    # A detached retry may reuse all of a matching producer's bins and
-    # journal. Unrelated files, PRs and different dated plans are excluded.
+    # A build may reuse extracts that an earlier build on main routed from the
+    # same map files with the same code. It leaves those of other plans, pull
+    # requests, old interrupted builds and artifacts about to expire.
     (
+        scratch=$(mktemp -d "$root/scratch.XXXX")
+        author=(-c user.name=fixture -c user.email=fixture@example.org)
         git init -q
-        mkdir config
+        mkdir -p config generator include/osea
         echo pinned > config/policy
-        git add config
-        git -c user.name=fixture -c user.email=fixture@example.org commit -q -m producer
-        export GITHUB_REPOSITORY=$repo GITHUB_REF=refs/heads/main GITHUB_OUTPUT=$PWD/restored PARENT=43 SOURCE=a
-        jq -n --arg repo "$repo" --arg sha "$(git rev-parse HEAD)" '
-            {head_repository:{full_name:$repo},head_branch:"main",head_sha:$sha,
-             path:".github/workflows/coast.yml",event:"push",id:43}' > parent
-        jq '{workflow_runs:[. + {id:42}]}' parent > prior
+        for file in "${route_code[@]}" generator/packs.cpp; do echo "$file" > "$file"; done
+        git add config generator include CMakeLists.txt
+        git "${author[@]}" commit -q -m producer
+        first=$(git rev-parse HEAD)
         echo updated > config/policy
-        git -c user.name=fixture -c user.email=fixture@example.org commit -qam updated
-        REVISION=$(jq -r .head_sha parent) bash tools/actions.sh producer-config
+        echo faster > generator/packs.cpp
+        git "${author[@]}" commit -qam updated
+        REVISION=$first bash tools/actions.sh producer-config
         [[ $(cat config/policy) == pinned ]]
         git restore -- config
-        cp "$plan" plan.json
-        zip -q plan.zip plan.json
+        export GITHUB_REPOSITORY=$repo GITHUB_REF=refs/heads/main GITHUB_RUN_ID=43
+        run() {
+            jq -n --arg repo "$repo" --arg sha "$first" "{head_repository:{full_name:\$repo},head_branch:\"main\",
+                head_sha:\$sha,path:\".github/workflows/coast.yml\",event:\"push\",id:42,conclusion:\"success\",
+                updated_at:(now-36000|todate)} | $1 | {workflow_runs:[.]}" > prior
+        }
+        pack() {
+            jq "$1" regions.json > old.json
+            mkdir -p packed
+            cp old.json packed/regions.json
+            echo "${2:-{\}}" > packed/routes.json
+            echo '{}' > packed/plan.json
+            rm -f plan.zip
+            zip -qj plan.zip packed/*.json
+            jq --arg h "$(hash_file plan.zip)" "map(.artifacts|=map(.expires_at=(now+${3:-500000}|todate))) |
+                .[0].artifacts += [{name:\"plan\",expired:false,id:20,digest:(\"sha256:\"+\$h),expires_at:(now+500000|todate)}]" initial > pages
+        }
+        found() { bash tools/actions.sh find-routes && jq -ceS 'map_values([.id,.run])' routes.json; }
+        cp regions.json members
         cp pages initial
-        jq --arg h "$(hash_file plan.zip)" \
-            '.[0].artifacts += [{name:"plan",expired:false,id:20,digest:("sha256:"+$h)}]' initial > pages
-        bash tools/actions.sh restore-routed
-        [[ $(cat restored) == restored=true && ! -e routed/a.9.9.route.zst ]]
-        [[ $(cat config/policy) == pinned ]]
-        cmp "$root/a.versions" routed/a.versions
-        mv routed recovered
-        rm restored
-        cp a.zip clean.zip
-        echo damaged | zstd -qf -o a.versions.zst
-        zip -q a.zip a.versions.zst
-        jq --arg h "$(hash_file a.zip)" '(.[0].artifacts[] | select(.id==17)).digest="sha256:"+$h' pages > new
-        mv pages valid
-        mv new pages
-        reject bash tools/actions.sh restore-routed
-        mv clean.zip a.zip
-        mv valid pages
-        jq '.sources.a="different-date"' "$plan" > plan.json
-        bash tools/actions.sh restore-routed
-        cp "$plan" plan.json
-        jq '{workflow_runs:[. + {id:42,event:"pull_request"}]}' parent > prior
-        bash tools/actions.sh restore-routed
-        jq '{workflow_runs:[. + {id:42}]}' parent > prior
-        mkdir generator
-        echo changed > generator/routing.cpp
-        git add generator/routing.cpp
-        git -c user.name=fixture -c user.email=fixture@example.org commit -q -m changed
-        jq --arg sha "$(git rev-parse HEAD)" '.head_sha=$sha' parent > new
-        mv new parent
-        bash tools/actions.sh restore-routed
-        [[ ! -e restored && ! -e routed ]]
+        jq '.sources.b="b" | .sourceOrder=["a","b"]' "$plan" | jq --slurpfile m members '.jobs=$m[0].jobs |
+            .jobs.east.inputs=["a","b"] | del(.jobs.east.cells[][1][]|select(.=="c")) | .jobs.west.cells[0][1]=["a","b"]' > regions.json
+        echo '{"workflow_runs":[]}' > recovered
+        run . && pack .
+        [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[18,42]}' ]]
+        # The coordinator checks that the reused extracts still exist.
+        [[ $(state=$scratch present_routes routes.json | jq -c 'map_values(keys)') == '{"pbf-a":["digest","id"],"pbf-b":["digest","id"]}' ]]
+        jq '.[1].artifacts[0].expired=true' pages > next && mv next pages
+        [[ $(state=$scratch present_routes routes.json | jq -c keys) == '["pbf-a"]' ]]
+        # Another map file, more cells, another order or other padding differ.
+        for change in '.sources.a="other"' '.jobs.west.cells += [[[7,7],["a"]]]'; do
+            pack "$change"
+            [[ $(found) == '{"pbf-b":[18,42]}' ]]
+        done
+        for change in '.sourceOrder=["b","a"]' '.policy.contextDegrees=1' '.routingFormat=1'; do
+            pack "$change"
+            [[ $(found) == '{}' ]]
+        done
+        pack . '{}' 80000
+        [[ $(found) == '{}' ]]
+        # An extract can come from an older build, or from a run that repeated
+        # a failed download.
+        cp initial complete
+        jq '.[1].artifacts=[]' complete > initial
+        pack . '{"pbf-b":{"id":7,"run":40,"expires_at":"2999-01-01T00:00:00Z"}}'
+        [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[7,40]}' ]]
+        pack . '{"pbf-b":{"id":7,"run":40,"expires_at":"2020-01-01T00:00:00Z"}}'
+        [[ $(found) == '{"pbf-a":[17,42]}' ]]
+        jq -n --arg repo "$repo" '{workflow_runs:[{id:44,display_title:"Route coastal extracts from 41"},
+            {id:41,display_title:"Route coastal extracts from 42"}] |
+            map(. + {head_branch:"main",head_repository:{full_name:$repo}})}' > recovered
+        [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[19,41]}' ]]
+        echo '{"workflow_runs":[]}' > recovered
+        mv complete initial
+        pack .
+        for change in '.event="pull_request"' '.head_branch="other"' '.id=43' '.conclusion="cancelled"' '.head_sha="'"${first//[0-9]/0}"'"'; do
+            run "$change"
+            [[ $(found) == '{}' ]]
+        done
+        run '.conclusion="cancelled" | .updated_at=(now-60|todate)'
+        [[ $(found) == '{"pbf-a":[17,42],"pbf-b":[18,42]}' ]]
+        run .
+        # A plan after a change of the code alone keeps the map day of the last
+        # build, as long as at least half of its extracts remain.
+        dated() {
+            local url=https://download.geofabrik.de/europe
+            pack ".sources+={a:\"$url/a-$1.osm.pbf\",b:\"$url/b-$2.osm.pbf\"}"
+        }
+        day() { bash tools/actions.sh routes-day; }
+        dated 261223 261223
+        [[ $(day) == 261223 ]]
+        jq '.[1].artifacts[0].expired=true' pages > next && mv next pages
+        [[ $(day) == 261223 ]]
+        jq 'map(.artifacts|=map(select(.name=="plan")))' pages > next && mv next pages
+        [[ -z $(day) ]]
+        dated 261223 261224
+        [[ -z $(day) ]]
+        dated 261223 261223
+        echo changed > generator/model.cpp
+        git "${author[@]}" commit -qam changed
+        [[ -z $(day) ]]
+        pack .
+        [[ $(found) == '{}' ]]
         mv initial pages
+        mv members regions.json
     )
     artifacts 42 > producer
     jq -n --arg h "$(hash_file c.zip)" '{"pbf-c":{id:19,digest:("sha256:"+$h)}}' > retries
     available_inputs retries producer > available
     echo '{"done":{},"gaps":{}}' > work
-    ROUTED=$("$exe" ready regions.json available work 1 | jq -ce '.[0].artifacts')
+    ROUTED=$("$exe" ready regions.json available work 1 9 | jq -ce '.[0].artifacts')
     rm pages  # workers must never list the producer again
+    # A failure while reading single cells falls back to the complete archives.
+    python3() { [[ $1 == tools/routed-inputs.py ]]; mkdir "$3"; touch "$3/a.json"; return 1; }
+    export -f python3
+    export GH_TOKEN=fixture
     bash tools/actions.sh inputs
+    unset GH_TOKEN
     for file in "$root/a.json" "$root/a.versions" "$root/"*.route.zst b.json b.versions c.json c.versions; do
         cmp "$file" "routed/${file##*/}"
     done
@@ -389,7 +441,15 @@ jq '.jobs.north.inputs=["z"] | .jobs.east.inputs=["z"] | .sources.z="new"' "$pla
 "$exe" remaining "$root/new-plan" "$root/subset/catalog.json" > "$root/work"
 expect '.done=={} and .missingTiles==3 and .priorityInputs==1 and .inputs==["z","a"]' "$root/work"
 "$exe" remaining "$root/new-plan" "$root/first/catalog.json" > "$root/work"
-expect '.done=={} and .missingTiles==0 and .inputs==["a","z"]' "$root/work"
+expect '.done=={} and .missingTiles==0 and .inputs==["z","a"]' "$root/work"
+# Here the extract with the larger region came first. The cost of a region is
+# the size of its previous charts. The size of an extract counts as well.
+jq -e --slurpfile live "$root/first/catalog.json" '.costs==($live[0].tiles |
+    group_by(.region)|map({key:.[0].region[6:],value:(map(.length)|add)})|from_entries)' "$root/work" >/dev/null
+jq -cS 'del(.generation) | .sourceInventory={a:{bytes:1000000000},z:{bytes:900000000}}' "$root/first/catalog.json" > "$root/body"
+jq -cS --arg h "$(hash_file "$root/body")" '.generation=$h' "$root/body" > "$root/sized"
+"$exe" remaining "$root/new-plan" "$root/sized" > "$root/work"
+expect '.inputs==["a","z"]' "$root/work"
 # Both sources of a two-cell gap precede an earlier one-cell gap. A
 # second gap depending on z breaks its tie with the other shared input.
 jq '.jobs.north.inputs=["y","z"] | .jobs.east.inputs=["a","z"] |

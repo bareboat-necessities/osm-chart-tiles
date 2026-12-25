@@ -10,8 +10,20 @@ inbox=$state/inbox
 mkdir -p "$inbox" "$state/active" "$state/retry"
 plan=$inbox/regions.json
 listing=$state/listing
-artifacts "$SOURCE" > "$listing"
+list_inputs() {
+    artifacts "$SOURCE" > "$state/own"
+    if [[ -s $state/routes ]]; then
+        jq -s '.[0]+.[1]' "$state/routes" "$state/own" > "$listing"
+    else
+        cp "$state/own" "$listing"
+    fi
+}
+list_inputs
 unpack "$(jq -ce .plan "$listing")" "$inbox" plan
+if [[ -s $inbox/routes.json ]]; then
+    present_routes "$inbox/routes.json" > "$state/routes"
+    list_inputs
+fi
 "$exe" regions "$inbox/plan.json" "$plan"
 identity=$(hash_file "$plan")
 baseline
@@ -86,15 +98,15 @@ collect() {
     done
 }
 launch() {
-    local free groups matrix='[]' run
+    local free members matrix='[]' run
     # GitHub starts about twenty jobs at once for all repositories of the
     # account. More workers would only wait.
     free=$((16-$(jq -s 'map(length)|add//0' "$state"/active/* /dev/null)))
     available_inputs "$state/recovered" "$listing" > "$state/available"
     # A dispatch holds at most 65,535 characters.
-    for groups in 6 4 3 2 1; do
+    for members in 48 24 12 6 3; do
         if (( free <= 0 )); then break; fi
-        matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$((free*groups))" | deal "$free")
+        matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$free" "$members")
         if (( ${#matrix} <= 48000 )); then break; fi
     done
     if [[ $matrix != '[]' ]]; then
@@ -173,7 +185,7 @@ recovery_slots=8
 if complete "$SOURCE"; then
     delivered=yes
     recovery_slots=16
-    artifacts "$SOURCE" > "$listing"
+    list_inputs
 fi
 if [[ -s $state/waiting ]]; then drain; fi
 while (( SECONDS < end )); do
@@ -195,7 +207,7 @@ while (( SECONDS < end )); do
         last=no
     fi
     sleep 25
-    artifacts "$SOURCE" > "$listing"
+    list_inputs
 done
 # The deadline can expire after the last sleep and producer refresh.
 # Include late uploads from both the producer and any outstanding retries.

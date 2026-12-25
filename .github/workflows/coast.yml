@@ -121,6 +121,10 @@ jobs:
       offshore: ${{ steps.plan.outputs.offshore }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          # Compare the routing code with the code of earlier builds.
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/cache@v4
         with:
           path: |
@@ -134,6 +138,7 @@ jobs:
         name: Select shoreline cells and assign their owners
         env:
           CLEAN: ${{ inputs.clean }}
+          GH_TOKEN: ${{ github.token }}
           OSM_CACHE_TOKEN: ${{ github.token }}
           PILOT: ${{ inputs.extract }}
           PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
@@ -152,8 +157,16 @@ jobs:
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
           if [[ -z "$PILOT" && "$PUBLISH" == true ]]; then
             env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
-            # Take the day whose extracts are all in the private cache.
-            python3 tools/extract-cache.py pin plan.json
+            # A change of the code alone keeps the map day of the last build.
+            # Otherwise take the day whose extracts are all in the private cache.
+            day=
+            if [[ $GITHUB_EVENT_NAME == push ]]; then day=$(bash tools/actions.sh routes-day) || day=; fi
+            if [[ -n $day ]]; then
+              echo "Keeping the map files of $day" | tee -a "$GITHUB_STEP_SUMMARY"
+              python3 tools/extract-cache.py move plan.json "$day"
+            else
+              python3 tools/extract-cache.py pin plan.json
+            fi
             ./osea-translate regions plan.json regions.json
             source tools/release.sh
             catalog=-
@@ -164,6 +177,18 @@ jobs:
               echo 'No working snapshot downloaded. Schedule every input. The publisher independently verifies the live baseline.'
             fi
             ./osea-translate remaining regions.json "$catalog" > work.json
+            # Route again only what no earlier build has routed the same way.
+            if [[ $CLEAN != true ]] && ! bash tools/actions.sh find-routes; then
+              echo '::warning::Could not look up routed extracts. Routing all of them'
+              rm -f routes.json
+            fi
+            if [[ -s routes.json ]]; then
+              jq -r --slurpfile routes routes.json '
+                "Extracts from earlier builds: \([.inputs[]|select($routes[0]["pbf-"+.])]|length) of \(.inputs|length)."' work.json |
+                tee -a "$GITHUB_STEP_SUMMARY"
+              jq --slurpfile routes routes.json '.inputs|=map(select($routes[0]["pbf-"+.]|not))' work.json > next.json
+              mv next.json work.json
+            fi
             jq -r '"inputs=\(.inputs|tojson)", "offshore=\(.done.offshore!=true)", "release=yes"' work.json >> "$GITHUB_OUTPUT"
             jq -r '"Current regions: \(.done|length)/\(.regions). Missing tiles: \(.missingTiles) in \(.gaps|length) regions. Priority extracts: \(.priorityInputs) of \(.inputs|length)."' work.json | tee -a "$GITHUB_STEP_SUMMARY"
           else
@@ -227,6 +252,7 @@ jobs:
           path: |
             plan.json
             regions.json
+            routes.json
             osea-inspect
             osea-translate
             runtime.tar.zst

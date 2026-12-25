@@ -12,6 +12,8 @@ source tools/release.sh
 case "$2" in
     plan)
         env -u GITHUB_OUTPUT "$exe" plan plan.json regions.json
+        # Take the day whose extracts are all in the private cache.
+        python3 tools/extract-cache.py pin plan.json
         jq -e --slurpfile grid "$config/coverage.json" '
           ([.jobs[].cells[][0]]|sort) ==
           ([$grid[0]|to_entries[]|(.key|tonumber) as $y|.value[]|
@@ -20,7 +22,7 @@ case "$2" in
           "workers=\(.jobs|to_entries|map({job:.key,inputs:(.value.inputs|join("|"))})|tojson)"' plan.json >> "$GITHUB_OUTPUT"
         ;;
     download)
-        bash tools/sources.sh extract plan.json "$3" input.osm.pbf
+        python3 tools/extract-cache.py fetch plan.json "$3" input.osm.pbf
         ;;
     route)
         "$exe" route plan.json "$3" input.osm.pbf routed

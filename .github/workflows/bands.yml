@@ -10,6 +10,7 @@ on:
       - include/osea/hydro.hpp
       - generator/hydro_attach.hpp
       - generator/hydro_raster.hpp
+      - generator/hydro_topology.hpp
       - generator/bathymetry.cpp
       - config/bathymetry.json
       - tools/bathymetry.py
@@ -65,6 +66,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       build: ${{ steps.plan.outputs.build }}
+      parts: ${{ steps.plan.outputs.parts }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -82,11 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/bands.sh check
       - if: steps.previous.outputs.verified != 'yes'
-        uses: ./.github/actions/native-packages
-      - if: steps.previous.outputs.verified != 'yes'
-        run: |
-          bash tools/bands.sh compile
-          ctest --test-dir build -R '^bands$' --output-on-failure
+        uses: ./.github/actions/native-tools
       - id: plan
         if: steps.previous.outputs.verified != 'yes'
         name: Freeze the working catalog and verify existing assets
@@ -107,6 +105,21 @@ jobs:
           retention-days: 1
           overwrite: true
           if-no-files-found: error
+  # The charts build with cached tools meanwhile. Nothing is published unless
+  # these tests pass.
+  tests:
+    needs: plan
+    if: needs.plan.outputs.build == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-packages
+      - run: |
+          bash tools/native-build.sh
+          ctest --test-dir build -R '^bands$' --output-on-failure
   build:
     needs: plan
     if: needs.plan.outputs.build == 'yes'
@@ -115,7 +128,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1, 2, 3]
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -144,7 +157,7 @@ jobs:
           overwrite: true
           if-no-files-found: error
   compare:
-    needs: build
+    needs: [build, tests]
     if: github.event_name == 'pull_request'
     permissions:
       contents: read
@@ -160,13 +173,11 @@ jobs:
           name: band-input
       - uses: actions/download-artifact@v4
         with:
-          pattern: band-[0-3]
+          pattern: band-[0-9]*
           path: results
       - run: bash tools/native-runtime.sh bands
-      - run: |
-          source tools/ubuntu.sh
-          ubuntu_apt update -qq
-          ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
+      - name: Start installing the depth tools
+        run: bash tools/background.sh start bash tools/bands.sh depth-tools
       - uses: actions/cache@v4
         with:
           path: cache/depth
@@ -176,6 +187,7 @@ jobs:
         env:
           DEPTH_CACHE_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 tools/depth-cache.py restore europe
+      - run: bash tools/background.sh wait
       - run: bash tools/bands.sh compare
       - uses: actions/upload-artifact@v4
         with:
@@ -192,7 +204,7 @@ jobs:
             charts/*.depth.pack
           retention-days: 5
   publish:
-    needs: build
+    needs: [build, tests]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     # Uploads can wait for the hourly API allowance to reset, more than once.
@@ -212,13 +224,11 @@ jobs:
           name: band-input
       - uses: actions/download-artifact@v4
         with:
-          pattern: band-[0-3]
+          pattern: band-[0-9]*
           path: results
       - run: bash tools/native-runtime.sh bands
-      - run: |
-          source tools/ubuntu.sh
-          ubuntu_apt update -qq
-          ubuntu_apt install -y --no-install-recommends python3-gdal libarchive-tools
+      - name: Start installing the depth tools
+        run: bash tools/background.sh start bash tools/bands.sh depth-tools
       # Many public servers supply these grids. Save them even when publishing
       # fails, so a retry only needs the ones it could not fetch.
       - id: depth
@@ -231,6 +241,7 @@ jobs:
         env:
           DEPTH_CACHE_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 tools/depth-cache.py restore europe
+      - run: bash tools/background.sh wait
       - id: publish
         name: Verify coverage and publish the catalog last
         env:
