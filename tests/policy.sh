@@ -402,6 +402,30 @@ rm "$root/download"
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
 PYTHONDONTWRITEBYTECODE=1 python3 tests/extract-cache.py > "$root/extracts" 2>&1 || { cat "$root/extracts"; exit 1; }
+# A background command outlives the step that starts it and keeps its status.
+(
+    export RUNNER_TEMP=$root/background-test
+    mkdir "$RUNNER_TEMP"
+    background() { bash tools/background.sh "$@"; }
+    for code in 0 7; do
+        background start bash -c 'until [[ -e $1 ]]; do sleep .1; done; echo "inputs $2"; exit "$2"' _ "$RUNNER_TEMP/go$code" "$code"
+        [[ ! -e $RUNNER_TEMP/background/status ]]
+        touch "$RUNNER_TEMP/go$code"
+        status=0
+        background wait > "$RUNNER_TEMP/out" || status=$?
+        [[ $status == "$code" && $(cat "$RUNNER_TEMP/out") == "inputs $code" ]]
+    done
+    # A killed command fails. It must not hold the job until its time limit.
+    background start sleep 60
+    pkill -P "$(cat "$RUNNER_TEMP/background/pid")" sleep || true
+    status=0; background wait >/dev/null 2>&1 || status=$?
+    [[ $status == 143 ]]
+    background start sleep 60
+    pid=$(cat "$RUNNER_TEMP/background/pid")
+    child=$(pgrep -P "$pid")
+    kill -9 "$pid"; kill "$child"
+    reject background wait
+)
 # The runtime is installed during the download. Either failure is reported.
 (
     script=$PWD/tools/with-runtime.sh

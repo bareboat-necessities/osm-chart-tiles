@@ -49,6 +49,12 @@ jobs:
           name: plan
           run-id: ${{ inputs.source }}
           github-token: ${{ github.token }}
+      # The shoreline cache holds about 1 GB. Load it during this download.
+      - name: Start the download of all regional inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUTED: ${{ toJSON(matrix.artifacts) }}
+        run: bash tools/background.sh start bash tools/actions.sh inputs
       - uses: actions/cache/restore@v4
         id: surface
         with:
@@ -56,11 +62,6 @@ jobs:
             cache/shp
             cache/cat.xml
           key: coast-surface-${{ hashFiles('config/basemap.json') }}
-      - name: Download and verify all regional inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ROUTED: ${{ toJSON(matrix.artifacts) }}
-        run: bash tools/actions.sh inputs
       - run: bash tools/native-runtime.sh
       - id: prior
         continue-on-error: true
@@ -75,6 +76,8 @@ jobs:
           path: previous-cells
           run-id: ${{ steps.prior.outputs.run }}
           github-token: ${{ github.token }}
+      - name: Finish and verify all regional inputs
+        run: bash tools/background.sh wait
       - name: Verify the plan and build the complete regions
         run: |
           if [[ '${{ steps.surface.outputs.cache-hit }}' != true ]]; then
