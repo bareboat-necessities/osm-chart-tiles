@@ -50,6 +50,7 @@ on:
       - generator/**
       - CMakeLists.txt
       - tools/*.sh
+      - tools/extract-cache.py
       - examples/**
   workflow_dispatch:
     inputs:
@@ -68,6 +69,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: read
 # Hold the same lock as manual resumes from catalog selection through publication.
 concurrency:
   group: coast-${{ github.ref }}
@@ -121,6 +123,7 @@ jobs:
         name: Select shoreline cells and assign their owners
         env:
           CLEAN: ${{ inputs.clean }}
+          OSM_CACHE_TOKEN: ${{ github.token }}
           PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
           PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
         run: |
@@ -138,6 +141,9 @@ jobs:
           echo "pilot=$PILOT" >> "$GITHUB_OUTPUT"
           if [[ -z "$PILOT" && "$PUBLISH" == true ]]; then
             env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
+            # Take the day whose extracts are all in the private cache.
+            python3 tools/extract-cache.py pin plan.json
+            ./osea-translate regions plan.json regions.json
             source tools/release.sh
             catalog=-
             if curl --silent --show-error --fail --location --retry 3 --max-filesize 33554432 \

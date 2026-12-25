@@ -1,0 +1,139 @@
+name: Seed private extract cache
+on:
+  workflow_dispatch:
+  # Store the newest day shortly before the weekly Coastal Europe run.
+  schedule:
+    - cron: '41 1 * * 3'
+  pull_request:
+    paths:
+      - .github/workflows/seed-extracts.yml
+      - tools/extract-cache.py
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: private-extract-seed-${{ github.ref }}
+env:
+  GH_TOKEN: ${{ github.token }}
+  OSM_CACHE_TOKEN: ${{ github.token }}
+jobs:
+  # Store two small extracts and read them back. This records no day.
+  pilot:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$OSM_CACHE_TOKEN"
+      - run: |
+          day=$(date -u -d '2 days ago' +%y%m%d)
+          jq -n --arg day "$day" '{sources: (["isle-of-man", "faroe-islands"] |
+            map({key: ., value: "https://download.geofabrik.de/europe/\(.)-\($day).osm.pbf"}) | from_entries)}' > plan.json
+          python3 tools/extract-cache.py private plan.json
+          python3 tools/extract-cache.py seed plan.json isle-of-man,faroe-islands
+          test "$(python3 tools/extract-cache.py missing plan.json)" = '[]'
+          for key in isle-of-man faroe-islands; do
+            python3 tools/extract-cache.py fetch plan.json "$key" "$key.pbf" | tee log
+            grep -q 'from the private cache' log
+            bash tools/sources.sh extract plan.json "$key" original.pbf
+            cmp "$key.pbf" original.pbf
+            rm original.pbf
+          done
+      - if: always()
+        run: docker logout ghcr.io
+
+  plan:
+    if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      groups: ${{ steps.missing.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native-packages
+      - run: bash tools/native-build.sh
+      - run: env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
+      - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$OSM_CACHE_TOKEN"
+      - run: python3 tools/extract-cache.py private plan.json
+      - id: missing
+        run: |
+          groups=$(python3 tools/extract-cache.py missing plan.json)
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extract-plan
+          path: plan.json
+          retention-days: 1
+          overwrite: true
+      - if: always()
+        run: docker logout ghcr.io
+  store:
+    needs: plan
+    if: needs.plan.outputs.groups != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        extracts: ${{ fromJSON(needs.plan.outputs.groups) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      # A refused machine leaves its extracts to a fresh one.
+      OSEA_FETCH_WINDOW: '60'
+    steps: &steps
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: extract-plan
+      - env:
+          EXTRACTS: ${{ matrix.extracts }}
+        run: python3 tools/extract-cache.py seed plan.json "$EXTRACTS"
+  check:
+    needs: [plan, store]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      groups: ${{ steps.missing.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: extract-plan
+      - id: missing
+        run: |
+          groups=$(python3 tools/extract-cache.py missing plan.json)
+          echo "Still missing: $groups"
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+  retry:
+    needs: check
+    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        extracts: ${{ fromJSON(needs.check.outputs.groups) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OSEA_FETCH_WINDOW: '600'
+    steps: *steps
+  finish:
+    needs: [check, retry]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: extract-plan
+      - run: python3 tools/extract-cache.py finish plan.json
