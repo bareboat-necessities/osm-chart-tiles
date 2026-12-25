@@ -60,6 +60,10 @@ on:
         description: Publish each verified region from main
         type: boolean
         default: false
+      clean:
+        description: Build everything again and reuse no extract, region or cell of another run
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -116,12 +120,18 @@ jobs:
       - id: plan
         name: Select shoreline cells and assign their owners
         env:
+          CLEAN: ${{ inputs.clean }}
           PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
           PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
         run: |
           # Record the generator code under the push filter above. A code-only
           # merge then starts a new plan and rebuilds every region.
+          # A clean run gets a digest of its own, so nothing built before
+          # matches its plan.
           OSEA_GENERATOR_SHA256=$(bash tools/generator-digest.sh)
+          if [[ $CLEAN == true ]]; then
+            OSEA_GENERATOR_SHA256=$(echo "$OSEA_GENERATOR_SHA256 $GITHUB_RUN_ID" | sha256sum | cut -d' ' -f1)
+          fi
           export OSEA_GENERATOR_SHA256
           args=()
           if [[ -n "$PILOT" ]]; then args=("$PILOT"); fi

@@ -5,6 +5,8 @@ repo="repos/$GITHUB_REPOSITORY"
 version=$( {
     git rev-parse "$REVISION:generator" "$REVISION:src" "$REVISION:include" \
         "$REVISION:config" "$REVISION:CMakeLists.txt"
+    # A clean run of Coastal Europe has its own digest here.
+    jq -r '.generatorSha256//empty' plan.json
     dpkg-query -W 'libgeos*' 'libgdal*' 'libzstd*'
 } | sha256sum | cut -d' ' -f1)
 echo "OSEA_CELL_VERSION=$version" >> "$GITHUB_ENV"

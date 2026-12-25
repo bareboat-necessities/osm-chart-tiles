@@ -60,18 +60,14 @@ jobs:
           path: arm
           run-id: ${{ inputs.parent || github.run_id }}
           github-token: ${{ inputs.parent && github.token || '' }}
-      - name: Restore executable mode for this architecture
-        if: steps.retained.outputs.restored != 'true'
-        run: |
-          if [[ $(uname -m) == aarch64 ]]; then
-            install -m 755 arm/osea-translate arm/osea-inspect .
-          fi
-          bash tools/native-runtime.sh
-      - name: Download the assigned PBF
+      - name: Select the tools for this architecture
+        if: runner.arch == 'ARM64' && steps.retained.outputs.restored != 'true'
+        run: install -m 755 arm/osea-translate arm/osea-inspect .
+      - name: Download the assigned PBF and install the runtime
         id: download
         if: steps.retained.outputs.restored != 'true'
         continue-on-error: ${{ inputs.attempt < 5 }}
-        run: bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
+        run: bash tools/with-runtime.sh bash tools/sources.sh extract plan.json "$SOURCE" region.osm.pbf
       - name: Schedule only failed downloads on fresh runners
         if: always() && steps.download.outcome == 'failure'
         run: |
