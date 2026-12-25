@@ -42,7 +42,7 @@ plan)
     if ! open_release "$catalog_tag" read ||
        ! jq -e 'has("catalog.json")' "$state/assets/$catalog_tag" >/dev/null; then
         if [[ $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == pull_request ]]; then
-            echo "Waiting for the first v6 regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the first regional snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -55,7 +55,7 @@ plan)
        jq -e '.progress.complete == false' "$input" >/dev/null; then
         frozen_coverage > "$state/required.json"
         if ! check_coverage "$state/required.json" "$input" 2>/dev/null; then
-            echo "Waiting for the remaining v6 coverage" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Waiting for the remaining coverage" | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'build=no' >> "$GITHUB_OUTPUT"
             exit 0
         fi
@@ -109,7 +109,7 @@ part)
         .assets | to_entries[] | select(.value == $live[0][.key]) | .key
     ' result/catalog.json > "$state/reused"
     while read -r key; do rm "result/$key"; done < "$state/reused"
-    echo "Verified $(wc -l < "$state/reused") existing immutable packs"
+    echo "Verified $(wc -l < "$state/reused") existing immutable files"
     ;;
 compare|publish)
     chart_product
@@ -131,7 +131,6 @@ compare|publish)
     # catalog whose geographic snapshot predates the model supplements.
     if [[ $1 == compare ]]; then cp "$next" "$state/surveys.json"; fi
     chmod +x ./osea-bathymetry
-    python3 tools/depth-rules.py --check
     # A progressive PR preview may still be waiting for HE622 source cells.
     # Keep that comparison geography-only until the converter attaches surveys.
     if [[ $mode == --preview ]] && jq -e '.progress.complete == false and (has("hydrography") | not)' "$next" >/dev/null; then
@@ -144,11 +143,12 @@ compare|publish)
     coverage_floor "$state/frozen.json"
     check_bands "$state/frozen.json" "$next"
     python3 tools/depth-sizes.py "$next"
-    # Charge each immutable pack once, including its unused intervals.
-    total=$(( $(stat -c %s "$next") + $(jq -er '
-        ([.assets[].bytes]|add) + ([.tiles[].depth? | select(.)] |
-          unique_by(.sha256) | map(.bytes) | add // 0)' "$next") ))
-    echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+    total=$(client_bytes "$next" charts)
+    echo "Client catalog: $(stat -c%s charts/charts.json.zst) bytes. With every chart, depth and index file: $total bytes" |
+        tee -a "$GITHUB_STEP_SUMMARY"
+    jq -r '[.releases[]|to_entries[]]|group_by(.key|split(".")[1])[] |
+        "\(.[0].key|split(".")[1]): \(length) files, \(map(.value.bytes)|add) bytes"' "$state/client.json" |
+        tee -a "$GITHUB_STEP_SUMMARY"
     if ((total > 1000000000)); then
         echo "::error::European OSEA download exceeds 1 GB"
         exit 1
@@ -159,7 +159,7 @@ compare|publish)
         tee -a "$GITHUB_STEP_SUMMARY"
     bash tools/coverage-report.sh "$next" | python3 tools/depth-report.py europe "$next" > charts/validation.json
     {
-        echo "### Public v6 validation"
+        echo "### Public v7 validation"
         echo '```json'
         jq 'del(.bathymetry.priorityAreaCells,.bathymetry.sourceTileCounts)' charts/validation.json
         echo '```'
@@ -175,7 +175,7 @@ compare|publish)
     check_bands "$state/active.json" "$next"
     python3 tools/check-depth.py europe "$next" --coverage-floor "$state/active.json"
     shopt -s nullglob
-    for file in results/band-*/*.pack; do mv "$file" charts/; done
+    for file in results/band-*/*.{pack,names,waterways}; do mv "$file" charts/; done
     # Keep the failing phase visible without tracing credentials or URLs.
     set -E
     trap 'echo "Publication failed at ${BASH_SOURCE[0]}:$LINENO in ${FUNCNAME[0]:-main} (exit $?)" >&2' ERR

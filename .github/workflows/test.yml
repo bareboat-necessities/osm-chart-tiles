@@ -27,3 +27,37 @@ jobs:
           cmake --install build --prefix "$RUNNER_TEMP/osea"
           cmake -S tests/consumer -B build/export -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/osea"
           cmake --build build/export
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      triplet: x64-windows-static-md
+    steps:
+      - uses: actions/checkout@v6
+      - run: '"$VCPKG_INSTALLATION_ROOT/vcpkg" install nlohmann-json zstd pkgconf --triplet $triplet'
+      # Clients compile the reader with Visual C++.
+      - run: |
+          root=${VCPKG_INSTALLATION_ROOT//\\//}
+          cmake -S . -B build -A x64 -DVCPKG_TARGET_TRIPLET=$triplet \
+            "-DCMAKE_TOOLCHAIN_FILE=$root/scripts/buildsystems/vcpkg.cmake" \
+            "-DPKG_CONFIG_EXECUTABLE=$root/installed/$triplet/tools/pkgconf/pkgconf.exe"
+          cmake --build build --config Release --parallel 4
+          ctest --test-dir build -C Release --output-on-failure
+  typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: python3 tools/vocabulary.py --check
+      - run: npm test
+        working-directory: typescript
+      - run: |
+          npm install --no-save typescript@5.9 @types/node@22
+          npx tsc --project .
+        working-directory: typescript

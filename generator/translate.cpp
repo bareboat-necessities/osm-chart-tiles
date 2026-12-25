@@ -729,6 +729,36 @@ Result generate(const Basemap &map, Objects &objects, Box b, double context,
                             [](auto &r) { return structure(r.kind); }))
       structures.push_back(op);
   }
+  // Shore services stay only within a walk of a landing place. The rest of a
+  // building's roles decide whether it is drawn at all.
+  {
+    vector<Geo> places;
+    for (auto *op : candidates)
+      if (landing(op->tags))
+        places.push_back(metres(op->geometry.get(), center));
+    auto landings = collect(std::move(places));
+    Prepared harbour(landings.get());
+    for (auto *op : candidates)
+      std::erase_if(op->roles, [&](auto &r) {
+        if (!ashore(r.kind))
+          return false;
+        auto here = metres(op->geometry.get(), center);
+        const double reach = r.near != -4 ? r.near
+            : policy.at("landing").at(str(op->tags, "amenity") == "hospital" ? "hospitalMetres" : "metres").get<double>();
+        const auto &from = r.near == -4 ? landings : shore;
+        if (empty(from.get()) || !(r.near == -4 ? harbour : shoreline).within(here.get(), reach))
+          return true;
+        r.near = 0;
+        return false;
+      });
+  }
+  std::erase_if(candidates, [&](auto *op) {
+    if (!op->roles.empty())
+      return false;
+    add(stats, "candidates");
+    add(stats["rejections"], "far-from-landing");
+    return true;
+  });
   for (auto *op : candidates) {
     auto &o = *op;
     auto &t = o.tags;

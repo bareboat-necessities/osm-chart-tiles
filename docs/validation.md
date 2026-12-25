@@ -1,14 +1,14 @@
-# European v6 validation
+# European validation
 
 The public grid extends from 45°W to 75°E and 15°N to 75°N. Broad bands preserve the original 18 geographic regions and extend only into additional 15° regions with verified working cells. The generator retains sparse detail
 cells, including 49 Atlantic island cells and 56 eastern working cells
 previously outside the public envelope. No chart extends north of 75°N. The producer excludes 1,031 historical Arctic cells before routing and keeps region IDs stable across the cutoff. The base production plan has 9,447 regional cells and a separate offshore control.
 
-Every public-band build produces a `v6-validation` CI artifact and the
+Every public-band build produces a `v7-validation` CI artifact and the
 same JSON in the run summary. Run `bash tools/coverage-report.sh catalog.json`
 on the verified catalog to reproduce the counts, pack bytes, ingestion
 rejections, and per-band feature fragment counts. Logical view referenced
-bytes overlap for bands 4 and 5. Only `downloadBytes` counts each pack once.
+bytes overlap for bands 4 and 5. Packs and index files are counted apart. Only `downloadBytes` counts each pack once.
 A feature split across cells is counted as fragments, not as unique objects.
 A source-only or surface-only classification is evidence of processed OSM,
 never evidence that a waterway is safe or surveyed.
@@ -65,7 +65,7 @@ than the regional extracts and is reported independently. The regular
 monthly pipeline does not currently acquire the full planet itself.
 
 Historical regional evaluation follows. The numbers below were recorded for
-a much earlier format and should not be used as current European v6 totals.
+a much earlier format and should not be used as current European totals.
 
 # Regional evaluation • December 14, 2026
 

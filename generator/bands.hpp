@@ -20,12 +20,13 @@ struct Muted {
 };
 Selection selectDetail(const osea::Tile &, vector<Block> &);
 Bytes approachMask(const vector<osea::Feature> &, Box);
+Bytes placeBlock(vector<osea::Feature> &, const Block &, Box tile, bool approach);
 void regionalNames(const vector<const osea::Tile *> &, Box, unsigned,
                    const Geography &, const PassageIndex &, const Muted &,
                    vector<Block> &);
-Bytes encodeSections(Box, const vector<Block> &, unsigned band, size_t &raw);
+Bytes encodeChart(Box, const vector<Block> &, unsigned views, bool shared);
 Block surfaceBlock(Raw, Box, const string &, unsigned, int, bool, J *,
-                   Raw originalLand = nullptr, std::span<const GridBank> = {});
+                   Raw originalLand = nullptr, std::span<const GridBank> = {}, int32_t grid = 1);
 // Public surface indices are band-relative. Both detailed views use Full.
 inline constexpr std::array broadLevels{"low", "medium", "high"};
 inline constexpr std::array broadTolerance{.0015, .00045, .0001125};
@@ -40,7 +41,12 @@ SheetReader sheetReader(const File &);
 struct BandPart {
   unsigned number = 0, count = 1;
 };
+inline string releaseUrl(const string &tail) {
+  return "https://github.com/bareboat-necessities/osm-chart-tiles/releases/download/" + tail;
+}
 void bandInputs(const File &, BandPart);
 void publishBands(const File &, const File &, const File &, unsigned, BandPart);
+// Write the catalog and depth files that clients download. The key is optional.
+void clientCatalog(const File &index, const File &out, const File &key);
 void joinBands(const File &, const File &, const vector<File> &);
 } // namespace chart

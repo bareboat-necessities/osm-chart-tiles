@@ -1,9 +1,11 @@
+#include "describe.hpp"
 #include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <osea/index.hpp>
 #include <osea/reader.hpp>
 #include <set>
 #include <sstream>
@@ -69,13 +71,74 @@ static void extract(const std::vector<Tile> &tiles,
   }
 }
 
+#ifndef OSEA_SOURCE_INSPECT
+static Point position(double lon, double lat) {
+  return {int32_t(std::lround(lon * 1e7)), int32_t(std::lround(lat * 1e7))};
+}
+// Answer a question from the indexes beside the charts.
+static int search(const Catalog &catalog, const std::string &text, std::optional<Point> near) {
+  NameIndex index;
+  for (auto &a : catalog.assets("names")) index.add(a.file, a.sha256);
+  for (auto *p : index.search(text, 20, near))
+    std::cout << Json{{"names", p->names}, {"type", p->type}, {"object", p->object}, {"scale", p->scale},
+                      {"position", {p->position.lonE7 / 1e7, p->position.latE7 / 1e7}}}.dump() << '\n';
+  std::cerr << index.places().size() << " indexed names\n";
+  return 0;
+}
+static int navigate(const Catalog &catalog, Point from, Point to, const Vessel &vessel) {
+  WaterwayGraph graph;
+  for (auto &a : catalog.assets("waterways")) graph.add(a.file, a.sha256);
+  std::cerr << graph.nodes() << " junctions, " << graph.edges() << " waterways\n";
+  const auto route = graph.route(from, to, vessel);
+  if (!route) throw std::runtime_error("no waterway connects these positions");
+  Json out = {{"metres", std::lround(route->metres)}, {"locks", route->locks},
+              {"unverifiedMetres", std::lround(route->unverifiedMetres)}, {"legs", Json::array()}, {"points", Json::array()}};
+  for (auto &leg : route->legs) out["legs"].push_back({leg.name, leg.type, std::lround(leg.metres)});
+  for (auto p : route->points) out["points"].push_back({p.lonE7 / 1e7, p.latE7 / 1e7});
+  std::cout << out.dump() << '\n';
+  return 0;
+}
+#endif
+
 int main(int argc, char **argv) try {
   if (argc < 2)
     throw std::runtime_error(
         "osea-inspect TILE|CATALOG [--catalog-only] [--verify] [--dump] "
         "[--scale N] [--id ID] "
         "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
-        "[--features-only|--surfaces-only] [--render-only]");
+        "[--features-only|--surfaces-only] [--render-only] | "
+        "osea-inspect CATALOG --find TEXT [--near LON LAT] | "
+        "osea-inspect CATALOG --route LON LAT LON LAT [--vessel DRAUGHT BEAM HEIGHT LENGTH]");
+#ifndef OSEA_SOURCE_INSPECT
+  if (argc > 3 && (argv[2] == std::string_view("--find") || argv[2] == std::string_view("--route"))) {
+    const bool find = argv[2] == std::string_view("--find");
+    std::vector<std::string> args(argv + 3, argv + argc);
+    size_t used = find ? 1 : 0;
+    auto numbers = [&](size_t at, const char *option, size_t count) {
+      std::vector<double> values;
+      if (args.size() == at) return values;
+      const size_t skip = *option ? 1 : 0;
+      if (args.size() - at < count + skip || (skip && args[at] != option)) throw std::runtime_error("unknown option");
+      for (size_t i = 0; i < count; ++i) values.push_back(numeric<double>(args[at + skip + i]));
+      used = at + skip + count;
+      return values;
+    };
+    auto complete = [&] {
+      if (used != args.size()) throw std::runtime_error("unknown option");
+    };
+    const auto catalog = Catalog::open(argv[1]);
+    if (find) {
+      const auto near = numbers(1, "--near", 2);
+      complete();
+      return search(catalog, args[0], near.empty() ? std::nullopt : std::optional(position(near[0], near[1])));
+    }
+    const auto ends = numbers(0, "", 4), size = numbers(4, "--vessel", 4);
+    complete();
+    Vessel vessel;
+    if (!size.empty()) vessel = {size[0], size[1], size[2], size[3]};
+    return navigate(catalog, position(ends[0], ends[1]), position(ends[2], ends[3]), vessel);
+  }
+#endif
   dataset::Query q;
   std::optional<std::filesystem::path> output;
   bool validate = false, dump = false, catalogOnly = false;
@@ -133,7 +196,7 @@ int main(int argc, char **argv) try {
     tiles.push_back(tile);
   } else {
     auto catalog = Catalog::open(file);
-    if (validate) catalog.verifyModeledDepths();
+    if (validate) catalog.verifyDepths();
     tiles = catalogOnly || (validate && !q.scale && !output)
                 ? std::move(catalog.tiles) : catalog.query(q.bounds, q.scale);
   }
@@ -159,31 +222,8 @@ int main(int argc, char **argv) try {
       auto result = dataset::read(t, q, [&](Feature &&f) {
         if (f.ownsSymbol && !symbols.insert(std::to_string(t.band) + "/" + f.id).second)
           throw std::runtime_error("duplicate symbol " + f.id);
-        if (dump) {
-          Json j = {{"id", f.id},
-                    {"type", f.type},
-                    {"attributes", f.attributes},
-                    {"source", f.source},
-                    {"origin", f.provenance},
-                    {"owner", f.ownsSymbol}};
-          if (f.anchor)
-            j["anchor"] = {f.anchor->lonE7, f.anchor->latE7};
-          for (auto &a : f.associations)
-            j["links"].push_back({a.type, a.target});
-          for (auto key : {"paths", "edges"}) {
-            auto &paths =
-                key == std::string("paths") ? f.geometry : f.realEdges;
-            for (auto &path : paths) {
-              Json p = Json::array({int(path.kind)});
-              for (auto v : path.points) {
-                p.push_back(v.lonE7);
-                p.push_back(v.latE7);
-              }
-              j[key].push_back(std::move(p));
-            }
-          }
-          std::cout << j.dump() << '\n';
-        }
+        if (dump)
+          std::cout << describe(f).dump() << '\n';
       });
       count += result.features;
       bytes += result.decoded;

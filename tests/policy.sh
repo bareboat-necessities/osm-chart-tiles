@@ -46,6 +46,49 @@ for order in 'old new' 'new old'; do
     window revisions $order
     rows '[.[]|select(.origin!=null and .origin!=[])]|length==1 and .[0].id=="w5/Fairway" and .[0].paths[0][1:3]==[1100000,1600000]'
 done
+window services services
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+  a("n101/DistanceMark").measuredDistanceValue=={waterwayDistance:12.5,distanceUnitOfMeasurement:3} and
+  a("n121/DistanceMark").measuredDistanceValue=={waterwayDistance:3,distanceUnitOfMeasurement:5} and
+  a("n122/DistanceMark").measuredDistanceValue=={waterwayDistance:4,distanceUnitOfMeasurement:4} and
+  a("n102/DistanceMark").measuredDistanceValue=={waterwayDistance:7,distanceUnitOfMeasurement:4} and
+  a("n103/osea:NoticeMark")["osea:notice"]==[{"osea:noticeCategory":"no_anchoring","osea:noticeFunction":"prohibition",
+    "osea:noticeSystem":"cevni","osea:noticeImpact":["upstream","downstream"]}] and
+  ([a("n104/osea:NoticeMark")["osea:notice"][]|.["osea:noticeCategory"]]==["no_berthing","speed_limit"]) and
+  a("n105/osea:TurningBasin")["osea:maximumLength"]==60 and
+  a("n106/SignalStationWarning").categoryOfSignalStationWarning==[15] and
+  a("n106/osea:LiveData").onlineResource==[{linkage:"https://example.org/gauge",headline:"water_level"}] and
+  a("n107/osea:LiveData")["osea:liveData"]==["webcam"] and
+  a("n108/osea:SafetyEquipment")["osea:safetyEquipment"]=="life_ring" and
+  $m["n109/osea:SafetyEquipment"] and ([.[]|select(.id|test("^n11[02]/"))]==[]) and
+  a("n113/osea:CrewService")["osea:service"]=="hospital" and $m["n124/osea:CrewService"] and
+  $m["n114/osea:BoatCampsite"] and ($m["n114/osea:Nautical"]|not) and $m["n115/osea:DiveSite"] and
+  $m["n116/osea:PaddleAccess"] and ($m["n116/osea:Whitewater"]|not) and
+  a("n117/Obstruction").categoryOfObstruction==20 and a("n117/Obstruction").waterLevelEffect==3 and
+  a("n118/Obstruction").categoryOfObstruction==2 and
+  (a("n119/MooringBuoy")|.visitorsMooring and .maximumPermittedVesselLength==12 and .["osea:maximumStay"]=="3 days") and
+  a("n120/RescueStation").categoryOfRescueStation==[1]'
+rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
+  (a("w201/River")|.["osea:maximumDraught"]==2.4 and .["osea:vesselSpeedLimit"]=={speedLimit:12,speedUnits:2}) and
+  a("w202/SmallCraftFacility").categoryOfSmallCraftFacility==[14,16,17,18] and
+  (a("w202/HarbourFacility")["osea:information"] | .["w202/ContactDetails"].attributes.communicationChannel==["9","16"] and
+    (.["w202/ServiceHours"].attributes | .periodicDateRange==[{dateStart:"----04--",dateEnd:"----09--"}] and
+      .scheduleByDayOfWeek[0].timeIntervalsByDayOfWeek[0]=={dayOfWeek:[2,1],dayOfWeekIsRange:true,timeOfDayStart:["080000"],timeOfDayEnd:["200000"]}) and
+    .["w202/ServiceHours/2"].attributes.scheduleByDayOfWeek[0].timeIntervalsByDayOfWeek[0].timeOfDayStart==["090000","130000"]) and
+  a("w203/osea:CrewService")["osea:service"]=="groceries" and $m["w203/Building"] and
+  a("w212/Building").scaleMinimum>a("w212/osea:CrewService").scaleMinimum and
+  a("w212/osea:CrewService").scaleMinimum==a("w203/osea:CrewService").scaleMinimum and
+  a("w204/osea:WaterSportsArea")["osea:waterSport"]==["water_ski"] and $m["w205/osea:IceRoad"] and
+  (a("w206/ShorelineConstruction")|.["osea:mooringPermission"]=="guest" and .["osea:maximumStay"]=="24 hours" and .["osea:maximumDraught"]==1.8) and
+  a("w206/SmallCraftFacility").categoryOfSmallCraftFacility==[1,12] and ($m["w206/osea:Mooring"]|not) and
+  (a("w207/RestrictedArea")|.restriction==[27] and .vesselSpeedLimit==[{speedLimit:5,speedUnits:4}] and (has("periodicDateRange")|not)) and
+  a("w207/RestrictedArea/closure1")==(a("w207/RestrictedArea/closure1")|{featureName,scaleMinimum}+
+    {restriction:[7],periodicDateRange:[{dateStart:"----0401",dateEnd:"----0731"}]}) and
+  a("w208/HighConfidenceDepthArea").depthRangeMinimumValue==11.5 and
+  (a("w209/Berth")|.minimumBerthDepth==4.5 and .maximumPermittedDraught==4 and .categoryOfCargo==[2,5]) and
+  (a("w210/LockBasin")|.horizontalClearanceFixed.horizontalClearanceValue==9.5 and .horizontalLength==90 and .["osea:maximumHeight"]==6 and
+    .["osea:information"]["w210/ServiceHours"].attributes.information==[{language:"und",text:"sunrise-sunset"}]) and
+  $m["w211/osea:Portage"]'
 window cities geographic_names
 rows '[.[]|select(.type=="LandRegion")]|length==8 and
   all(.[];.attributes.scaleMinimum>500000 and .attributes.featureName[0].nameUsage==1 and
@@ -285,7 +328,8 @@ rows 'INDEX(.[];.id) as $m | ($m["n13/LateralBuoy"].attributes|.categoryOfLatera
     $m["n13/LightAllAround/0"].attributes.colour==[4] and ($m["n13/osea:Waterway"]|not)'
 # Railways follow the waterfront band. A tunnel is charted where it meets water.
 rows 'INDEX(.[];.id) as $m | def a($id): $m[$id].attributes;
-    $m["w30/Railway"].paths[0][0]==1 and $m["w33/Tunnel"] and $m["w35/Dyke"] and
+    $m["w30/Railway"].paths[0][0]==1 and
+    (a("w33/Tunnel")|.["osea:maximumHeight"]==12 and (has("osea:maximumLength") or has("osea:maximumBeam")|not)) and $m["w35/Dyke"] and
     all(.[];.id|test("^w(31|32|34)/")|not) and
     a("w36/DepthContour").valueOfDepthContour==10 and
     a("w37/DepthContour")["osea:incomplete"]==["valueOfDepthContour"] and

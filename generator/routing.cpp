@@ -197,7 +197,13 @@ bool candidateKey(const osmium::TagList &tags) {
       "ford",
       "buoy",
       "navigationaid",
-      "rapids"};
+      "rapids",
+      "craft",
+      "webcam",
+      "contact:webcam",
+      "portage",
+      "ice_road",
+      "winter_road"};
   for (auto &t : tags) {
     std::string_view k = t.key();
     if (keys.contains(k) || k.starts_with("seamark:") ||

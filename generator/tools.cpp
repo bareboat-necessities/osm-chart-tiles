@@ -95,7 +95,22 @@ J catalogue(File file) {
                                "categoryOfOilBarrier",
                                "categoryOfPile",
                                "categoryOfWreck",
-                               "orientationValue"}))
+                               "orientationValue",
+                               "categoryOfCargo",
+                               "categoryOfRescueStation",
+                               "horizontalClearanceFixed",
+                               "horizontalClearanceLength",
+                               "horizontalClearanceOpen",
+                               "horizontalClearanceWidth",
+                               "horizontalLength",
+                               "horizontalWidth",
+                               "maximumPermittedDraught",
+                               "maximumPermittedVesselLength",
+                               "minimumBerthDepth",
+                               "periodicDateRange",
+                               "referenceLocation",
+                               "vesselSpeedLimit",
+                               "visitorsMooring"}))
           continue;
         auto upper = content(find(item, "upper", true));
         vector<int> vals;

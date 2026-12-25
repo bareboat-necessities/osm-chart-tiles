@@ -15,6 +15,9 @@ on:
       - tools/check-depth.py
       - tools/depth-report.py
       - generator/bands.*
+      - generator/frame.*
+      - generator/index.*
+      - generator/seal.cpp
       - config/detail-exclusions.json
       - generator/shore_index.*
       - generator/frontage.cpp
@@ -25,6 +28,9 @@ on:
       - generator/translate.cpp
       - config/geography.json
       - src/reader.cpp
+      - src/columns.hpp
+      - src/dictionary.hpp
+      - src/frames.hpp
   workflow_run:
     workflows: [Coastal Europe, Publish ready coastal regions]
     types: [completed]
@@ -217,6 +223,8 @@ jobs:
           path: |
             result/catalog.json
             result/*.pack
+            result/*.names
+            result/*.waterways
           compression-level: 0
           retention-days: 1
           overwrite: true
@@ -257,7 +265,7 @@ jobs:
       - run: bash tools/bands.sh compare
       - uses: actions/upload-artifact@v4
         with:
-          name: v6-validation
+          name: v7-validation
           path: charts/validation.json
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'pull_request'
@@ -265,6 +273,8 @@ jobs:
           name: europe-catalog-candidate
           path: |
             charts/catalog.json
+            charts/charts.json.zst
+            charts/*.depth
             charts/*.depth.pack
           retention-days: 5
   publish:
@@ -311,6 +321,7 @@ jobs:
         name: Verify coverage and publish the catalog last
         env:
           GH_TOKEN: ${{ github.token }}
+          OSEA_SIGNING_KEY: ${{ secrets.OSEA_SIGNING_KEY }}
         run: bash tools/bands.sh publish
       # Keys are immutable. An incomplete set needs its own, which the prefix
       # in restore-keys finds. Every cached grid is verified again before use.
@@ -322,7 +333,7 @@ jobs:
           key: ${{ steps.depth.outputs.cache-primary-key }}${{ steps.publish.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - uses: actions/upload-artifact@v4
         with:
-          name: v6-validation
+          name: v7-validation
           path: charts/validation.json
       - uses: actions/cache/save@v4
         with:

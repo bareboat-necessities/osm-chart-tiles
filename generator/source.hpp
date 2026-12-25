@@ -1,7 +1,5 @@
 #pragma once
-#include <osea/reader.hpp>
-#include <span>
-#include <unordered_map>
+#include "frame.hpp"
 #include <unordered_set>
 // Multi-resolution working cells belong to the regional generator only.
 namespace osea::source {
@@ -15,21 +13,18 @@ struct Block {
   unsigned coreBytes = 0, coreRaw = 0;
   // Features of this block that another cell labels.
   const Omitted *muted = nullptr;
+  int32_t grid = 1;
+  Point origin{};
+  mutable unsigned layers = 0; // noted while placing its rows
+  unsigned infoRaw = 0;
 };
+// Move the rows of a block onto the public grid. The surface may also return
+// the Approach shoreline mask.
+using Placement =
+    std::function<std::vector<uint8_t>(std::vector<Feature> &, const Block &)>;
 // Return the number of retained rows separately. The input block stays valid.
-struct PublicFrame {
-  std::vector<uint8_t> core, inspection;
-};
-using DetailMask =
-    std::function<std::vector<uint8_t>(const std::vector<Feature> &, Bounds)>;
-// Indices are into the surface literal stream of this tile only.
-struct Shoreline {
-  std::vector<Point> points;
-  std::unordered_map<uint64_t, unsigned> first;
-  bool used = false;
-};
 PublicFrame publicFrame(const Block &, const Omitted &, unsigned &kept,
-                        const DetailMask & = {}, Shoreline * = nullptr);
+                        const Placement & = {}, Shoreline * = nullptr);
 void select(const Tile &, unsigned band, std::vector<Block> &);
 Json unpack(const Block &, std::vector<Feature> &);
 struct Query : osea::Query {

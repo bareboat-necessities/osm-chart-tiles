@@ -1,4 +1,6 @@
 #include "bands.hpp"
+#include "index.hpp"
+#include <osea/index.hpp>
 #include "pipeline.hpp"
 #include <atomic>
 #include <condition_variable>
@@ -68,6 +70,7 @@ struct Partition {
 struct Slice {
   J row;
   Bytes bytes;
+  SquareIndex index;
 };
 
 struct Pack {
@@ -75,6 +78,7 @@ struct Pack {
   J &tiles;
   File out;
   unsigned band;
+  map<Box, SquareIndex> &indexes;
   Box region;
   Bytes data;
   J rows = J::array();
@@ -85,7 +89,7 @@ struct Pack {
     save(out / name, data);
     manifest["assets"][name] = {{"band", band}, {"sha256", digest},
                                 {"bytes", data.size()},
-                                {"url", osea::packUrl(region, name)}};
+                                {"url", str(manifest.at("releases"), "charts") + osea::packSquare(region) + "/" + name}};
     for (auto &row : rows) {
       row["pack"] = name;
       tiles.push_back(std::move(row));
@@ -94,6 +98,7 @@ struct Pack {
     rows.clear();
   }
   void append(Slice slice) {
+    indexes[region].merge(std::move(slice.index));
     if (data.size() + slice.bytes.size() > (32u << 20))
       flush();
     slice.row["offset"] = data.size();
@@ -137,7 +142,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
     }
     blocks.insert(blocks.begin(),
                   surfaceBlock(land.get(), b, id, 0, 6, false, nullptr,
-                               original.get(), banks));
+                               original.get(), banks, osea::bands[band - 1].grid));
   }
   if (band <= 2)
     regionalNames(cells, b, band, geography, passage, muted, blocks);
@@ -152,12 +157,18 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   Box display = b;
   size_t raw = 0, omitted = 0;
   osea::source::Shoreline shore;
+  SquareIndex index;
+  const auto place = [&](vector<osea::Feature> &rows, const Block &block) {
+    index.collect(rows, band, block.scale);
+    block.layers = osea::source::layerMask(rows);
+    return placeBlock(rows, block, b, band == 4);
+  };
   for (auto &block : blocks) {
     expand(display, block.bounds);
+    block.grid = osea::bands[band - 1].grid;
+    block.origin = {e7(b[0]), e7(b[1])};
     unsigned kept;
-    auto frame =
-        osea::source::publicFrame(block, selection.omitted, kept,
-                                  band == 4 ? approachMask : nullptr, &shore);
+    auto frame = osea::source::publicFrame(block, selection.omitted, kept, place, &shore);
     omitted += block.count - kept;
     block.count = kept;
     if (!kept)
@@ -174,20 +185,19 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
         counts[view - band] += kept;
     }
     check(block.lod, "unreferenced public block");
-    auto extra = compress(frame.inspection, 9);
-    block.compressed = compress(frame.core, 12);
+    auto extra = osea::source::compressFrame(frame.inspection, 19);
+    block.compressed = osea::source::compressFrame(frame.core, 19, frame.cuts);
     block.coreBytes = block.compressed.size();
     block.coreRaw = frame.core.size();
+    block.infoRaw = frame.inspection.size();
+    raw += block.coreRaw + block.infoRaw;
     block.compressed.insert(block.compressed.end(), extra.begin(),
                             extra.end());
-    block.size = frame.core.size() + frame.inspection.size();
     check(block.compressed.size() <= osea::Limits{}.blockBytes,
           "oversize compressed frame");
   }
   std::erase_if(blocks, [](auto &block) { return !block.count; });
-  auto bytes = encodeSections(b, blocks, views, raw);
-  if (shore.used)
-    bytes[7] |= 1;
+  auto bytes = encodeChart(b, blocks, views, shore.used);
   check(bytes.size() <= 96u << 20 && raw <= osea::Limits{}.totalBytes &&
             blocks.size() <= osea::Limits{}.maxBlocks,
         "oversize " + id);
@@ -195,7 +205,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
            {"sha256", hash(bytes)}, {"length", bytes.size()}};
   if (omitted)
     row["omittedContext"] = omitted;
-  return {std::move(row), std::move(bytes)};
+  return {std::move(row), std::move(bytes), std::move(index)};
 } catch (const std::exception &e) {
   throw std::runtime_error("b" + std::to_string(band) + "_" + tileId(b) +
                            ".osea: " + e.what());
@@ -278,6 +288,8 @@ void verifyPacks(const File &file) {
   auto c = osea::Catalog::open(file);
   for (auto &[key, a] : c.metadata.at("assets").items())
     check(digest(file.parent_path() / key) == str(a, "sha256"), "bad pack " + key);
+  for (const auto &a : c.assets("names")) osea::NameIndex().add(a.file);
+  for (const auto &a : c.assets("waterways")) osea::WaterwayGraph().add(a.file);
   std::atomic<size_t> next{0};
   std::mutex lock;
   std::exception_ptr error;
@@ -345,8 +357,10 @@ void publishBands(const File &src, const File &cache, const File &out,
   });
   check(!input.tiles.empty(), "no working cells inside the public grid");
   fs::create_directories(out);
-  J cat = {{"format", 6},
-           {"schema", 6},
+  J cat = {{"format", 7},
+           {"schema", 7},
+           {"releases", {{"charts", releaseUrl("tiles-" + market() + "-v7-")},
+                         {"catalog", releaseUrl("tiles-" + market() + "-catalog-v7/")}}},
            {"publicBounds", scope},
            {"bands", osea::bandTable()},
            {"sourceCatalogSHA256", digest(index)},
@@ -413,6 +427,7 @@ void publishBands(const File &src, const File &cache, const File &out,
   // then skip local frames without discarding low-ranked route fragments.
   // The final catalog is still assembled in band order.
   PassageIndex passage;
+  map<Box, SquareIndex> indexes;
   for (unsigned band : {3u, 1u, 2u, 4u}) {
     const auto begin = Clock::now();
     const auto &spec = osea::bands[band - 1];
@@ -432,11 +447,12 @@ void publishBands(const File &src, const File &cache, const File &out,
             group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
       if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
-    Pack pack{cat, tables[band - 1], out, band, {}};
+    Pack pack{cat, tables[band - 1], out, band, indexes, {}};
     generate(areas, pack, sheet, geography, passage, muted, jobs, cuts);
     std::cout << spec.name << " group encoded in "
               << seconds(begin) << " s" << std::endl;
   }
+  for (auto &[region, index] : indexes) index.write(cat, out, region);
   for (size_t i = 0; i < tables.size(); ++i) {
     std::cout << osea::bands[i].name << " " << tables[i].size() << " charts" << std::endl;
     for (auto &row : tables[i]) cat["tiles"].push_back(std::move(row));

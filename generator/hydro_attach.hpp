@@ -190,7 +190,7 @@ inline void replayExistingModels(const fs::path& prior, const fs::path& next, co
         auto catalog = Json::parse(std::ifstream(next));
         verifyAndRemoveGeneration(catalog);
     }
-    candidate.verifyModeledDepths();
+    candidate.verifyDepths();
     check(canReplayModels(previous, candidate.metadata.at("hydrography")));
     std::map<std::string, const osea::Tile*> tiles;
     for (const auto& tile : candidate.tiles) tiles.emplace(tile.id, &tile);

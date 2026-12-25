@@ -13,7 +13,7 @@ mock_gh() {
         while [[ $1 != --repo ]]; do
             key=${1##*/}
             if [[ -e $remote/$tag/$key ]]; then
-                [[ ${4:-} == --clobber && $tag == "$catalog_tag" && $key == catalog.json ]] || return 1
+                [[ ${4:-} == --clobber && $tag == "$catalog_tag" && $key =~ ^(catalog\.json|charts\.json\.zst)$ ]] || return 1
             fi
             cp "$1" "$remote/$tag/" || return 1
             echo "$tag/$key" >> "$root/uploads"

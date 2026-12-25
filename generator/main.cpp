@@ -28,6 +28,8 @@ int main(int argc, char **argv) try {
     bandInputs(argv[2], {number(argv[3]), number(argv[4])});
   else if (cmd == "join-bands" && argc >= 6)
     joinBands(argv[2], argv[3], vector<File>(argv + 4, argv + argc));
+  else if (cmd == "client-catalog" && (argc == 4 || argc == 5))
+    clientCatalog(argv[2], argv[3], argc == 5 ? argv[4] : "");
   else if (cmd == "validate-bands" && argc == 3)
     osea::Catalog::open(argv[2]);
   else if (cmd == "route" && argc == 6)

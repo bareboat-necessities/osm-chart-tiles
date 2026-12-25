@@ -17,6 +17,11 @@ on:
       - generator/**
       - '!generator/packs.cpp'
       - '!generator/bands.cpp'
+      - '!generator/frame.cpp'
+      - '!generator/frame.hpp'
+      - '!generator/index.cpp'
+      - '!generator/index.hpp'
+      - '!generator/seal.cpp'
       - '!generator/bathymetry.cpp'
       - '!generator/hydro_attach.hpp'
       - '!generator/hydro_raster.hpp'

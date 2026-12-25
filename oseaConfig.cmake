@@ -1,5 +1,4 @@
 include(CMakeFindDependencyMacro)
-find_dependency(OpenSSL COMPONENTS Crypto)
 find_dependency(nlohmann_json 3.10)
 find_dependency(PkgConfig)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd>=1.5)

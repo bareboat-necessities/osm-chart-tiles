@@ -105,9 +105,10 @@ int main() {
     tile.depthSha256=digest(frame);
     const fs::path file=tile.depthSha256+".depth.pack";
     save(file,{reinterpret_cast<const char*>(frame.data()),frame.size()});
-    catalog.verifyModeledDepths();
+    tile.depthFile=file;
+    catalog.verifyDepths();
     auto rejects=[&] {
-        try { catalog.verifyModeledDepths(); } catch(const std::exception&) { return; }
+        try { catalog.verifyDepths(); } catch(const std::exception&) { return; }
         throw std::runtime_error("Unbound modeled depth accepted");
     };
     catalog.metadata["hydrography"][id]["datum"]="changed";
@@ -254,8 +255,8 @@ int main() {
     prior.at("ga-perth-2026").source["rasterSha256"]="a4e448f5305a770fb5cddf2538810f85ad7e80f9a5a1a3698d1e4887c4bed79f";
     const auto better=owner("au-imas-fremantle-shallow","IMAS native composite vertical reference (unspecified)",
         "de288ab382e3668550cd3030a9a29878a3d8ed999f81a5a1a611d1961289263f");
-    Json fresh={{"format",6},{"schema",6},{"coveragePolicy",3},{"bands",osea::bandTable()},
-        {"assets",{{pack,{{"bytes",128},{"band",3},{"sha256",std::string(64,'d')},{"url",osea::packUrl(bounds,pack)}}}}},
+    Json fresh={{"format",7},{"schema",7},{"releases",{{"charts","https://example.org/tiles-"},{"catalog","https://example.org/"}}},{"coveragePolicy",3},{"bands",osea::bandTable()},
+        {"assets",{{pack,{{"bytes",128},{"band",3},{"sha256",std::string(64,'d')},{"url","https://example.org/tiles-"+osea::packSquare(bounds)+"/"+pack}}}}},
         {"tiles",Json::array({{{"id",cell},{"pack",pack},{"offset",0},{"length",64},{"features",{1}},
             {"sha256",std::string(64,'e')},{"bounds",bounds},{"display",bounds}},
             {{"id",neighbour},{"pack",pack},{"offset",64},{"length",64},{"features",{1}},

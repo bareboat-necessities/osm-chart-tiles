@@ -2,6 +2,9 @@
 /out*/
 /cache/
 *.osea
+!/tests/vectors/*.osea
 *.pack
 *.osm.pbf
 *.sqlite*
+__pycache__/
+node_modules/

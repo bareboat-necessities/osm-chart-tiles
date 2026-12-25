@@ -190,8 +190,8 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   all(.sourceRegions[]; .=="test") and (.sources.test.inputs|length)>0 and
   .coveragePolicy==3 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
-expect '.format==6 and .schema==6 and all(.assets[]; .url|contains("tiles-europe-v6-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
-  ([.assets[].band]|unique)==[1,2,3,4] and
+expect '.format==7 and .schema==7 and all(.assets[]; .url|contains("tiles-europe-v7-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
+  ([.assets[].band|values]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
     ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
@@ -322,11 +322,74 @@ reject check_coverage "$state/active.json" "$root/lost-source.json"
 state=$root/restart
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
+(
+    # Stop between the two pointers. The market has never had a client catalog.
+    eval "$(declare -f write_asset | sed '1s/write_asset/write_one/')"
+    write_asset() { [[ $2 != */charts.json.zst ]] || exit 77; write_one "$@"; }
+    publish_snapshot "$root/result"
+) && exit 1 || [[ $? == 77 ]]
+[[ -f $remote/$catalog_tag/catalog.json && ! -f $remote/$catalog_tag/charts.json.zst ]]
+state=$root/resumed
+mkdir -p "$state/prior"
+open_release "$catalog_tag" create
+publication_baseline "$root/work/catalog.json"
+jq -e --arg tag "$catalog_tag" '[.[$tag]|keys[]|endswith(".catalog.json")]==[true]' "$state/live" >/dev/null
 publish_snapshot "$root/result"
-[[ $(tail -1 "$root/uploads") == "$catalog_tag/catalog.json" ]]
-[[ $(grep -c '\.pack$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
+[[ $(tail -2 "$root/uploads" | paste -sd' ') == "$catalog_tag/catalog.json $catalog_tag/charts.json.zst" ]]
+[[ $(grep -Ec '\.(pack|names|waterways)$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
 cmp "$index" "$remote/$catalog_tag/catalog.json"
 rm "$root/uploads"
+# The sealed catalog serves the same charts from the same packs. It adds
+# nothing a client has to trust: every file is named by its digest.
+sealed=$root/result/charts.json.zst
+"$charts" "$sealed" --verify
+for view in "--scale 350000" "--scale 5000 --features-only"; do
+    "$charts" "$index" $view --dump > "$root/plain-view" 2>/dev/null
+    "$charts" "$sealed" $view --dump > "$root/sealed-view" 2>/dev/null
+    [[ -s $root/plain-view ]]
+    cmp "$root/plain-view" "$root/sealed-view"
+done
+[[ $(stat -c%s "$sealed") -lt $(($(stat -c%s "$index") / 2)) ]]
+zstd -dcq "$sealed" | jq -e --slurpfile full "$index" '
+    (has("sourceRegions") or has("coverageEvidence") or has("progress")|not) and .generation==$full[0].generation and
+    all(.assets[]; has("square") and (has("url")|not)) and all(.tiles[]; has("offset")|not)' >/dev/null
+# A client can tell an unfinished release from a whole region.
+mkdir "$root/partial"
+jq '.progress={complete:false,pending:["n3-e4"]}' "$index" > "$root/partial/catalog.json"
+seal "$root/partial/catalog.json" "$root/partial"
+"$charts" "$root/partial/charts.json.zst" --catalog-only
+zstd -dcq "$root/partial/charts.json.zst" | jq -e '.progress=={complete:false}' >/dev/null
+# Search and navigate without opening a chart.
+"$charts" "$sealed" --find "test sea" | jq -se '.[0].names[0]=="Test Sea" and .[0].type=="SeaAreaNamedWaterArea"' >/dev/null
+"$charts" "$sealed" --find "WEST li" --near 4 52 | jq -se 'length>0 and .[0].names[0]=="West Light" and .[0].object=="n8101" and .[0].type=="Landmark"' >/dev/null
+reject "$charts" "$sealed" --find "WEST li" --near 4 52 extra
+reject "$charts" "$sealed" --route 4 52 4.1 52 --vessel 1 1 1 1 extra
+# Search and routing check the digest of every index they open.
+name=$(find "$root/result" -name '*.names' | head -1)
+cp "$name" "$root/names"
+printf x >> "$name"
+reject "$charts" "$sealed" --find "WEST li"
+mv "$root/names" "$name"
+"$charts" "$sealed" --route 4.15 52.13 4.32 52.18 |
+    jq -e '.metres>14000 and .metres<16000 and .locks==0 and ([.legs[][1]]|unique|index("River"))!=null and (.points|first==[4.15,52.13])' >/dev/null
+reject "$charts" "$sealed" --route 4.15 52.13 4.355 52.12
+# A signature covers the whole catalog. OpenSSL checks it independently of
+# the code that wrote it, and a changed byte or another key fails.
+openssl genpkey -algorithm ed25519 -out "$root/key.pem" 2>/dev/null
+openssl pkey -in "$root/key.pem" -pubout -out "$root/public.pem"
+mkdir "$root/signed"
+OSEA_SIGNING_KEY=$(<"$root/key.pem") seal "$index" "$root/signed"
+"$charts" "$root/signed/charts.json.zst" --catalog-only
+size=$(stat -c%s "$root/signed/charts.json.zst")
+head -c $((size-112)) "$root/signed/charts.json.zst" > "$root/message"
+tail -c 64 "$root/signed/charts.json.zst" > "$root/signature"
+cmp "$root/message" "$sealed"
+openssl pkeyutl -verify -pubin -inkey "$root/public.pem" -rawin -in "$root/message" -sigfile "$root/signature" >/dev/null
+printf x >> "$root/message"
+reject openssl pkeyutl -verify -pubin -inkey "$root/public.pem" -rawin -in "$root/message" -sigfile "$root/signature"
+reject "$charts" <(cat "$sealed"; echo tail) --catalog-only
+OSEA_SIGNING_KEY=broken reject seal "$index" "$root/signed"
+[[ -z $(find "$state" -name 'key.*') ]]
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]
@@ -336,7 +399,7 @@ publish_snapshot "$root/result"
     root=$root/companions
     mkdir -p "$root/files"
     source tests/mock-releases.sh
-    tag=tiles-europe-v6-n45-e0
+    tag=tiles-europe-v7-n45-e0
     open_release "$tag" create
     for n in {1..35}; do
         printf '%s' "$n" > "$root/sample"
@@ -414,7 +477,7 @@ publish_snapshot "$root/result"
     mkdir -p "$root/files"
     source tests/mock-releases.sh
     market=australia
-    tag=tiles-australia-v6-s45-e150
+    tag=tiles-australia-v7-s45-e150
     open_release "$tag" create
     for n in {1..100}; do
         printf '%s' "$n" > "$root/sample"

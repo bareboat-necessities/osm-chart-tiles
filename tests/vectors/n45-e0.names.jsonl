@@ -1,0 +1,32 @@
+{"names":["Test Sea"],"object":"","position":[25000000,505000000],"scale":50000000,"type":"SeaAreaNamedWaterArea"}
+{"names":["Berth 4"],"object":"w90209","position":[41020000,518295000],"scale":29999,"type":"Berth"}
+{"names":["Test Marina"],"object":"w90202","position":[41005000,518297500],"scale":119999,"type":"HarbourFacility"}
+{"names":["Test Lock"],"object":"w90210","position":[41005000,518297500],"scale":29999,"type":"LockBasin"}
+{"names":["Lifeboat"],"object":"n90120","position":[41750000,518299000],"scale":44999,"type":"RescueStation"}
+{"names":["Bird Water"],"object":"w90207","position":[40550000,518050000],"scale":259999,"type":"RestrictedArea"}
+{"names":["Broad River"],"object":"w90201","position":[41100000,518100000],"scale":5000000,"type":"River"}
+{"names":["Paddler Camp"],"object":"n90114","position":[41400000,518302000],"scale":29999,"type":"osea:BoatCampsite"}
+{"names":["Pharmacy"],"object":"n90111","position":[40990000,518312000],"scale":7999,"type":"osea:CrewService"}
+{"names":["Harbour Hospital"],"object":"n90113","position":[41010000,518380000],"scale":7999,"type":"osea:CrewService"}
+{"names":["Quay Shop"],"object":"w90203","position":[41016500,518309000],"scale":29999,"type":"osea:CrewService"}
+{"names":["Dive"],"object":"n90115","position":[41450000,518250000],"scale":29999,"type":"osea:DiveSite"}
+{"names":["Shipping Canal"],"object":"w8201","position":[42400000,521750000],"scale":5000000,"type":"Canal"}
+{"names":["Marked Channel"],"object":"w8200","position":[42400000,521750000],"scale":5000000,"type":"Fairway"}
+{"names":["Lake Island"],"object":"w8208","position":[40800000,520600000],"scale":499999,"type":"LandArea"}
+{"names":["Capital"],"object":"n8001","position":[41700000,521400000],"scale":50000000,"type":"LandRegion"}
+{"names":["Port City"],"object":"n8105","position":[42060000,521200000],"scale":6000000,"type":"LandRegion"}
+{"names":["West Light"],"object":"n8101","position":[41200000,521900000],"scale":10000000,"type":"Landmark"}
+{"names":["Inbound"],"object":"w8202","position":[42400000,521750000],"scale":10000000,"type":"RecommendedRouteCentreline"}
+{"names":["Width 500"],"object":"w8300","position":[41550000,521500000],"scale":5000000,"type":"River"}
+{"names":["Width 150"],"object":"w8301","position":[41575000,521500000],"scale":2000000,"type":"River"}
+{"names":["Width 50"],"object":"w8302","position":[41600000,521500000],"scale":700000,"type":"River"}
+{"names":["Width 25"],"object":"w8303","position":[41625000,521500000],"scale":200000,"type":"River"}
+{"names":["Width 15"],"object":"w8304","position":[41650000,521500000],"scale":65000,"type":"River"}
+{"names":["Width 10"],"object":"w8305","position":[41675000,521500000],"scale":15000,"type":"River"}
+{"names":["Outer Bay"],"object":"n8100","position":[41100000,521900000],"scale":700000,"type":"SeaAreaNamedWaterArea"}
+{"names":["West"],"object":"w10","position":[42500000,521000000],"scale":349999,"type":"HarbourFacility"}
+{"names":["Sector Light"],"object":"n8120","position":[42600000,521900000],"scale":5000000,"type":"Landmark"}
+{"names":["Short Light"],"object":"n8121","position":[42700000,521900000],"scale":179999,"type":"Landmark"}
+{"names":["Local light"],"object":"n8102","position":[42800000,521900000],"scale":119999,"type":"LightAllAround"}
+{"names":["Summit"],"object":"","position":[70000000,460000000],"scale":30000000,"type":"LandElevation"}
+{"names":["Inland"],"object":"","position":[90000000,490000000],"scale":50000000,"type":"LandRegion"}

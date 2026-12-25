@@ -1,4 +1,4 @@
-# OSEA 6 hydrographic experiments
+# Hydrographic experiments
 
 Evaluation only. The geographic base treats water as unsurveyed. The pinned HE622 historical MSL contours and approved regional contextual bathymetry sources are eligible for the European public supplement, subject to their reviewed footprints and attribution. See the [source rights review](hydro-rights.md). Mixed-source RWS Inland ENC, archived BSH nautical vectors and Sylt point experiments remain separate from publication.
 
@@ -66,7 +66,7 @@ build/generator/osea-hydro-tiles normalized-rws charts/catalog.json private-dept
 
 ## Private geographic candidate
 
-Run `build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json private` against a freshly generated v6 base. Use a new destination. The tool clips features to quarter-degree cells and assigns points with half-open bounds. Each physical detail row can reference an independent SHA-256 and byte size under `depth`. Both views share the same immutable `<sha256>.depth.pack`. Each payload is a series of varint lengths followed by individually checksummed blocks. The local evaluation marker prevents release. Do not copy the private files to a public service.
+Run `build/generator/osea-hydro-tiles /tmp/private-blocks base/catalog.json private` against a freshly generated base. Use a new destination. The tool clips features to quarter-degree cells and assigns points with half-open bounds. Each physical detail row can reference an independent SHA-256 and byte size under `depth`. Both views share the same immutable `<sha256>.depth.pack`. Each payload is a series of varint lengths followed by individually checksummed blocks. The local evaluation marker prevents release. Do not copy the private files to a public service.
 
 [Candidate measurements](fnc-candidate.json) use 72 available working cells selected within one grid step in each direction of the benchmark windows. They were rebuilt through the native bands command using the pinned Natural Earth and OSMSHP inputs. The 259 physical geographic slices expose 329 logical charts. The debug generator took 165.04 s, including verification. There were 50,229,414 geographic pack bytes, 51,299,490 depth pack bytes in 24 detail cells and a 289,315-byte catalog. The BBN model verifier decoded all 329 charts. The catalog is explicitly incomplete. Broad sheets only receive thematic input from these selected cells, so the smaller geographic byte counts cannot be used to claim savings relative to a full product. The initial test used Rijkswaterstaat data alone. The Helgoland section below describes the subsequent grid pilot. German waters without such input retain the unknown-depth surface.
 
@@ -166,8 +166,8 @@ OSEA_ENABLE_DEPTH_AREAS, OSEA_ENABLE_AU_AUSBATHYTOPO,
 OSEA_ENABLE_AU_AUSSEABED, OSEA_ENABLE_AU_IMAS_COMPOSITE, OSEA_ENABLE_GMRT, OSEA_ENABLE_UK_JNCC, OSEA_ENABLE_JP_GTTM, OSEA_ENABLE_EU_TRILAWATT or OSEA_ENABLE_GEBCO_FALLBACK to OFF in the generation
 environment to omit it. Unreviewed products have no switch. A changed
 checksum fails acquisition. Review metadata and rights, update the inventory
-and run python3 tools/depth-rules.py before accepting a new edition.
-The build and consumer must pin the same public reader. Cache keys include
+before accepting a new edition. The reader has no table of sources.
+tools/check-depth.py enforces the policy before publication. Cache keys include
 the clipped footprint, source policy, processing code and GDAL release.
 Only trust caches from the corresponding protected workflow.
 
