@@ -41,9 +41,13 @@ unpack() {
                 ' regions.json > "$tmp/bins"
                 if [[ -n ${5:-} ]]; then LC_ALL=C sort -u "$tmp/bins" > "$5"; fi
                 mapfile -t selected < <(grep -Fx -f "$tmp/bins" "$tmp/names")
-                selected+=("$source.json" "$source.versions")
+                # Producers from before the compressed journal can still be resumed.
+                local journal=$source.versions
+                if grep -Fxq "$journal.zst" "$tmp/names"; then journal+=.zst; fi
+                selected+=("$source.json" "$journal")
             fi
             unzip -qq "$tmp/artifact.zip" "${selected[@]}" -d "$tmp/files"
+            if [[ $mode == routed && $journal == *.zst ]]; then zstd -dq --rm "$tmp/files/$journal"; fi
             local path name
             for path in "$tmp/files"/*; do
                 name=${path##*/}

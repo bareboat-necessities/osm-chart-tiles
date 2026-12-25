@@ -92,13 +92,18 @@ jobs:
           mkdir -p routed
           trap 'echo "Failed to route $SOURCE" > "routed/$SOURCE.failure.txt"' ERR
           ./osea-translate route plan.json "$SOURCE" region.osm.pbf routed
+      # The routed cells are compressed already. Compress the rest here, because
+      # the upload would spend most of its time on compressing everything again.
+      - name: Compress the revision journal
+        if: success() && (steps.download.outcome == 'success' || steps.retained.outputs.restored == 'true')
+        run: zstd -q -T0 --rm routed/*.versions
       - if: success() && (steps.download.outcome == 'success' || steps.retained.outputs.restored == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: pbf-${{ matrix.source }}
           path: routed/
           if-no-files-found: error
-          compression-level: 1
+          compression-level: 0
           overwrite: true
           retention-days: 7
 
