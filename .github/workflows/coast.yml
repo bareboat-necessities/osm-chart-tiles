@@ -35,22 +35,6 @@ on:
       # must retry failed cells before rebuilding the public bands.
       - include/osea/reader.hpp
       - src/frames.hpp
-  pull_request:
-    paths:
-      - .github/actions/native-packages/action.yml
-      - .github/workflows/coast.yml
-      - .github/workflows/route.yml
-      - .github/workflows/route-batch.yml
-      - .github/workflows/rolling.yml
-      - .github/workflows/coordinator.yml
-      - .github/workflows/regional.yml
-      - config/*.json
-      - src/**
-      - include/**
-      - generator/**
-      - CMakeLists.txt
-      - tools/*.sh
-      - examples/**
   workflow_dispatch:
     inputs:
       extract:
@@ -71,8 +55,7 @@ permissions:
 # Hold the same lock as manual resumes from catalog selection through publication.
 concurrency:
   group: coast-${{ github.ref }}
-  # Superseded PR pilots are read-only. Never interrupt a publisher.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 env:
   OPENBLAS_NUM_THREADS: '1'
   OMP_NUM_THREADS: '1'
@@ -121,7 +104,7 @@ jobs:
         name: Select shoreline cells and assign their owners
         env:
           CLEAN: ${{ inputs.clean }}
-          PILOT: ${{ github.event_name == 'pull_request' && 'islas-baleares' || inputs.extract }}
+          PILOT: ${{ inputs.extract }}
           PUBLISH: ${{ github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
         run: |
           # Record the generator code under the push filter above. A code-only
@@ -155,7 +138,7 @@ jobs:
             echo "offshore=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Route and generate real source-only Atlantic cells
-        if: github.event_name == 'pull_request' && hashFiles('config/supplemental.json') != ''
+        if: inputs.extract != '' && hashFiles('config/supplemental.json') != ''
         run: |
           env -u GITHUB_OUTPUT ./osea-translate plan full.json full-regions.json
           # Sample across the full longitude/latitude range, not just one
@@ -198,7 +181,7 @@ jobs:
             .sources["planet-maritime"].rejected=={}
           ' supplement-out/worker-supplement-pilot.json
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && hashFiles('config/supplemental.json') != ''
+        if: inputs.extract != '' && hashFiles('config/supplemental.json') != ''
         with:
           name: supplement-pilot
           path: supplement-out/worker-supplement-pilot.json
