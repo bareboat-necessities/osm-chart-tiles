@@ -327,3 +327,10 @@ sed -i 's|<way id="1">|&<tag k="water" v="wastewater"/>|' "$fixture/ponds.osm"
 window small_ponds ponds
 expect '.isolatedLakeCandidates==20 and .isolatedLakesRemoved==20' "$out/test.report.json"
 rows 'all(.[]; .type!="osea:Water" and .type!="Building" and .type!="Road")'
+# The country plans must match their stored grids too.
+mkdir "$root/pacific"
+ln -s "$PWD"/{config,tools} "$root/pacific/"
+for country in japan australia; do
+    (cd "$root/pacific"; GITHUB_OUTPUT=$root/$country.out bash tools/pacific.sh "$country" plan)
+    [[ $(sed -n 's/^workers=//p' "$root/$country.out" | jq length) == 6 ]]
+done
