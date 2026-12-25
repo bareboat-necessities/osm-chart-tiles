@@ -348,7 +348,16 @@
   {"id": 142, "name": "verticalClearanceUnlimited"},
   {"id": 143, "name": "vesselSpeedLimit"},
   {"id": 144, "name": "visitorsMooring"},
-  {"id": 145, "name": "waterwayDistance"}
+  {"id": 145, "name": "waterwayDistance"},
+  {"id": 146, "name": "maximumPermittedVesselLength"},
+  {"id": 147, "name": "categoryOfCargo"},
+  {"id": 148, "name": "categoryOfRescueStation"},
+  {"id": 149, "name": "callSign"},
+  {"id": 150, "name": "osea:service"},
+  {"id": 151, "name": "osea:maximumDraught"},
+  {"id": 152, "name": "osea:maximumBeam"},
+  {"id": 153, "name": "osea:maximumLength"},
+  {"id": 154, "name": "osea:vesselSpeedLimit"}
  ],
  "associations": [
   {"id": 1, "name": "osea:coLocated"},

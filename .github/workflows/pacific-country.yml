@@ -5,6 +5,10 @@ on:
       country:
         required: true
         type: string
+    secrets:
+      # Optional Ed25519 key in PEM form. It signs the client catalog.
+      OSEA_SIGNING_KEY:
+        required: false
 permissions:
   contents: read
 env:
@@ -228,6 +232,7 @@ jobs:
       - run: bash tools/pacific.sh "$COUNTRY" publish
         env:
           GH_TOKEN: ${{ github.token }}
+          OSEA_SIGNING_KEY: ${{ secrets.OSEA_SIGNING_KEY }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.country }}-validation
@@ -289,7 +294,11 @@ jobs:
           name: ${{ inputs.country }}-candidate
           path: |
             charts/catalog.json
+            charts/charts.json.zst
+            charts/*.depth
+            charts/*.names
             charts/*.pack
+            charts/*.waterways
             validation.json
           compression-level: 0
           if-no-files-found: error

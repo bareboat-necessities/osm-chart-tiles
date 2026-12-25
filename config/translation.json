@@ -54,10 +54,16 @@
     "topmark",
     "verticalClearanceFixed",
     "verticalClearanceClosed",
-    "verticalClearanceOpen"
+    "verticalClearanceOpen",
+    "horizontalClearanceFixed",
+    "horizontalClearanceOpen",
+    "measuredDistanceValue",
+    "periodicDateRange",
+    "vesselSpeedLimit"
   ],
   "compatibleBindings": [
-    "f97ea8ca7dc7aafa7917f92372a62e5fff6030f9356465702cafc1e43c8a6185"
+    "f97ea8ca7dc7aafa7917f92372a62e5fff6030f9356465702cafc1e43c8a6185",
+    "c33b290b2b7135d7d3c72407a9c302033d63184e7ae53e232adb733c538f1542"
   ],
   "policy": {
     "mapping": 5,
@@ -97,18 +103,46 @@
     "yellow": 6
   },
   "craft": {
-    "boat_hoist": 3,
-    "boatyard": 5,
-    "electricity": 14,
-    "fuel": 13,
-    "fuel_station": 13,
-    "pump_out": 26,
-    "repair": 32,
-    "sewage_pump_out_station": 26,
-    "slipway": 28,
     "visitor_berth": 1,
     "visitors_berth": 1,
-    "water_tap": 12
+    "nautical_club": 2,
+    "boat_hoist": 3,
+    "sailmaker": 4,
+    "boatyard": 5,
+    "public_inn": 6,
+    "restaurant": 7,
+    "chandler": 8,
+    "provisions": 9,
+    "doctor": 10,
+    "pharmacy": 11,
+    "water_tap": 12,
+    "fuel": 13,
+    "fuel_station": 13,
+    "electricity": 14,
+    "bottle_gas": 15,
+    "showers": 16,
+    "launderette": 17,
+    "laundrette": 17,
+    "public_toilets": 18,
+    "toilets": 18,
+    "post_box": 19,
+    "public_telephone": 20,
+    "telephone": 20,
+    "refuse_bin": 21,
+    "car_park": 22,
+    "boat_trailers_park": 23,
+    "caravan_site": 24,
+    "camping_site": 25,
+    "pump-out": 26,
+    "pump_out": 26,
+    "sewage_pump_out_station": 26,
+    "emergency_telephone": 27,
+    "slipway": 28,
+    "scrubbing_berth": 30,
+    "picnic_area": 31,
+    "mechanics_workshop": 32,
+    "repair": 32,
+    "security_service": 33
   },
   "hazards": [
     "CautionArea",
@@ -215,6 +249,7 @@
     "yi": "yid"
   },
   "pointRoles": {
+    "HighConfidenceDepthArea": "osea:Nautical",
     "CustomZone": "osea:Nautical",
     "Dyke": "osea:Nautical",
     "FreePortArea": "osea:Nautical",
@@ -243,6 +278,9 @@
     "osea:ShoreSediment": "LandRegion"
   },
   "marks": {
+    "notice": "osea:NoticeMark",
+    "swept_area": "HighConfidenceDepthArea",
+    "turning_basin": "osea:TurningBasin",
     "cargo_transhipment_area": "CargoTranshipmentArea",
     "checkpoint": "Checkpoint",
     "custom_zone": "CustomZone",
@@ -561,5 +599,6 @@
   "landmarkMetres": 3000,
   "churchMetres": 1000,
   "airportMetres": 5000,
-  "caveMetres": 500
+  "caveMetres": 500,
+  "landing": {"metres": 400, "hospitalMetres": 1500}
 }

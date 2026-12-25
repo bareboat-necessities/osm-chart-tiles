@@ -61,6 +61,8 @@ jobs:
     uses: ./.github/workflows/pacific-country.yml
     with:
       country: ${{ matrix.country }}
+    secrets:
+      OSEA_SIGNING_KEY: ${{ secrets.OSEA_SIGNING_KEY }}
     permissions:
       contents: write
       actions: read

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deterministic validation evidence from a verified public v6 catalog.
+# Deterministic validation evidence from a verified public catalog.
 set -euo pipefail
 grid=${OSEA_CONFIG:-config}/coverage.json
 mask=${OSEA_CONFIG:-config}/detail-exclusions.json
@@ -24,7 +24,7 @@ jq --arg maskHash "$(sha256sum -- "$mask" | cut -d' ' -f1)" --slurpfile grid "$g
   {catalogGeneration:.generation,sourceCatalogSHA256:.sourceCatalogSHA256,
    publicBounds,progress:(.progress//null),physicalTiles:(.tiles|length),
    logicalTiles:([.tiles[].features|length]|add),
-   packs:(.assets|length),downloadBytes:([.assets[].bytes]|add),
+   packs:([.assets[].band|values]|length),indexes:([.assets[].kind|values]|length),downloadBytes:([.assets[].bytes]|add),
    byBand:([range(1;($c.bands|length)+1) as $b |
      [ $c.tiles[] | (.id[1:2]|tonumber) as $base |
        select($base<=$b and $b<$base+(.features|length)) |

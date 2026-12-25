@@ -1,7 +1,10 @@
 #include "buildings.hpp"
 #include "native.hpp"
 #include <charconv>
+#include <cstring>
+#include <format>
 #include <numeric>
+#include <regex>
 
 namespace chart {
 J policy, bindings;
@@ -48,6 +51,25 @@ std::optional<double> metres(string s) {
       break;
     }
   return number(s);
+}
+// VHF channels in the order of the tag.
+J channels(const J &t) {
+  J out = J::array();
+  auto &type = str(t, "seamark:type");
+  for (auto &item : split(first(t, {"vhf", "vhf_channel", "vhf:channel",
+                                    "seamark:" + type + ":channel",
+                                    "seamark:radio_station:channel"}))) {
+    auto a = item.find_first_not_of(' ');
+    if (a != string::npos)
+      out.push_back(item.substr(a, item.find_last_not_of(' ') - a + 1));
+  }
+  return out;
+}
+// A tagged limit in metres. Zero and nonsense are not limits.
+std::optional<double> limit(const J &t, std::initializer_list<string> keys) {
+  if (auto n = metres(first(t, keys)); n && *n > 0 && *n < 1000)
+    return n;
+  return {};
 }
 bool prefix(const J &t, const string &k) {
   auto &m = t.get_ref<const J::object_t &>();
@@ -128,6 +150,40 @@ bool mark(const string &k) {
 }
 bool lit(const J &t) {
   return prefix(t, "seamark:light:") || enabled(t, "seamark:light");
+}
+// What a harbour or a quay with moorings offers, as S-101 facility codes.
+set<int> harbourServices(const J &t) {
+  bool harbour = str(t, "leisure") == "marina" || enabled(t, "harbour") ||
+                 enabled(t, "harbor") || str(t, "waterway") == "boatyard" ||
+                 one(str(t, "seamark:type"), {"harbour", "small_craft_facility"});
+  bool quay = enabled(t, "mooring") &&
+              one(str(t, "man_made"), {"pier", "quay", "pontoon", "jetty"});
+  set<int> out;
+  if (!harbour && !quay)
+    return out;
+  static const vector<pair<int, vector<string>>> services = {
+      {3, {"boat_lift", "travel_lift"}},
+      {7, {"restaurant"}},
+      {12, {"drinking_water", "water_supply", "water_point"}},
+      {14, {"power_supply", "electricity", "shore_power"}},
+      {16, {"shower", "showers"}},
+      {17, {"laundry", "washing_machine"}},
+      {18, {"toilets"}},
+      {21, {"waste_disposal", "waste_basket"}},
+      {26, {"sanitary_dump_station", "pump_out"}},
+      {28, {"slipway"}},
+      {32, {"boat:repair"}}};
+  for (auto &[code, keys] : services)
+    for (auto &key : keys)
+      if (enabled(t, key))
+        out.insert(code);
+  for (auto key : {"capacity:visitors", "capacity:guests", "capacity:visitor"})
+    if (number(str(t, key)).value_or(0) > 0)
+      out.insert(1);
+  if (one(str(t, "mooring"), {"visitor", "visitors", "guest", "guests", "transient"}) ||
+      enabled(t, "mooring:visitor"))
+    out.insert(1);
+  return out;
 }
 // Distinct colours of every light on the object, in tag order.
 vector<string> lightColours(const J &t) {
@@ -545,9 +601,105 @@ bool tideGauge(const J &t) {
           (enabled(t, "monitoring:tide_gauge") ||
            enabled(t, "monitoring:water_level")));
 }
+// Shore services that a crew would walk to. The empty string is no service.
+string crewService(const J &t) {
+  static const map<string, map<string, string>> kinds = {
+      {"amenity",
+       {{"toilets", "toilets"}, {"shower", "showers"}, {"drinking_water", "water"},
+        {"water_point", "water"}, {"pharmacy", "pharmacy"}, {"doctors", "doctor"},
+        {"clinic", "hospital"}, {"hospital", "hospital"}, {"bus_station", "transport"},
+        {"taxi", "transport"}, {"waste_disposal", "waste"}}},
+      {"shop",
+       {{"supermarket", "groceries"}, {"convenience", "groceries"},
+        {"general", "groceries"}, {"bakery", "groceries"}, {"laundry", "laundry"},
+        {"gas", "bottled_gas"}}},
+      {"railway", {{"station", "transport"}, {"halt", "transport"}}},
+      {"public_transport", {{"station", "transport"}}}};
+  if (one(str(t, "access"), {"private", "no"}))
+    return {};
+  for (auto &[key, values] : kinds)
+    if (auto i = values.find(str(t, key)); i != values.end())
+      return i->second;
+  return {};
+}
+string safetyEquipment(const J &t) {
+  static const map<string, string> kinds = {
+      {"life_ring", "life_ring"},       {"rescue_buoy", "life_ring"},
+      {"throw_bag", "throw_line"},      {"throw_line", "throw_line"},
+      {"rescue_equipment", "rescue_equipment"},
+      {"phone", "phone"},               {"defibrillator", "defibrillator"},
+      {"first_aid_kit", "first_aid"}};
+  auto i = kinds.find(str(t, "emergency"));
+  return i == kinds.end() ? string() : i->second;
+}
+string webAddress(const J &t, std::initializer_list<string> keys) {
+  auto &s = first(t, keys);
+  return s.starts_with("https://") || s.starts_with("http://") ? s : string();
+}
+// Stations that publish what they measure or see.
+vector<pair<string, string>> liveData(const J &t) {
+  vector<pair<string, string>> out;
+  auto cam = webAddress(t, {"contact:webcam", "webcam"});
+  auto page = webAddress(t, {"url", "website", "contact:website"});
+  if (cam.empty() && str(t, "man_made") == "surveillance" &&
+      str(t, "surveillance:type") == "webcam")
+    cam = page;
+  if (!cam.empty())
+    out.push_back({"webcam", cam});
+  if (page.empty())
+    return out;
+  if (tideGauge(t) || str(t, "seamark:type") == "waterway_gauge")
+    out.push_back({"water_level", page});
+  if (str(t, "man_made") == "weather_station" ||
+      (str(t, "man_made") == "monitoring_station" && enabled(t, "monitoring:weather")))
+    out.push_back({"weather", page});
+  return out;
+}
+// The sports of an area set aside for them, from a list of plain words.
+vector<string> waterSports(const J &t) {
+  static const map<string, string> kinds = {
+      {"kitesurfing", "kitesurfing"}, {"kite_surfing", "kitesurfing"},
+      {"kitesurf", "kitesurfing"},    {"windsurfing", "windsurfing"},
+      {"windsurf", "windsurfing"},    {"surfing", "surfing"},
+      {"rowing", "rowing"},           {"water_ski", "water_ski"},
+      {"water_skiing", "water_ski"},  {"waterskiing", "water_ski"},
+      {"wakeboarding", "water_ski"},  {"wakeboard", "water_ski"},
+      {"jet_ski", "jet_ski"},         {"jetski", "jet_ski"},
+      {"parasailing", "parasailing"}, {"canoe", "paddling"},
+      {"kayak", "paddling"},          {"canoe_polo", "paddling"},
+      {"dragon_boat", "paddling"},    {"sailing", "sailing"}};
+  vector<string> out;
+  // A lake, a club or a shop that lists its sports is not a course.
+  if (!one(str(t, "leisure"), {"", "pitch", "track", "water_sports"}) ||
+      !one(str(t, "natural"), {"", "beach"}) || t.contains("shop") ||
+      t.contains("club") || t.contains("amenity") || t.contains("building") ||
+      t.contains("waterway") || t.contains("tourism") || t.contains("office") ||
+      t.contains("landuse") || t.contains("highway"))
+    return out;
+  for (auto &word : split(str(t, "sport")))
+    if (auto i = kinds.find(word); i != kinds.end() &&
+        std::ranges::find(out, i->second) == out.end())
+      out.push_back(i->second);
+  return out;
+}
+// Things for the crew ashore. They never displace an aid or a hazard.
+bool ashore(const string &kind) {
+  return one(kind, {"osea:CrewService", "osea:SafetyEquipment", "osea:LiveData"});
+}
+// Places where a crew steps ashore.
+bool landing(const J &t) {
+  return str(t, "leisure") == "marina" || str(t, "leisure") == "slipway" ||
+         enabled(t, "harbour") || enabled(t, "harbor") ||
+         one(str(t, "seamark:type"), {"harbour", "small_craft_facility", "berth",
+                                      "mooring", "anchorage"}) ||
+         one(str(t, "waterway"), {"dock", "boatyard", "fuel", "access_point"}) ||
+         (enabled(t, "mooring") && str(t, "mooring") != "private");
+}
 bool pointOnly(const Object &o) {
   return std::ranges::all_of(o.roles, [&](auto &r) {
-    return one(r.kind, {"Helipad", "Spring"}) ||
+    return one(r.kind, {"Helipad", "Spring", "DistanceMark", "osea:NoticeMark",
+                        "osea:CrewService", "osea:SafetyEquipment",
+                        "osea:LiveData"}) ||
            (r.kind == "LandRegion" && cave(o.tags));
   });
 }
@@ -646,6 +798,15 @@ Roles classify(const J &t) {
     role("OffshorePlatform");
   if (power == "generator" && str(t, "generator:source") == "wind")
     role("WindTurbine", exposed ? 0 : 350);
+  // Turbines and wave machines stand or float in the water itself. A tidal
+  // barrage is a dam.
+  if (power == "generator" &&
+      (str(t, "generator:source") == "wave" ||
+       (str(t, "generator:source") == "tidal" &&
+        str(t, "generator:method") != "barrage")))
+    role("Obstruction", -1);
+  if (one(man, {"petroleum_well", "wellhead"}) && exposed)
+    role("Obstruction");
   if (one(man, {"tower", "chimney", "mast", "flagpole", "communication_tower",
                 "communications_tower", "windmill", "obelisk", "flare"}) ||
       str(t, "attraction") == "big_wheel")
@@ -795,7 +956,9 @@ Roles classify(const J &t) {
     role("osea:FishingSite", -1);
   if (a == "fuel" && !fuel(t) && str(t, "boat") != "no")
     role("osea:FuelLocation", -2);
-  if (enabled(t, "whitewater") || prefix(t, "whitewater:"))
+  bool launch = one(str(t, "whitewater"), {"put_in", "egress", "put_in;egress",
+                                           "egress;put_in", "access"});
+  if ((enabled(t, "whitewater") && !launch) || prefix(t, "whitewater:"))
     role("osea:Whitewater");
   if (one(man, {"pile", "mooring_post"}))
     role("Pile", -1);
@@ -826,20 +989,27 @@ Roles classify(const J &t) {
               "fish_pass",
               "towpath_crossing",
               "boat_ramp",
-              "portage",
-              "waterway_sign",
               "ferry",
               "landing_stage",
               "floating_dock",
-              "navigation_sign",
               "obstruction",
               "waterfall_dam"}))
     role("osea:Waterway");
   if (w == "fairway" || str(t, "route") == "fairway" ||
       str(t, "seaway") == "fairway")
     role("Fairway");
-  if (one(w, {"navigation_marker", "milestone", "traffic_sign", "signal",
-              "sign", "marker", "turning_point", "boat_pass", "fish_pass",
+  if (w == "milestone")
+    role("DistanceMark");
+  if (one(w, {"sign", "traffic_sign", "waterway_sign", "navigation_sign"}) ||
+      t.contains("waterway:sign"))
+    role("osea:NoticeMark");
+  if (one(w, {"turning_point", "turning_basin", "turning_circle", "winding_hole"}) ||
+      one(waterType, {"turning_basin", "winding_hole"}))
+    role("osea:TurningBasin");
+  if (w == "portage" || enabled(t, "portage") || str(t, "route") == "portage" ||
+      str(t, "canoe") == "portage")
+    role("osea:Portage");
+  if (one(w, {"navigation_marker", "signal", "marker", "boat_pass", "fish_pass",
               "boat_hook", "floodgate", "boat_lift", "crossing"}))
     role("osea:Waterway");
   if (str(t, "route") == "ferry" ||
@@ -888,8 +1058,11 @@ Roles classify(const J &t) {
     role("Checkpoint", 200);
   if (tideGauge(t))
     role("SignalStationWarning", 50);
-  if (power == "plant" && str(t, "plant:source") == "wind" && exposed)
-    role("OffshoreProductionArea");
+  if (power == "plant" &&
+      ((exposed && one(str(t, "plant:source"), {"wind", "solar"})) ||
+       str(t, "plant:source") == "wave" ||
+       (str(t, "plant:source") == "tidal" && str(t, "plant:method") == "stream")))
+    role("OffshoreProductionArea", exposed ? 0 : -1);
   else if (productionArea(t))
     role("ProductionStorageArea", 500);
   if (power == "substation" && exposed)
@@ -910,9 +1083,13 @@ Roles classify(const J &t) {
                (enabled(t, "mooring") && str(t, "area") == "yes" &&
                 man.empty() && !building && l.empty()) ||
                prefix(t, "seamark:mooring_area:");
+  // Who may moor at a quay is a fact about the quay, not a second object.
+  bool quay = std::ranges::any_of(out, [](auto &r) {
+    return one(r.kind, {"ShorelineConstruction", "Pontoon"});
+  });
   if (field)
     role("MooringArea");
-  else if (m != "mooring" && (enabled(t, "mooring") || w == "mooring"))
+  else if (m != "mooring" && !quay && (enabled(t, "mooring") || w == "mooring"))
     role("osea:Mooring");
   if (!bottom(t).empty() || nature == "seabed")
     role("SeabedArea", marine || t.contains("seabed") || nature == "seabed" ||
@@ -926,7 +1103,9 @@ Roles classify(const J &t) {
       one(w, {"fuel", "boatyard", "boat_lift", "boat_repair", "pump_out",
               "water_point", "sanitary_dump_station", "slipway"}) ||
       one(a, {"boat_rental", "boat_storage", "boat_sharing", "boat_repair"}) ||
-      one(shop, {"boat_repair", "chandlery", "boat_equipment"}) ||
+      one(shop, {"boat_repair", "chandlery", "boat_equipment", "ship_chandler"}) ||
+      one(str(t, "craft"), {"sailmaker", "boatbuilder"}) ||
+      !harbourServices(t).empty() ||
       (shop == "boat" &&
        (enabled(t, "boat:parts") || enabled(t, "boat:repair"))) ||
       l == "slipway" || l == "sailing_club" ||
@@ -937,12 +1116,36 @@ Roles classify(const J &t) {
     role("SmallCraftFacility");
   if (str(t, "canoe").find("put_in") != string::npos ||
       str(t, "canoe").find("take_out") != string::npos ||
-      (w == "access_point" && enabled(t, "canoe")))
+      str(t, "canoe").find("launch") != string::npos || launch ||
+      w == "access_point")
     role("osea:PaddleAccess");
-  if (str(t, "sport") == "scuba_diving" &&
-      enabled(t, "scuba_diving:divespot") && l != "swimming_pool" &&
-      l != "sports_centre" && !enabled(t, "indoor"))
-    role("osea:DiveSite");
+  if (one(str(t, "tourism"), {"camp_site", "camp_pitch", "wilderness_hut"}) &&
+      (boat(t) || enabled(t, "canoe") || enabled(t, "kayak") ||
+       one(str(t, "camp_site"), {"canoe", "boat"}) ||
+       one(str(t, "access"), {"boat", "canoe"})))
+    role("osea:BoatCampsite", 200);
+  if (str(t, "sport") == "scuba_diving" && l != "swimming_pool" &&
+      l != "sports_centre" && !enabled(t, "indoor") &&
+      (enabled(t, "scuba_diving:divespot") ||
+       (shop.empty() && a.empty() && !building && !t.contains("club") &&
+        !t.contains("tourism"))))
+    role("osea:DiveSite", enabled(t, "scuba_diving:divespot") ? 0 : -1);
+  if (!waterSports(t).empty())
+    role("osea:WaterSportsArea", -1);
+  if (enabled(t, "ice_road") || enabled(t, "winter_road"))
+    role("osea:IceRoad", -1);
+  if (auto kind = safetyEquipment(t); !kind.empty())
+    role("osea:SafetyEquipment",
+         one(kind, {"life_ring", "throw_line", "rescue_equipment"}) ? 100 : -4);
+  if (!liveData(t).empty())
+    role("osea:LiveData", tideGauge(t) ? 50 : 300);
+  // A service of the harbour itself is a small craft facility.
+  if (!crewService(t).empty() &&
+      std::ranges::none_of(out, [](auto &r) {
+        return one(r.kind, {"SmallCraftFacility", "HarbourFacility"});
+      })) {
+    role("osea:CrewService", -4);
+  }
   if (one(str(t, "emergency"),
           {"marine_rescue", "lifeboat_station", "water_rescue",
            "water_rescue_station"}))
@@ -1033,7 +1236,11 @@ Roles classify(const J &t) {
   if ((!m.empty() && !marks.contains(m) &&
        !one(m, {"light", "light_major", "light_minor", "bunker_station"})) ||
       (std::none_of(out.begin(), out.end(),
-                    [](auto &r) { return r.near == 0; }) &&
+                    [](auto &r) {
+                      return r.near == 0 ||
+                             one(r.kind, {"osea:BoatCampsite", "osea:DiveSite",
+                                          "osea:WaterSportsArea"});
+                    }) &&
        (marine || boat(t) || prefix(t, "vhf:") || prefix(t, "boat:") ||
         prefix(t, "marine:") || prefix(t, "mooring:") ||
         prefix(t, "harbour:") || prefix(t, "waterway:") ||
@@ -1048,7 +1255,8 @@ Roles classify(const J &t) {
   if (out.empty() && !building && railway(t) && !enabled(t, "tunnel") &&
       str(t, "area") != "yes" && loc != "underground")
     role("Railway");
-  if (out.empty() && building)
+  // A shop, a surgery or a webcam does not replace its building.
+  if (building && std::ranges::all_of(out, [](auto &r) { return ashore(r.kind); }))
     role("Building");
   return out;
 }
@@ -1275,6 +1483,186 @@ void landmark(const J &t, J &a) {
   if (prominence.contains(c))
     a["visualProminence"] = prominence[c];
 }
+// Kilometres unless the tag names another unit.
+J waterwayDistance(const J &t) {
+  auto text = first(t, {"seamark:distance_mark:distance", "distance", "milestone", "pk"});
+  int unit = 3;
+  auto &named = str(t, "seamark:distance_mark:units");
+  static const vector<pair<string, int>> units = {
+      {"km", 3}, {"mi", 4}, {"miles", 4}, {"nmi", 5}, {"NM", 5}, {"yd", 2}, {"m", 1}};
+  static const map<string, int> words = {{"metres", 1},  {"yards", 2},
+                                         {"kilometres", 3}, {"statute_miles", 4},
+                                         {"nautical_miles", 5}};
+  if (auto i = words.find(named); i != words.end())
+    unit = i->second;
+  for (auto &[suffix, code] : units)
+    if (text.ends_with(suffix)) {
+      text.resize(text.size() - suffix.size());
+      while (text.ends_with(' '))
+        text.pop_back();
+      unit = code;
+      break;
+    }
+  auto n = number(text);
+  if (!n)
+    return {};
+  J out = {{"distanceUnitOfMeasurement", unit}, {"waterwayDistance", *n}};
+  if (auto &from = first(t, {"distance:from", "waterway:name"}); !from.empty())
+    out["referenceLocation"] = from;
+  return out;
+}
+// European inland notice marks (CEVNI). One board can carry several, which
+// the numbered groups list in order.
+J notices(const J &t) {
+  J out = J::array();
+  auto read = [&](const string &group) {
+    J sign = J::object();
+    for (auto [key, field] : {pair{"category", "osea:noticeCategory"},
+                              {"function", "osea:noticeFunction"},
+                              {"system", "osea:noticeSystem"},
+                              {"addition", "osea:noticeAddition"},
+                              {"impact", "osea:noticeImpact"},
+                              {"orientation", "osea:noticeOrientation"}}) {
+      auto &value = str(t, group + key);
+      if (value.empty())
+        continue;
+      if (one(string(key), {"addition", "impact"}))
+        sign[field] = split(value);
+      else
+        sign[field] = value;
+    }
+    if (auto &text = str(t, group + "information"); !text.empty())
+      sign["text"] = text;
+    if (!sign.empty())
+      out.push_back(sign);
+  };
+  read("seamark:notice:");
+  for (int i = 1; i <= 9; ++i)
+    read("seamark:notice:" + std::to_string(i) + ":");
+  if (out.empty())
+    if (auto &sign = first(t, {"waterway:sign", "ft_symbol"}); !sign.empty() && sign != "yes")
+      out.push_back({{"osea:noticeCategory", sign}});
+  return out;
+}
+// "no @ (Apr 1-Jul 31)" as an S-101 season and restriction.
+vector<J> closures(const J &t) {
+  static const map<string, int> months = {
+      {"Jan", 1}, {"Feb", 2}, {"Mar", 3}, {"Apr", 4},  {"May", 5},  {"Jun", 6},
+      {"Jul", 7}, {"Aug", 8}, {"Sep", 9}, {"Oct", 10}, {"Nov", 11}, {"Dec", 12}};
+  static const vector<pair<string, int>> rules = {
+      {"access:conditional", 7},    {"boat:conditional", 7},
+      {"motorboat:conditional", 42}, {"anchorage:conditional", 1},
+      {"anchoring:conditional", 1}, {"fishing:conditional", 3}};
+  static const std::regex season(
+      R"(^no ?@ ?\(? ?([A-Z][a-z]{2}) ?(\d{1,2})? ?- ?([A-Z][a-z]{2}) ?(\d{1,2})? ?\)?$)");
+  vector<J> out;
+  for (auto &[key, code] : rules) {
+    std::smatch m;
+    auto &text = str(t, key);
+    if (!std::regex_match(text, m, season) || !months.contains(m[1]) ||
+        !months.contains(m[3]))
+      continue;
+    auto date = [&](int month, const string &day) -> string {
+      int d = day.empty() ? 0 : std::stoi(day);
+      if (d > 31 || (!day.empty() && !d))
+        return {};
+      return std::format("----{:02}{}", month, d ? std::format("{:02}", d) : "--");
+    };
+    auto start = date(months.at(m[1]), m[2]), end = date(months.at(m[3]), m[4]);
+    if (start.empty() || end.empty())
+      continue;
+    out.push_back({{"restriction", J::array({code})},
+                   {"periodicDateRange",
+                    J::array({{{"dateStart", start}, {"dateEnd", end}}})}});
+  }
+  return out;
+}
+// Limits on the vessel, in the attribute that S-101 gives each class.
+void dimensions(const string &k, const J &t, J &a) {
+  auto draught = limit(t, {"maxdraught", "maxdraft", "seamark:berth:maximum_draught"});
+  auto length = limit(t, {"maxlength:boat", "maxlength", "seamark:berth:length"});
+  auto beam = limit(t, {"maxbeam", "maxwidth:boat", "maxwidth"});
+  auto set = [&](const char *field, std::optional<double> n) {
+    if (n)
+      a[field] = *n;
+  };
+  if (one(k, {"Berth", "DockArea", "MooringArea", "MooringBuoy", "Fairway",
+              "RecommendedTrack"}))
+    set("maximumPermittedDraught", draught);
+  if (one(k, {"MooringArea", "MooringBuoy"}))
+    set("maximumPermittedVesselLength", length);
+  if (one(k, {"Berth", "DockArea"})) {
+    set("horizontalClearanceLength", length);
+    set("horizontalClearanceWidth", beam);
+  }
+  if (k == "Berth")
+    set("minimumBerthDepth",
+        limit(t, {"seamark:berth:minimum_depth", "seamark:berth:depth", "depth"}));
+  if (k == "LockBasin") {
+    set("horizontalLength", limit(t, {"lock:length", "length"}));
+    set("horizontalWidth", limit(t, {"lock:width", "width"}));
+    if (beam)
+      a["horizontalClearanceFixed"]["horizontalClearanceValue"] = *beam;
+  }
+  if (k == "Gate" && beam)
+    a["horizontalClearanceOpen"]["horizontalClearanceValue"] = *beam;
+}
+// What S-101 has no attribute for, stated by the tags of the same object.
+void extras(Component &c, const J &t) {
+  auto &k = c.kind;
+  auto &a = c.attrs;
+  auto keep = [&](const char *field, const string &value) {
+    if (!value.empty())
+      a[field] = value;
+  };
+  bool berthing = one(k, {"ShorelineConstruction", "Pontoon", "Berth", "MooringArea",
+                          "MooringBuoy", "osea:Mooring", "Dolphin", "Pile", "Bollard"});
+  if (berthing) {
+    keep("osea:mooringPermission", str(t, "mooring"));
+    if (a.contains("osea:mooringPermission") &&
+        one(str(t, "access"), {"private", "no", "customers", "permit"}) &&
+        str(t, "mooring") == "yes")
+      a["osea:mooringPermission"] = str(t, "access");
+  }
+  if (berthing || one(k, {"HarbourFacility", "SmallCraftFacility", "AnchorageArea",
+                          "LockBasin", "osea:BoatCampsite", "osea:CrewService"})) {
+    keep("osea:maximumStay", str(t, "maxstay"));
+    keep("osea:fee", str(t, "fee"));
+  }
+  if (one(k, {"River", "Canal", "Tideway", "LockBasin", "Gate", "Tunnel", "HarbourFacility",
+              "ShorelineConstruction", "Pontoon", "osea:TurningBasin", "osea:Mooring"})) {
+    for (auto [field, n] :
+         {pair{"osea:maximumDraught", limit(t, {"maxdraught", "maxdraft"})},
+          {"osea:maximumLength", limit(t, {"maxlength:boat", "maxlength"})},
+          {"osea:maximumBeam", limit(t, {"maxbeam", "maxwidth:boat", "maxwidth"})},
+          {"osea:maximumHeight", limit(t, {"maxheight:marine", "maxheight:boat", "maxheight"})}})
+      // A width or height on a pier usually concerns its road.
+      if (n && (!berthing || one(string(field), {"osea:maximumDraught", "osea:maximumLength"})))
+        a[field] = *n;
+  }
+  // S-101 states a speed only for areas. A canal is usually a line.
+  auto speed = str(t, "maxspeed:boat");
+  if (speed.empty() && (t.contains("waterway") || t.contains("water") ||
+                        str(t, "leisure") == "marina" ||
+                        str(t, "seamark:type") == "fairway"))
+    speed = str(t, "maxspeed");
+  int unit = 2;
+  for (auto [suffix, code] : {pair{"km/h", 2}, {"kmh", 2}, {"knots", 4}, {"kn", 4}, {"mph", 3}})
+    if (speed.ends_with(suffix)) {
+      speed.resize(speed.size() - std::strlen(suffix));
+      while (speed.ends_with(' '))
+        speed.pop_back();
+      unit = code;
+      break;
+    }
+  if (auto n = number(speed); n && *n > 0 && c.part.empty()) {
+    J value = {{"speedLimit", *n}, {"speedUnits", unit}};
+    if (!k.starts_with("osea:") && bindings.at(k).contains("vesselSpeedLimit"))
+      a["vesselSpeedLimit"] = J::array({value});
+    else if (one(k, {"River", "Canal", "Tideway", "LockBasin", "osea:Waterway", "osea:TurningBasin"}))
+      a["osea:vesselSpeedLimit"] = value;
+  }
+}
 void components(const string &k, const J &t, bool b, vector<Component> &out) {
   if (k == "light")
     return lights(t, out);
@@ -1416,15 +1804,26 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     }
     if (one(str(t, "natural"), {"reef", "shoal"}))
       a["natureOfSurface"] = codes(material(t), policy["bottom"]);
+    if (!a.contains("categoryOfObstruction") && type != "obstruction") {
+      if (one(str(t, "man_made"), {"petroleum_well", "wellhead"}))
+        a["categoryOfObstruction"] = 2;
+      put("categoryOfObstruction", str(t, "generator:source"),
+          {{"wave", 12}, {"tidal", 20}});
+      if (!a.contains("waterLevelEffect") && a.contains("categoryOfObstruction") &&
+          one(str(t, "location"), {"underwater", "submerged"}))
+        a["waterLevelEffect"] = 3;
+    }
   }
   // Depths are metres, as in the source. The plotter converts for display.
   if (k == "DepthContour")
     if (auto n = metres(first(t, {"seamark:depth_contour:depth",
                                   "seamark:depth_contour:value", "depth"})))
       a["valueOfDepthContour"] = *n;
-  if (one(k, {"DepthArea", "DredgedArea"})) {
+  if (one(k, {"DepthArea", "DredgedArea", "HighConfidenceDepthArea"})) {
     if (auto n = metres(str(t, m + "minimum_depth")))
       a["depthRangeMinimumValue"] = *n;
+    else if (auto swept = metres(str(t, "seamark:swept_area:depth")))
+      a["depthRangeMinimumValue"] = *swept;
     if (auto n = metres(str(t, m + "maximum_depth")))
       a["depthRangeMaximumValue"] = *n;
   }
@@ -1523,9 +1922,9 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     put("categoryOfOffshoreProductionArea", str(t, m + "category"),
         {{"wind_farm", 1}, {"wave_farm", 2}, {"current_farm", 3},
          {"tank_farm", 4}, {"solar_farm", 6}});
-  if (k == "OffshoreProductionArea" && type.empty() &&
-      str(t, "plant:source") == "wind")
-    a["categoryOfOffshoreProductionArea"] = 1;
+  if (k == "OffshoreProductionArea" && type.empty())
+    put("categoryOfOffshoreProductionArea", str(t, "plant:source"),
+        {{"wind", 1}, {"wave", 2}, {"tidal", 3}, {"solar", 6}});
   if (k == "SiloTank")
     put("categoryOfSiloTank",
         first(t, {"seamark:tank:category", "seamark:silo:category", "man_made"}),
@@ -1580,8 +1979,12 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
         {"boat_lift", 3},       {"pump_out", 26},
         {"water_point", 12},    {"sanitary_dump_station", 26},
         {"drinking_water", 12}, {"charging_station", 14},
-        {"slipway", 28}};
-    for (auto key : {"waterway", "shop", "leisure", "amenity"})
+        {"slipway", 28},        {"boat_storage", 23},
+        {"chandlery", 8},       {"ship_chandler", 8},
+        {"boat_equipment", 8},  {"sailmaker", 4},
+        {"boatbuilder", 5}};
+    s.merge(harbourServices(t));
+    for (auto key : {"waterway", "shop", "leisure", "amenity", "craft"})
       if (auto i = svc.find(str(t, key)); i != svc.end())
         s.insert(i->second);
     if (fuel(t))
@@ -1621,8 +2024,8 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
       a["categoryOfHarbourFacility"] = J::array({nullptr});
     else
       a["categoryOfHarbourFacility"] = s;
-    if (t.contains("vhf"))
-      a["communicationChannel"] = J::array({t["vhf"]});
+    if (auto heard = channels(t); !heard.empty())
+      a["communicationChannel"] = heard;
   }
   if (k == "MilitaryPracticeArea") {
     auto &category = first(t, {"seamark:military_area:category", "military"});
@@ -1889,6 +2292,65 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
     if (k == "Daymark" && policy["top"].contains(str(t, m + "shape")))
       a["topmarkDaymarkShape"] = policy["top"][str(t, m + "shape")];
   }
+  dimensions(k, t, a);
+  if (k == "DistanceMark") {
+    a["distanceMarkVisible"] = true;
+    if (auto distance = waterwayDistance(t); !distance.is_null())
+      a["measuredDistanceValue"] = distance;
+  }
+  if (k == "MooringBuoy" &&
+      (enabled(t, "mooring:visitor") ||
+       one(str(t, "mooring"), {"visitor", "visitors", "guest", "guests", "transient"})))
+    a["visitorsMooring"] = true;
+  if (k == "Berth") {
+    static const J cargo = {{"bulk", 1},      {"container", 2}, {"containers", 2},
+                            {"general", 3},   {"liquid", 4},    {"passengers", 5},
+                            {"passenger", 5}, {"livestock", 6}, {"hazardous", 7},
+                            {"dry_bulk", 10}, {"liquid_bulk", 11},
+                            {"roro", 13},     {"vehicle", 13},  {"vehicles", 13}};
+    if (auto values = codes(str(t, "cargo"), cargo); !values.empty())
+      a["categoryOfCargo"] = values;
+  }
+  if (k == "RescueStation") {
+    static const J category = {{"lifeboat", 1},           {"rocket", 2},
+                               {"refuge_shipwrecked", 4}, {"refuge_intertidal", 5},
+                               {"lifeboat_on_mooring", 6}, {"radio", 7},
+                               {"first_aid", 8}};
+    auto values = codes(str(t, "seamark:rescue_station:category"), category);
+    if (values.empty() && str(t, "emergency") == "lifeboat_station")
+      values.push_back(1);
+    if (!values.empty())
+      a["categoryOfRescueStation"] = values;
+  }
+  if (k == "osea:NoticeMark")
+    if (auto signs = notices(t); !signs.empty())
+      a["osea:notice"] = signs;
+  if (k == "osea:CrewService")
+    a["osea:service"] = crewService(t);
+  if (k == "osea:SafetyEquipment")
+    a["osea:safetyEquipment"] = safetyEquipment(t);
+  if (k == "osea:WaterSportsArea")
+    a["osea:waterSport"] = waterSports(t);
+  if (k == "osea:LiveData")
+    for (auto &[kind, link] : liveData(t)) {
+      a["osea:liveData"].push_back(kind);
+      a["onlineResource"].push_back({{"linkage", link}, {"headline", kind}});
+    }
+  // A closure for part of the year is its own area. It must not make the
+  // year-round rules of the same object look seasonal.
+  if (k == "RestrictedArea") {
+    auto seasons = closures(t);
+    bool bare = a.value("restriction", J()) == J::array({nullptr}) &&
+                !a.contains("categoryOfRestrictedArea") && !reserve(t);
+    if (bare && seasons.size() == 1) {
+      a.update(seasons.front());
+    } else {
+      int n = 0;
+      for (auto &season : seasons)
+        out.push_back({"RestrictedArea", "closure" + std::to_string(++n), season});
+    }
+    return;
+  }
   if (k == "Bridge") {
     if (t.contains("bridge:movable") || moving(t))
       a["openingBridge"] = moving(t);
@@ -1899,36 +2361,156 @@ void components(const string &k, const J &t, bool b, vector<Component> &out) {
                                {"closed", "verticalClearanceClosed"}})
         if (auto n = number(str(t, "seamark:bridge:clearance_height_" + state)))
           span[name]["verticalClearanceValue"] = *n;
+      if (auto n = limit(t, {"seamark:bridge:clearance_width", "maxwidth:marine",
+                             "maxwidth:boat"}))
+        span["horizontalClearanceFixed"]["horizontalClearanceValue"] = *n;
       out.push_back({"SpanOpening", "", span});
     } else if (auto n =
                    number(first(t, {"seamark:bridge:clearance_height",
-                                    "maxheight:marine", "maxheight:boat"})))
-      out.push_back(
-          {"SpanFixed",
-           "",
-           {{"verticalClearanceFixed", {{"verticalClearanceValue", *n}}}}});
+                                    "maxheight:marine", "maxheight:boat"}))) {
+      J span = {{"verticalClearanceFixed", {{"verticalClearanceValue", *n}}}};
+      if (auto wide = limit(t, {"seamark:bridge:clearance_width", "maxwidth:marine",
+                                "maxwidth:boat"}))
+        span["horizontalClearanceFixed"]["horizontalClearanceValue"] = *wide;
+      out.push_back({"SpanFixed", "", span});
+    }
   }
+}
+// OSM opening hours as S-101 schedules, one for each part of the year. Only
+// the plain forms are read. Anything else stays text, so no hour is guessed.
+vector<J> serviceHours(const string &text) {
+  static const map<string, int> days = {{"Su", 1}, {"Mo", 2}, {"Tu", 3}, {"We", 4},
+                                        {"Th", 5}, {"Fr", 6}, {"Sa", 7}};
+  static const map<string, int> months = {
+      {"Jan", 1}, {"Feb", 2}, {"Mar", 3}, {"Apr", 4},  {"May", 5},  {"Jun", 6},
+      {"Jul", 7}, {"Aug", 8}, {"Sep", 9}, {"Oct", 10}, {"Nov", 11}, {"Dec", 12}};
+  static const string M = "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)",
+                      D = "(?:Mo|Tu|We|Th|Fr|Sa|Su)", H = "\\d{1,2}:\\d{2}";
+  static const std::regex rule(
+      "^(?:(" + M + ")(?: (\\d{1,2}))? ?- ?(" + M + ")(?: (\\d{1,2}))?:? ?)?" +
+      "(" + D + "(?:-" + D + ")?(?:, ?" + D + "(?:-" + D + ")?)*)? ?" +
+      "(" + H + "-" + H + "(?:, ?" + H + "-" + H + ")*|24/7|00:00-24:00|off|closed)$");
+  vector<pair<J, J>> seasons;
+  size_t start = 0;
+  for (bool more = true; more;) {
+    auto end = text.find(';', start);
+    more = end != string::npos;
+    auto part = text.substr(start, more ? end - start : string::npos);
+    start = end + 1;
+    while (part.starts_with(' ')) part.erase(0, 1);
+    while (part.ends_with(' ')) part.pop_back();
+    if (part.empty() && !more && start > 1)
+      break;
+    std::smatch m;
+    if (!std::regex_match(part, m, rule))
+      return {};
+    J season;
+    if (m[1].matched) {
+      auto date = [&](int month, const string &day) {
+        return std::format("----{:02}{}", month,
+                           day.empty() ? "--" : std::format("{:02}", std::stoi(day)));
+      };
+      season = {{"dateStart", date(months.at(m[1]), m[2])}, {"dateEnd", date(months.at(m[3]), m[4])}};
+    }
+    J hours = J::object();
+    if (m[5].matched && !m[5].str().empty()) {
+      vector<pair<int, int>> spans;
+      std::istringstream list(m[5].str());
+      for (string item; std::getline(list, item, ',');) {
+        while (item.starts_with(' ')) item.erase(0, 1);
+        int from = days.at(item.substr(0, 2));
+        spans.push_back({from, item.size() > 2 ? days.at(item.substr(3, 2)) : from});
+      }
+      J week = J::array();
+      if (spans.size() == 1 && spans[0].first != spans[0].second) {
+        week = {spans[0].first, spans[0].second};
+        hours["dayOfWeekIsRange"] = true;
+      } else {
+        for (auto [from, to] : spans)
+          for (int day = from;; day = day % 7 + 1) {
+            if (std::ranges::find(week, J(day)) == week.end())
+              week.push_back(day);
+            if (day == to)
+              break;
+          }
+        hours["dayOfWeekIsRange"] = false;
+      }
+      hours["dayOfWeek"] = week;
+    }
+    const string when = m[6];
+    const bool closed = one(when, {"off", "closed"});
+    if (when.find('-') != string::npos && when != "00:00-24:00") {
+      std::istringstream list(when);
+      for (string item; std::getline(list, item, ',');) {
+        while (item.starts_with(' ')) item.erase(0, 1);
+        auto dash = item.find('-');
+        for (auto [field, clock] : {pair{"timeOfDayStart", item.substr(0, dash)},
+                                    {"timeOfDayEnd", item.substr(dash + 1)}}) {
+          auto colon = clock.find(':');
+          int hour = std::stoi(clock.substr(0, colon)), minute = std::stoi(clock.substr(colon + 1));
+          if (hour > 24 || minute > 59 || (hour == 24 && minute))
+            return {};
+          hours[field].push_back(std::format("{:02}{:02}00", hour, minute));
+        }
+      }
+    }
+    J schedule = {{"categoryOfSchedule", closed ? 2 : 1},
+                  {"timeIntervalsByDayOfWeek", J::array({hours})}};
+    auto it = std::ranges::find(seasons, season, &pair<J, J>::first);
+    if (it == seasons.end())
+      it = seasons.emplace(it, season, J::array());
+    // Days with the same category share one schedule.
+    auto same = std::ranges::find_if(it->second, [&](auto &s) {
+      return s["categoryOfSchedule"] == schedule["categoryOfSchedule"];
+    });
+    if (same == it->second.end())
+      it->second.push_back(schedule);
+    else
+      (*same)["timeIntervalsByDayOfWeek"].push_back(hours);
+  }
+  vector<J> out;
+  for (auto &[season, schedule] : seasons) {
+    J a = {{"scheduleByDayOfWeek", schedule}};
+    if (!season.is_null())
+      a["periodicDateRange"] = J::array({season});
+    out.push_back(a);
+  }
+  return out;
 }
 void contacts(Component &c, const J &t, const string &key) {
   if (!one(c.kind, {"SmallCraftFacility", "HarbourFacility", "RescueStation",
-                    "CoastGuardStation"}))
+                    "CoastGuardStation", "LockBasin", "Gate", "Bridge", "Berth",
+                    "MooringArea", "PilotBoardingPlace", "SignalStationTraffic",
+                    "Checkpoint", "osea:Mooring", "osea:FuelLocation",
+                    "osea:BoatCampsite", "osea:CrewService", "osea:DiveSite"}))
     return;
+  auto inform = [&](const string &id, const char *type, J attributes) {
+    c.attrs["osea:information"][id] = {{"type", type}, {"attributes", std::move(attributes)}};
+    c.links.push_back({"AdditionalInformation", id});
+  };
   J contact = J::object();
-  if (t.contains("vhf"))
-    contact["communicationChannel"] = J::array({t["vhf"]});
-  for (auto n : {"phone", "contact:phone", "email", "contact:email"})
+  if (auto heard = channels(t); !heard.empty())
+    contact["communicationChannel"] = heard;
+  if (auto &sign = first(t, {"call_sign", "seamark:radio_station:callsign"}); !sign.empty())
+    contact["callSign"] = sign;
+  for (auto n : {"phone", "contact:phone", "contact:mobile", "email", "contact:email"})
     if (t.contains(n))
       contact["telecommunications"].push_back(
           {{"telecommunicationIdentifier", t[n]}});
   for (auto n : {"website", "contact:website"})
     if (t.contains(n))
       contact["onlineResource"].push_back({{"linkage", t[n]}});
-  if (!contact.empty()) {
-    string id = key + "/ContactDetails";
-    c.attrs["osea:information"][id] = {{"type", "ContactDetails"},
-                                       {"attributes", contact}};
-    c.links.push_back({"AdditionalInformation", id});
-  }
+  if (!contact.empty())
+    inform(key + "/ContactDetails", "ContactDetails", contact);
+  auto &open = first(t, {"opening_hours", "service_times", "bridge:opening_hours", "lock:opening_hours"});
+  if (open.empty())
+    return;
+  auto seasons = serviceHours(open);
+  if (seasons.empty())
+    seasons.push_back({{"information", J::array({{{"language", "und"}, {"text", open}}})},
+                       {"osea:incomplete", J::array({"scheduleByDayOfWeek"})}});
+  for (size_t i = 0; i < seasons.size(); ++i)
+    inform(key + "/ServiceHours" + (i ? "/" + std::to_string(i + 1) : ""), "ServiceHours", seasons[i]);
 }
 int threshold(const Object &o, const string &k, bool &waterfront) {
   auto &t = o.tags;
@@ -2040,6 +2622,11 @@ int threshold(const Object &o, const string &k, bool &waterfront) {
     i = std::max(i, o.density >= 32 ? 8 : 9);
   if (k == "FerryRoute")
     i = std::min(i, o.rank < 2 ? 9 : 6);
+  // Small signs and shore services wait for the scale of a berth plan.
+  if (one(k, {"osea:NoticeMark", "DistanceMark"}))
+    i = std::min(i, 6);
+  if (ashore(k))
+    i = k == "osea:LiveData" ? 6 : 4;
   if (k == "osea:Water")
     i = std::min(i, 7);
   if (o.reach >= 10 || str(t, "seamark:type") == "light_major")
@@ -2068,7 +2655,8 @@ void visibility(vector<Object *> &objects, Box cell) {
   map<Cell, vector<Neighbour>> bins;
   double mx = 111320 * cos((cell[1] + cell[3]) * 0.00872664626);
   for (Object *o : objects) {
-    if (o->roles.size() == 1 && o->roles[0].kind == "Building")
+    // Shore services never crowd out navigational detail.
+    if (std::ranges::all_of(o->roles, [](auto &r) { return r.kind == "Building" || ashore(r.kind); }))
       continue;
     auto &t = o->tags;
     bool light = false, special = false, aid = false;
@@ -2196,6 +2784,7 @@ vector<Feature> translate(const Object &o, J &rep) {
     if (borrowed && c.attrs.contains("featureName"))
       c.inferred.push_back("featureName");
     validate(k, c.attrs, rep);
+    extras(c, t);
     J inferred = J::array();
     for (auto &field : c.inferred)
       if (one(field, {"structure", "class"}) || c.attrs.contains(field))
@@ -2204,7 +2793,8 @@ vector<Feature> translate(const Object &o, J &rep) {
       c.attrs["osea:inferred"] = inferred;
     contacts(c, t, o.key);
     if (c.attrs.contains("osea:information"))
-      add(rep["mapped"], "ContactDetails");
+      for (auto &[id, info] : c.attrs["osea:information"].items())
+        add(rep["mapped"], info["type"].get<string>());
     c.scale = threshold(o, k, c.waterfront);
     if (o.lakeScale && one(k, {"Lake", "SeaAreaNamedWaterArea", "osea:Water"}))
       c.scale = o.lakeScale;
@@ -2286,6 +2876,18 @@ vector<Feature> translate(const Object &o, J &rep) {
              k == "seamark:bridge:clearance_height")
       direct =
           mapped.contains("verticalClearanceFixed") && number(val).has_value();
+    else if (k == "opening_hours")
+      direct = mapped.contains("osea:information");
+    else if (k == "mooring")
+      direct = mapped.contains("osea:mooringPermission");
+    else if (k == "fee")
+      direct = mapped.contains("osea:fee");
+    else if (k == "maxstay")
+      direct = mapped.contains("osea:maximumStay");
+    else if (one(k, {"distance", "seamark:distance_mark:distance"}))
+      direct = mapped.contains("measuredDistanceValue");
+    else if (k.starts_with("seamark:notice:") || k == "waterway:sign")
+      direct = mapped.contains("osea:notice");
     else if (k == "seamark:topmark:shape")
       direct = mapped.contains("topmark");
     else if (k.starts_with("seamark:light:")) {

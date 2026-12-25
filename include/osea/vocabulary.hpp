@@ -569,6 +569,15 @@ enum class Attribute : std::uint16_t {
   KVesselSpeedLimit = 143,
   KVisitorsMooring = 144,
   KWaterwayDistance = 145,
+  KMaximumPermittedVesselLength = 146,
+  KCategoryOfCargo = 147,
+  KCategoryOfRescueStation = 148,
+  KCallSign = 149,
+  KOsea_service = 150,
+  KOsea_maximumDraught = 151,
+  KOsea_maximumBeam = 152,
+  KOsea_maximumLength = 153,
+  KOsea_vesselSpeedLimit = 154,
 };
 inline constexpr Entry<Attribute> attributeNames[]{
   {Attribute::KScaleMinimum, "scaleMinimum"},
@@ -716,6 +725,15 @@ inline constexpr Entry<Attribute> attributeNames[]{
   {Attribute::KVesselSpeedLimit, "vesselSpeedLimit"},
   {Attribute::KVisitorsMooring, "visitorsMooring"},
   {Attribute::KWaterwayDistance, "waterwayDistance"},
+  {Attribute::KMaximumPermittedVesselLength, "maximumPermittedVesselLength"},
+  {Attribute::KCategoryOfCargo, "categoryOfCargo"},
+  {Attribute::KCategoryOfRescueStation, "categoryOfRescueStation"},
+  {Attribute::KCallSign, "callSign"},
+  {Attribute::KOsea_service, "osea:service"},
+  {Attribute::KOsea_maximumDraught, "osea:maximumDraught"},
+  {Attribute::KOsea_maximumBeam, "osea:maximumBeam"},
+  {Attribute::KOsea_maximumLength, "osea:maximumLength"},
+  {Attribute::KOsea_vesselSpeedLimit, "osea:vesselSpeedLimit"},
 };
 inline constexpr auto attributeById = dictionary(attributeNames);
 

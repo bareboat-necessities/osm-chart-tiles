@@ -177,7 +177,7 @@ Geo fromWkb(const Bytes &);
 struct Role {
   string kind;
   double near = 0; // metres, negative requires water intersection,
-                   // -3 a substantial share of it
+                   // -3 a substantial share of it, -4 a boat landing nearby
   bool inferred = false; // structure implied by its equipment alone
 };
 using Roles = vector<Role>;
@@ -244,6 +244,8 @@ int roadClass(std::string_view);
 bool island(const J &);
 bool hasFeatureName(const J &);
 Roles classify(const J &);
+bool ashore(const string &kind);
+bool landing(const J &);
 string maritimeLimit(const J &);
 bool lineOnly(const J &);
 // Objects that S-101 charts at a point, whatever outline the source has.

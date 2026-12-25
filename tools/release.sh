@@ -657,6 +657,12 @@ seal() {
     "$exe" client-catalog "$1" "$2" "$key" >&2 || { rm "$key"; return 1; }
     rm "$key"
 }
+# Everything a client can download for one build: its catalog and all files.
+client_bytes() {
+    seal "$1" "$2" || return 1
+    inventory_of "$2/charts.json.zst" > "$state/client.json" || return 1
+    jq --argjson catalog "$(stat -c%s "$2/charts.json.zst")" '$catalog+([.releases[][].bytes]|add)' "$state/client.json"
+}
 publish_snapshot() {
     local dir=$1 next=$1/catalog.json tag key
     local -a client=()

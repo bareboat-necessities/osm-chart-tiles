@@ -1,0 +1,142 @@
+<osm version="0.6">
+  <!-- Water with a marina on its north bank. -->
+  <node id="1" lat="0.0300" lon="0.0200" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="2" lat="0.0300" lon="0.2000" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="3" lat="0.0700" lon="0.2000" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="4" lat="0.0700" lon="0.0200" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="5" lat="0.0690" lon="0.1000" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="6" lat="0.0690" lon="0.1010" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="7" lat="0.0705" lon="0.1010" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="8" lat="0.0705" lon="0.1000" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="11" lat="0.0708" lon="0.1015" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="12" lat="0.0708" lon="0.1018" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="13" lat="0.0710" lon="0.1018" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="14" lat="0.0710" lon="0.1015" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="21" lat="0.0400" lon="0.0500" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="22" lat="0.0400" lon="0.0600" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="23" lat="0.0500" lon="0.0600" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="24" lat="0.0500" lon="0.0500" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="31" lat="0.0400" lon="0.1200" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="32" lat="0.0420" lon="0.1200" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="33" lat="0.0700" lon="0.1020" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="34" lat="0.0690" lon="0.1020" version="1" timestamp="2026-01-01T00:00:00Z"/>
+  <node id="101" lat="0.0699" lon="0.1100" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="waterway" v="milestone"/><tag k="distance" v="12.5"/>
+  </node>
+  <node id="102" lat="0.0699" lon="0.1110" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="seamark:type" v="distance_mark"/><tag k="seamark:distance_mark:distance" v="7"/>
+    <tag k="seamark:distance_mark:units" v="statute_miles"/>
+  </node>
+  <node id="103" lat="0.0699" lon="0.1120" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="seamark:type" v="notice"/><tag k="seamark:notice:category" v="no_anchoring"/>
+    <tag k="seamark:notice:function" v="prohibition"/><tag k="seamark:notice:system" v="cevni"/>
+    <tag k="seamark:notice:impact" v="upstream;downstream"/>
+  </node>
+  <node id="104" lat="0.0699" lon="0.1130" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="seamark:type" v="notice"/>
+    <tag k="seamark:notice:1:category" v="no_berthing"/><tag k="seamark:notice:1:function" v="prohibition"/>
+    <tag k="seamark:notice:2:category" v="speed_limit"/><tag k="seamark:notice:2:information" v="6"/>
+  </node>
+  <node id="105" lat="0.0500" lon="0.0800" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="waterway" v="turning_point"/><tag k="maxlength" v="60"/>
+  </node>
+  <node id="106" lat="0.0702" lon="0.1200" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="man_made" v="monitoring_station"/><tag k="monitoring:water_level" v="yes"/>
+    <tag k="website" v="https://example.org/gauge"/>
+  </node>
+  <node id="107" lat="0.0703" lon="0.1210" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="man_made" v="surveillance"/><tag k="contact:webcam" v="https://example.org/cam"/>
+  </node>
+  <node id="108" lat="0.0703" lon="0.1300" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="emergency" v="life_ring"/>
+  </node>
+  <node id="109" lat="0.0712" lon="0.1005" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="emergency" v="defibrillator"/>
+  </node>
+  <node id="110" lat="0.0712" lon="0.1600" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="emergency" v="defibrillator"/>
+  </node>
+  <node id="111" lat="0.0712" lon="0.0990" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="amenity" v="pharmacy"/><tag k="name" v="Pharmacy"/><tag k="opening_hours" v="Mo-Fr 08:00-18:00; Sa 09:00-12:30"/>
+  </node>
+  <node id="112" lat="0.0712" lon="0.1700" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="shop" v="supermarket"/><tag k="name" v="Far Shop"/>
+  </node>
+  <node id="113" lat="0.0780" lon="0.1010" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="amenity" v="hospital"/><tag k="name" v="Harbour Hospital"/>
+  </node>
+  <node id="114" lat="0.0702" lon="0.1400" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="tourism" v="camp_site"/><tag k="canoe" v="yes"/><tag k="name" v="Paddler Camp"/><tag k="fee" v="yes"/>
+  </node>
+  <node id="115" lat="0.0650" lon="0.1450" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="sport" v="scuba_diving"/><tag k="name" v="Dive"/>
+  </node>
+  <node id="116" lat="0.0699" lon="0.1460" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="whitewater" v="put_in"/>
+  </node>
+  <node id="117" lat="0.0500" lon="0.1700" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="power" v="generator"/><tag k="generator:source" v="tidal"/><tag k="generator:method" v="stream"/>
+    <tag k="location" v="underwater"/>
+  </node>
+  <node id="118" lat="0.0510" lon="0.1700" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="man_made" v="petroleum_well"/><tag k="location" v="offshore"/>
+  </node>
+  <node id="119" lat="0.0520" lon="0.1700" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="seamark:type" v="mooring"/><tag k="seamark:mooring:category" v="buoy"/>
+    <tag k="mooring" v="visitor"/><tag k="maxlength" v="12"/><tag k="maxstay" v="3 days"/>
+  </node>
+  <node id="120" lat="0.0699" lon="0.1750" version="1" timestamp="2026-01-01T00:00:00Z">
+    <tag k="emergency" v="lifeboat_station"/><tag k="name" v="Lifeboat"/>
+  </node>
+  <way id="201" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>
+    <tag k="natural" v="water"/><tag k="water" v="river"/><tag k="name" v="Broad River"/>
+    <tag k="maxspeed" v="12"/><tag k="maxdraught" v="2.4 m"/>
+  </way>
+  <way id="202" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="5"/><nd ref="6"/><nd ref="7"/><nd ref="8"/><nd ref="5"/>
+    <tag k="leisure" v="marina"/><tag k="name" v="Test Marina"/><tag k="shower" v="yes"/><tag k="toilets" v="yes"/>
+    <tag k="washing_machine" v="yes"/><tag k="power_supply" v="yes"/><tag k="drinking_water" v="no"/>
+    <tag k="vhf" v="9; 16"/><tag k="opening_hours" v="Apr-Sep Mo-Su 08:00-20:00; Oct-Mar Mo-Fr 09:00-12:00,13:00-16:00"/>
+  </way>
+  <way id="203" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="14"/><nd ref="11"/>
+    <tag k="building" v="retail"/><tag k="shop" v="supermarket"/><tag k="name" v="Quay Shop"/>
+  </way>
+  <way id="204" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="24"/><nd ref="21"/>
+    <tag k="leisure" v="track"/><tag k="sport" v="water_ski;wakeboarding"/>
+  </way>
+  <way id="205" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="31"/><nd ref="32"/>
+    <tag k="highway" v="track"/><tag k="ice_road" v="yes"/>
+  </way>
+  <way id="206" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="33"/><nd ref="34"/>
+    <tag k="man_made" v="pier"/><tag k="mooring" v="guest"/><tag k="maxstay" v="24 hours"/><tag k="maxdraught" v="1.8"/>
+    <tag k="drinking_water" v="yes"/>
+  </way>
+  <way id="207" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="24"/><nd ref="21"/>
+    <tag k="leisure" v="nature_reserve"/><tag k="boundary" v="protected_area"/><tag k="name" v="Bird Water"/>
+    <tag k="access:conditional" v="no @ (Apr 1-Jul 31)"/><tag k="maxspeed:boat" v="5 knots"/>
+  </way>
+  <way id="208" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="21"/><nd ref="22"/><nd ref="23"/><nd ref="24"/><nd ref="21"/>
+    <tag k="seamark:type" v="swept_area"/><tag k="seamark:swept_area:minimum_depth" v="11.5"/>
+  </way>
+  <way id="209" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="33"/><nd ref="34"/>
+    <tag k="seamark:type" v="berth"/><tag k="name" v="Berth 4"/><tag k="seamark:berth:minimum_depth" v="4.5"/>
+    <tag k="maxdraught" v="4"/><tag k="cargo" v="container;passengers"/>
+  </way>
+  <way id="210" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="5"/><nd ref="6"/><nd ref="7"/><nd ref="8"/><nd ref="5"/>
+    <tag k="waterway" v="lock"/><tag k="lock" v="yes"/><tag k="name" v="Test Lock"/><tag k="length" v="90"/><tag k="maxwidth" v="9.5"/>
+    <tag k="vhf" v="20"/><tag k="opening_hours" v="sunrise-sunset"/><tag k="maxheight" v="6"/>
+  </way>
+  <way id="211" version="1" timestamp="2026-01-01T00:00:00Z">
+    <nd ref="32"/><nd ref="33"/>
+    <tag k="highway" v="path"/><tag k="portage" v="yes"/>
+  </way>
+</osm>

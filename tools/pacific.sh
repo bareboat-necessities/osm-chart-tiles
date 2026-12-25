@@ -75,8 +75,8 @@ case "$2" in
             .progress.complete and .progress.pending==[] and
             .sourceCellCount==$floor[0].sourceCellCount and
             all(.coverageEvidence[];has("missingReferences"))' "$next" >/dev/null
-        total=$(( $(stat -c %s "$next") + $(jq -er '([.assets[].bytes]|add)+([.tiles[].depth.bytes//0]|add)' "$next") ))
-        echo "Catalog and all chart packs: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
+        total=$(client_bytes "$next" charts)
+        echo "Client catalog and every chart, depth and index file: $total bytes" | tee -a "$GITHUB_STEP_SUMMARY"
         if ((total >= 200000000)); then
             echo "::warning::Combined OSEA download exceeds the 200 MB engineering target"
         fi
