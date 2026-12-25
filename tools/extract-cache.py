@@ -2,8 +2,9 @@
 """Keep dated Geofabrik extracts in a private registry, independent of their server.
 
 Geofabrik refuses some build machines for a long time. seed stores one day of
-extracts with a few machines. pin moves a new plan to that day. fetch reads an
-extract from the registry, and any miss or failure uses the original server.
+extracts of one market with a few machines. pin moves a new plan to that day.
+fetch reads an extract from the registry, and any miss or failure uses the
+original server.
 """
 import argparse
 import datetime
@@ -31,8 +32,11 @@ URL = re.compile(r"(https://download\.geofabrik\.de/[a-z0-9/-]+-)(\d{6})\.osm\.p
 KEY = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 LIMIT = 5 << 30
-MACHINES = 8
+GROUP = 4
 MAX_AGE = 10
+RESUME_AGE = 4
+MARKETS = ("europe", "japan", "australia")
+MARKET = os.environ.get("OSEA_MARKET") or MARKETS[0]
 
 
 def cacheable(plan):
@@ -47,7 +51,26 @@ def cacheable(plan):
 
 
 def tag(key, day):
-    return f"{key}-{day}"
+    """Two markets can use one name for different extracts. Europe has no prefix."""
+    return f"{key}-{day}" if MARKET == MARKETS[0] else f"{MARKET}.{key}-{day}"
+
+
+def marker():
+    """The tag that names the last complete day of a market."""
+    return "latest" if MARKET == MARKETS[0] else "latest-"+MARKET
+
+
+def age(day, today=None):
+    taken = datetime.datetime.strptime(day, "%y%m%d").date()
+    return ((today or datetime.datetime.now(datetime.timezone.utc).date()) - taken).days
+
+
+def move(path, day):
+    """Point every dated extract of a plan at one day. Returns whether that changed it."""
+    text = path.read_text()
+    changed = URL.sub(lambda m: f"{m[1]}{day}.osm.pbf", text)
+    path.write_text(changed)
+    return changed != text
 
 
 def authorize(actions="pull"):
@@ -127,26 +150,48 @@ def fetch(path, key, target):
 
 def pin(path, today=None):
     """Move a plan to the last completely stored day. Returns whether it changed."""
-    text = path.read_text()
-    wanted = cacheable(json.loads(text))
+    wanted = cacheable(json.loads(path.read_text()))
     try:
-        latest = read_manifest("latest", authorize())
+        latest = read_manifest(marker(), authorize())
         if not latest:
             raise ValueError("nothing stored yet")
         day, stored = latest["annotations"]["day"], set(latest["annotations"]["extracts"].split(","))
-        taken = datetime.datetime.strptime(day, "%y%m%d").date()
-        age = ((today or datetime.datetime.now(datetime.timezone.utc).date()) - taken).days
-        if not 0 <= age <= MAX_AGE:
-            raise ValueError(f"the stored day {day} is {age} days old")
+        if not 0 <= age(day, today) <= MAX_AGE:
+            raise ValueError(f"the stored day {day} is {age(day, today)} days old")
         if missing := wanted.keys() - stored:
             raise ValueError(f"{len(missing)} extracts are not stored")
     except Exception as error:
         print(f"Private extracts not used for the plan: {error}")
         return False
     print(f"The plan uses the privately stored extracts of {day}")
-    changed = URL.sub(lambda m: f"{m[1]}{day}.osm.pbf", text)
-    path.write_text(changed)
-    return changed != text
+    return move(path, day)
+
+
+def stored_tags():
+    """All tags of the package, in the pages of the registry."""
+    authorization, tags = authorize(), []
+    while True:
+        query = urllib.parse.urlencode({"n": 1000, **({"last": tags[-1]} if tags else {})})
+        with registry.get(f"{registry.REGISTRY}/v2/{registry.REPOSITORY}/tags/list?{query}",
+                          authorization, "application/json") as r:
+            page = json.load(r).get("tags") or []
+        if not page or page[-1] in tags:
+            return tags
+        tags += page
+
+
+def resume(path, today=None):
+    """Finish a recent day that an earlier run left half stored, not a new one."""
+    wanted = cacheable(json.loads(path.read_text()))
+    latest = read_manifest(marker(), authorize())
+    recorded = latest["annotations"]["day"] if latest else ""
+    tags = set(stored_tags())
+    for day in sorted({t[-6:] for t in tags if re.fullmatch(r".+-\d{6}", t)}, reverse=True):
+        found = sum(tag(key, day) in tags for key in wanted)
+        if day > recorded and 0 <= age(day, today) <= RESUME_AGE and found * 2 >= len(wanted):
+            print(f"{found} of {len(wanted)} extracts of {day} are stored", file=sys.stderr)
+            return move(path, day)
+    return False
 
 
 def curl(method, url, authorization, *args):
@@ -161,7 +206,19 @@ def curl(method, url, authorization, *args):
         check=True, capture_output=True, text=True).stdout
 
 
-def upload(path, digest, authorization):
+def upload(path, digest):
+    """A stalled upload starts again with a new address and credential."""
+    for attempt in range(3):
+        try:
+            return upload_once(path, digest, authorize("pull,push"))
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            if attempt == 2:
+                raise
+            print(f"Uploading again: {error}", flush=True)
+            time.sleep(5 * (attempt+1))
+
+
+def upload_once(path, digest, authorization):
     base = f"{registry.REGISTRY}/v2/{registry.REPOSITORY}/blobs/uploads/"
     reply = curl("POST", base, authorization, "--data-binary", "")
     found = re.findall(r"(?im)^location: *(\S+)", reply)
@@ -176,7 +233,6 @@ def upload(path, digest, authorization):
 
 def publish(name, path, annotations):
     """Store a file as the only layer of a tagged manifest."""
-    authorization = authorize("pull,push")
     with tempfile.TemporaryDirectory(dir=path.parent) as d:
         config = Path(d)/"config"
         config.write_text("{}")
@@ -184,7 +240,7 @@ def publish(name, path, annotations):
         for file in (config, path):
             with file.open("rb") as f:
                 digest = "sha256:" + hashlib.file_digest(f, "sha256").hexdigest()
-            upload(file, digest, authorization)
+            upload(file, digest)
             described.append({"mediaType": "application/vnd.oci.image.config.v1+json" if file is config
                               else "application/octet-stream", "digest": digest, "size": file.stat().st_size})
         manifest = Path(d)/"manifest"
@@ -193,7 +249,7 @@ def publish(name, path, annotations):
             "annotations": {"org.opencontainers.image.licenses": "ODbL-1.0",
                             "org.opencontainers.image.description":
                             "OpenStreetMap data, © OpenStreetMap contributors, extracted by Geofabrik", **annotations}}))
-        curl("PUT", f"{registry.REGISTRY}/v2/{registry.REPOSITORY}/manifests/{name}", authorization,
+        curl("PUT", f"{registry.REGISTRY}/v2/{registry.REPOSITORY}/manifests/{name}", authorize("pull,push"),
              "-H", f"Content-Type: {MANIFEST}", "--data-binary", f"@{manifest}")
 
 
@@ -204,8 +260,9 @@ def missing(plan):
 
 
 def groups(keys):
-    """Deal extracts to a few machines, so Geofabrik sees few connections."""
-    return [",".join(keys[i::MACHINES]) for i in range(min(MACHINES, len(keys)))]
+    """Small groups, so a refused machine holds back few extracts."""
+    count = -(-len(keys)//GROUP)
+    return [{"market": MARKET, "extracts": ",".join(keys[i::count])} for i in range(count)]
 
 
 def seed(path, keys):
@@ -245,28 +302,28 @@ def finish(path):
     days = cacheable(plan)
     if len(set(days.values())) != 1:
         raise SystemExit("Expected extracts of one day")
-    before, day = read_manifest("latest", authorize()), next(iter(days.values()))
+    before, day = read_manifest(marker(), authorize()), next(iter(days.values()))
     if before and before["annotations"]["day"] > day:
         raise SystemExit("A newer day is already recorded")
     with tempfile.TemporaryDirectory() as d:
         file = Path(d)/"day"
         file.write_text(day+"\n")
-        publish("latest", file, {"day": day, "extracts": ",".join(sorted(days))})
+        publish(marker(), file, {"day": day, "extracts": ",".join(sorted(days))})
     print(f"Recorded {len(days)} extracts of {day}")
     prune({day, before["annotations"]["day"]} if before else {day})
 
 
 def prune(keep):
-    """Remove this package's older extracts. The last two recorded days stay for resumes."""
+    """Remove older extracts of this market. The last two recorded days stay for resumes."""
     api = f"/orgs/bareboat-necessities/packages/container/{registry.PACKAGE}/versions"
     listing = subprocess.run(["gh", "api", api+"?per_page=100", "--paginate", "--jq",
                               ".[]|[.id,(.metadata.container.tags|join(\",\"))]|@tsv"], capture_output=True, text=True)
-    removed = 0
+    removed, own = 0, re.escape(tag("", "")[:-1]) + KEY.pattern + r"-(\d{6})"
     for line in listing.stdout.splitlines():
         number, _, tags = line.partition("\t")
-        days = [re.fullmatch(KEY.pattern+r"-(\d{6})", t) for t in tags.split(",")]
-        # Never touch the markers, unknown tags or a day that a build may use.
-        if all(days) and not {m[2] for m in days} & keep and all(m[2] < min(keep) for m in days):
+        days = [re.fullmatch(own, t) for t in tags.split(",")]
+        # Never touch the markers, other markets, unknown tags or a day that a build may use.
+        if all(days) and all(m[2] < min(keep) for m in days):
             done = subprocess.run(["gh", "api", "-X", "DELETE", f"{api}/{number}"], capture_output=True, text=True)
             removed += not done.returncode
     if listing.returncode:
@@ -276,15 +333,23 @@ def prune(keep):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("fetch", "pin", "private", "missing", "seed", "finish"))
+    parser.add_argument("command", choices=("fetch", "pin", "move", "private", "resume", "missing", "seed", "finish"))
     parser.add_argument("plan", type=Path)
     parser.add_argument("extract", nargs="?")
     parser.add_argument("target", nargs="?", type=Path)
     args = parser.parse_args()
+    if MARKET not in MARKETS:
+        parser.error("Unknown market")
     if args.command == "fetch":
         return fetch(args.plan, args.extract, args.target)
     if args.command == "pin":
         pin(args.plan)
+    elif args.command == "move":
+        if not re.fullmatch(r"\d{6}", args.extract):
+            parser.error("Expected a day")
+        move(args.plan, args.extract)
+    elif args.command == "resume":
+        resume(args.plan)
     elif args.command == "private":
         with tempfile.TemporaryDirectory() as d:
             registry.require_private(Path(d))

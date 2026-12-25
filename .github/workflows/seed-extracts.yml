@@ -1,9 +1,17 @@
 name: Seed private extract cache
 on:
   workflow_dispatch:
-  # Store the newest day shortly before the weekly Coastal Europe run.
+    inputs:
+      market:
+        description: Charts whose extracts to store
+        type: choice
+        options: [all, europe, japan, australia]
+        default: all
+  # Store the newest day shortly before the weekly run of each market.
   schedule:
-    - cron: '41 1 * * 3'
+    - cron: '41 1 * * 1' # Japan
+    - cron: '41 1 * * 3' # Europe
+    - cron: '41 1 * * 5' # Australia
   pull_request:
     paths:
       - .github/workflows/seed-extracts.yml
@@ -34,6 +42,8 @@ jobs:
           python3 tools/extract-cache.py private plan.json
           python3 tools/extract-cache.py seed plan.json isle-of-man,faroe-islands
           test "$(python3 tools/extract-cache.py missing plan.json)" = '[]'
+          # Another market has its own copies.
+          test "$(OSEA_MARKET=japan python3 tools/extract-cache.py missing plan.json | jq length)" = 1
           for key in isle-of-man faroe-islands; do
             python3 tools/extract-cache.py fetch plan.json "$key" "$key.pbf" | tee log
             grep -q 'from the private cache' log
@@ -48,39 +58,53 @@ jobs:
     if: github.repository == 'bareboat-necessities/osm-chart-tiles' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      MARKETS: >-
+        ${{ inputs.market == 'all' && 'europe japan australia' || inputs.market ||
+        github.event.schedule == '41 1 * * 1' && 'japan' || github.event.schedule == '41 1 * * 5' && 'australia' || 'europe' }}
     outputs:
       groups: ${{ steps.missing.outputs.groups }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/native-packages
-      - run: bash tools/native-build.sh
-      - run: env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
-      - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$OSM_CACHE_TOKEN"
-      - run: python3 tools/extract-cache.py private plan.json
-      - id: missing
+      - uses: ./.github/actions/native-tools
+      - name: Plan the newest day, or finish one that is half stored
         run: |
-          groups=$(python3 tools/extract-cache.py missing plan.json)
-          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+          mkdir plans
+          for market in $MARKETS; do
+            if [[ $market == europe ]]; then
+              env -u GITHUB_OUTPUT ./osea-translate plan plan.json regions.json
+            else
+              OSM_CACHE_TOKEN='' GITHUB_OUTPUT=/dev/null bash tools/pacific.sh "$market" plan
+            fi
+            mv plan.json "plans/$market.json"
+            OSEA_MARKET=$market python3 tools/extract-cache.py resume "plans/$market.json"
+          done
+      - run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$OSM_CACHE_TOKEN"
+      - run: python3 tools/extract-cache.py private plans
+      - if: always()
+        run: docker logout ghcr.io
+      - id: missing
+        run: bash tools/seed-extracts.sh missing
       - uses: actions/upload-artifact@v4
         with:
           name: extract-plan
-          path: plan.json
+          path: plans/
           retention-days: 1
           overwrite: true
-      - if: always()
-        run: docker logout ghcr.io
   store:
     needs: plan
     if: needs.plan.outputs.groups != '[]'
     strategy:
       fail-fast: false
+      # Geofabrik sees few connections at a time.
+      max-parallel: 8
       matrix:
-        extracts: ${{ fromJSON(needs.plan.outputs.groups) }}
+        include: ${{ fromJSON(needs.plan.outputs.groups) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    env:
+    env: &quick
       # A refused machine leaves its extracts to a fresh one.
       OSEA_FETCH_WINDOW: '60'
     steps: &steps
@@ -90,43 +114,63 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: extract-plan
+          path: plans
       - env:
+          OSEA_MARKET: ${{ matrix.market }}
           EXTRACTS: ${{ matrix.extracts }}
-        run: python3 tools/extract-cache.py seed plan.json "$EXTRACTS"
+        run: python3 tools/extract-cache.py seed "plans/$OSEA_MARKET.json" "$EXTRACTS"
   check:
     needs: [plan, store]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    outputs:
+    outputs: &groups
       groups: ${{ steps.missing.outputs.groups }}
-    steps:
+    steps: &check
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: extract-plan
+          path: plans
       - id: missing
-        run: |
-          groups=$(python3 tools/extract-cache.py missing plan.json)
-          echo "Still missing: $groups"
-          echo "groups=$groups" >> "$GITHUB_OUTPUT"
-  retry:
+        run: bash tools/seed-extracts.sh missing
+  second:
     needs: check
     if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups != '[]' }}
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        extracts: ${{ fromJSON(needs.check.outputs.groups) }}
+        include: ${{ fromJSON(needs.check.outputs.groups) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: *quick
+    steps: *steps
+  check-second:
+    needs: [check, second]
+    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs: *groups
+    steps: *check
+  last:
+    needs: check-second
+    if: ${{ !cancelled() && needs.check-second.result == 'success' && needs.check-second.outputs.groups != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.check-second.outputs.groups) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       OSEA_FETCH_WINDOW: '600'
     steps: *steps
   finish:
-    needs: [check, retry]
-    if: ${{ !cancelled() && needs.check.result == 'success' }}
+    needs: [check-second, last]
+    if: ${{ !cancelled() && needs.check-second.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -136,4 +180,5 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: extract-plan
-      - run: python3 tools/extract-cache.py finish plan.json
+          path: plans
+      - run: bash tools/seed-extracts.sh finish

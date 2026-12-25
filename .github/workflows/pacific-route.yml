@@ -21,6 +21,7 @@ on:
 permissions:
   contents: read
   actions: read
+  packages: read
 env:
   COUNTRY: ${{ inputs.country }}
   OPENBLAS_NUM_THREADS: '1'
@@ -51,6 +52,7 @@ jobs:
         id: download
         continue-on-error: ${{ !inputs.final_attempt }}
         env:
+          OSM_CACHE_TOKEN: ${{ github.token }}
           OSEA_FETCH_WINDOW: ${{ inputs.final_attempt && '900' || '60' }}
         run: bash tools/with-runtime.sh bash tools/pacific.sh "$COUNTRY" download "$SOURCE"
       - name: Schedule a failed download on a fresh runner
@@ -67,13 +69,15 @@ jobs:
           retention-days: 7
       - name: Route complete objects to cells
         if: steps.download.outcome == 'success'
-        run: bash tools/pacific.sh "$COUNTRY" route "$SOURCE"
+        run: |
+          bash tools/pacific.sh "$COUNTRY" route "$SOURCE"
+          zstd -q -T0 --rm routed/*.versions
       - if: steps.download.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.country }}-pbf-${{ matrix.source }}
           path: routed/
-          compression-level: 1
+          compression-level: 0
           retention-days: 7
           overwrite: true
           if-no-files-found: error
