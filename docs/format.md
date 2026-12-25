@@ -22,7 +22,7 @@ The files below are little endian. Coordinates are signed WGS84 longitude and la
 | `releases.catalog` | Address of the catalog release |
 | `assets` | Files by name with `sha256`, `bytes`, `square` and either `band` for a chart pack or `kind` for `names`, `waterways` and `depth` |
 | `tiles` | One row for each slice |
-| `hydrography` | Header of each depth source by ID |
+| `hydrography` | Header of each depth source by ID. A header can repeat the ID in `dataset`, and the two must then agree |
 | `attribution`, `generation`, `targetFC` | Credits, identity of the build and the feature catalogue it follows |
 | `progress` | `{"complete": false}` while a rebuild still has regions to publish, otherwise absent. The listed charts are usable in both cases |
 
