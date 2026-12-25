@@ -99,6 +99,21 @@ build original
     [[ $(retry_batch 3 queue listing received.json attempts) == '["g","h"]' ]]
     echo '["z","x","y","i","j"]' > next-batch
     [[ $(retry_batch 2 queue listing received.json attempts batch next-batch) == '["k"]' ]]
+    echo '{}' > attempts
+    [[ $(retry_batch 2 queue failed absent attempts | jq length) == 8 ]]
+    [[ $(recovery_slots=16 retry_batch 2 queue failed absent attempts | jq length) == 15 ]]
+    # A stopped producer leaves extracts without any result. Route those too.
+    echo '{"inputs":["a","b","c"]}' > stopped
+    echo '{"pbf-a":{"id":1},"retry-1-b":{"id":2},"plan":{"id":3}}' > partial
+    unrouted_inputs stopped partial > reported
+    [[ $(jq -c 'keys' reported) == '["pbf-a","plan","retry-1-b","retry-1-c"]' ]]
+    [[ $(retry_batch 2 stopped reported absent attempts) == '["b","c"]' ]]
+    # Two machines share five groups. No region or input gets lost.
+    jq -nc '[range(5) as $i | {key:"r\($i)",members:["r\($i)","s\($i)"],cells:(9-$i),
+        artifacts:{("p\($i)"):{id:$i},shared:{id:9}}}]' > groups
+    [[ $(deal 2 < groups | jq -c 'map(.key,.cells)') == '["r0",21,"r1",14]' ]]
+    [[ $(deal 2 < groups | jq -c '.[1]|.members,.artifacts') == $'["r1","s1","r3","s3"]\n{"p1":{"id":1},"shared":{"id":9},"p3":{"id":3}}' ]]
+    [[ $(deal 9 < groups) == "$(cat groups)" && $(deal 3 <<< '[]') == '[]' ]]
     mv originals pages
     state=$PWD
     # A detached retry may reuse all of a matching producer's bins and
@@ -288,6 +303,25 @@ pick() { "$exe" compatible "$plan" "$1" "$2" "${@:3}" | paste -sd' '; }
     cp "$root/arts/2.good" "$root/arts/2.zip"
     fresh '{"done":{}}'
     [[ $(reuse_charts 1) == 'Reused 0 regions from earlier rounds' && $(wc -l < "$state/fetched") == 1 ]]
+    # Another recent producer of the same plan is as good. One with a
+    # different plan is left after its first region, an old one untouched.
+    recent=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    jq --arg now "$recent" '.[0].workflow_runs |= [
+        .[0]+{display_title:"Coastal regions from 40",created_at:$now},
+        .[2]+{display_title:"Coastal regions from 40",created_at:$now},
+        .[1]+{display_title:"Coastal regions from 41",created_at:$now},
+        .[1]+{id:6,display_title:"Coastal regions from 41",created_at:$now},
+        .[0]+{id:5,display_title:"Coastal regions from 39",created_at:"2020-01-01T00:00:00Z"}]' \
+        "$root/arts/runs" > "$root/arts/runs.tmp"
+    mv "$root/arts/runs.tmp" "$root/arts/runs"
+    fresh '{"done":{},"inputs":["a","unused"]}'
+    [[ $(reuse_charts) == 'Reused 3 regions from earlier rounds' ]]
+    [[ $(paste -sd' ' "$state/fetched") == '3/zip 2/zip 1/zip' ]]
+    needed_inputs
+    [[ $(jq -c .inputs "$state/scheduled") == '[]' ]]
+    fresh '{"done":{"west":true},"inputs":["a","unused"]}'
+    needed_inputs
+    [[ $(jq -c .inputs "$state/scheduled") == '["a"]' ]]
 )
 "$exe" batch "$plan" "$root/out" "$root/subset" - west
 # The build can start with a partial set, but it cannot remove a published
