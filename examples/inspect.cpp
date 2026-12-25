@@ -4,6 +4,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <osea/index.hpp>
 #include <osea/reader.hpp>
 #include <set>
 #include <sstream>
@@ -69,13 +70,67 @@ static void extract(const std::vector<Tile> &tiles,
   }
 }
 
+#ifndef OSEA_SOURCE_INSPECT
+static Point position(double lon, double lat) {
+  return {int32_t(std::lround(lon * 1e7)), int32_t(std::lround(lat * 1e7))};
+}
+// Answer a question from the indexes beside the charts.
+static int search(const Catalog &catalog, const std::string &text, std::optional<Point> near) {
+  NameIndex index;
+  for (auto &a : catalog.assets("names")) index.add(a.file);
+  for (auto *p : index.search(text, 20, near))
+    std::cout << Json{{"names", p->names}, {"type", p->type}, {"object", p->object}, {"scale", p->scale},
+                      {"position", {p->position.lonE7 / 1e7, p->position.latE7 / 1e7}}}.dump() << '\n';
+  std::cerr << index.places().size() << " indexed names\n";
+  return 0;
+}
+static int navigate(const Catalog &catalog, Point from, Point to, const Vessel &vessel) {
+  WaterwayGraph graph;
+  for (auto &a : catalog.assets("waterways")) graph.add(a.file);
+  std::cerr << graph.nodes() << " junctions, " << graph.edges() << " waterways\n";
+  const auto route = graph.route(from, to, vessel);
+  if (!route) throw std::runtime_error("no waterway connects these positions");
+  Json out = {{"metres", std::lround(route->metres)}, {"locks", route->locks},
+              {"unverifiedMetres", std::lround(route->unverifiedMetres)}, {"legs", Json::array()}, {"points", Json::array()}};
+  for (auto &leg : route->legs) out["legs"].push_back({leg.name, leg.type, std::lround(leg.metres)});
+  for (auto p : route->points) out["points"].push_back({p.lonE7 / 1e7, p.latE7 / 1e7});
+  std::cout << out.dump() << '\n';
+  return 0;
+}
+#endif
+
 int main(int argc, char **argv) try {
   if (argc < 2)
     throw std::runtime_error(
         "osea-inspect TILE|CATALOG [--catalog-only] [--verify] [--dump] "
         "[--scale N] [--id ID] "
         "[--bounds W S E N] [--repeat N] [--extract NEW_DIRECTORY] "
-        "[--features-only|--surfaces-only] [--render-only]");
+        "[--features-only|--surfaces-only] [--render-only] | "
+        "osea-inspect CATALOG --find TEXT [--near LON LAT] | "
+        "osea-inspect CATALOG --route LON LAT LON LAT [--vessel DRAUGHT BEAM HEIGHT LENGTH]");
+#ifndef OSEA_SOURCE_INSPECT
+  if (argc > 3 && (argv[2] == std::string_view("--find") || argv[2] == std::string_view("--route"))) {
+    const bool find = argv[2] == std::string_view("--find");
+    std::vector<std::string> args(argv + 3, argv + argc);
+    auto numbers = [&](size_t at, const char *option, size_t count) {
+      std::vector<double> values;
+      if (args.size() == at) return values;
+      const size_t skip = *option ? 1 : 0;
+      if (args.size() - at < count + skip || (skip && args[at] != option)) throw std::runtime_error("unknown option");
+      for (size_t i = 0; i < count; ++i) values.push_back(numeric<double>(args[at + skip + i]));
+      return values;
+    };
+    const auto catalog = Catalog::open(argv[1]);
+    if (find) {
+      const auto near = numbers(1, "--near", 2);
+      return search(catalog, args[0], near.empty() ? std::nullopt : std::optional(position(near[0], near[1])));
+    }
+    const auto ends = numbers(0, "", 4), size = numbers(4, "--vessel", 4);
+    Vessel vessel;
+    if (!size.empty()) vessel = {size[0], size[1], size[2], size[3]};
+    return navigate(catalog, position(ends[0], ends[1]), position(ends[2], ends[3]), vessel);
+  }
+#endif
   dataset::Query q;
   std::optional<std::filesystem::path> output;
   bool validate = false, dump = false, catalogOnly = false;

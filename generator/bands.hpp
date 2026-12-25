@@ -46,5 +46,7 @@ inline string releaseUrl(const string &tail) {
 }
 void bandInputs(const File &, BandPart);
 void publishBands(const File &, const File &, const File &, unsigned, BandPart);
+// Write the catalog and depth files that clients download. The key is optional.
+void clientCatalog(const File &index, const File &out, const File &key);
 void joinBands(const File &, const File &, const vector<File> &);
 } // namespace chart

@@ -419,32 +419,57 @@ Block surfaceBlock(Raw src, Box b, const string &id, unsigned i, int level,
                    std::span<const GridBank> banks, int32_t grid) {
   auto frame = rect(b);
   // Round the shoreline before cutting it, so land and water share every
-  // vertex and neither gains a sliver or a crossing.
-  const double step = grid / 1e7;
-  Geo rounded;
+  // vertex and neither gains a sliver or a crossing. Rounding can bend a long
+  // edge around a nearby vertex, and then the other side has to follow. If
+  // they never agree, cut the original shoreline. The encoder keeps exact
+  // vertices for it.
+  Geo rounded, dry, wet;
+  Paths land, water, edges;
+  const Raw original = src;
+  double step = grid / 1e7;
+  auto partition = [&] {
+    land.clear();
+    water.clear();
+    append(land, dry.get(), 2);
+    append(water, wet.get(), 2);
+    return valid(dry.get()) && valid(wet.get()) &&
+           std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
+               1e-11 * std::max(1., area(frame.get())) &&
+           (balanced(land, water, b) ||
+            area(clip(dry.get(), wet.get()).get()) < 1e-11);
+  };
+  auto cut = [&](Raw a, Raw mask) {
+    return surface(take(GEOSDifferencePrec_r(ctx(), a, mask, step)));
+  };
+  auto divide = [&] {
+    dry = surface(polygonal(take(GEOSIntersectionPrec_r(ctx(), src, frame.get(), step)).get()));
+    wet = cut(frame.get(), dry.get());
+  };
+  bool agreed = false;
   if (grid > 1 && !empty(src)) {
     rounded = surface(take(GEOSGeom_setPrecision_r(ctx(), src, step, 0)));
     src = rounded.get();
+    divide();
+    for (int attempt = 0; !(agreed = partition()) && attempt < 4; ++attempt) {
+      dry = cut(frame.get(), wet.get());
+      wet = cut(frame.get(), dry.get());
+    }
   }
-  auto dry = surface(polygonal(take(GEOSIntersectionPrec_r(ctx(), src, frame.get(), step)).get()));
-  auto wet = surface(take(GEOSDifferencePrec_r(ctx(), frame.get(), dry.get(), step)));
-  Paths land, water, edges;
-  append(land, dry.get(), 2);
-  append(water, wet.get(), 2);
-  check(valid(dry.get()) && valid(wet.get()) &&
-            std::abs(area(dry.get()) + area(wet.get()) - area(frame.get())) <
-                1e-11 * std::max(1., area(frame.get())) &&
-            (balanced(land, water, b) ||
-             area(clip(dry.get(), wet.get()).get()) < 1e-11),
-        "surface partition");
+  if (!agreed) {
+    src = original;
+    step = 1e-7;
+    divide();
+    check(partition(), "surface partition");
+  }
   if (!empty(src)) {
     auto coast = take(GEOSIntersectionPrec_r(ctx(), boundary(src).get(), frame.get(), step));
     auto release = [](auto *p) { GEOSPreparedGeom_destroy_r(ctx(), p); };
-    std::unique_ptr<const GEOSPreparedGeometry, decltype(release)> original(
+    std::unique_ptr<const GEOSPreparedGeometry, decltype(release)> uncorrected(
         originalLand ? GEOSPrepare_r(ctx(), originalLand) : nullptr, release);
-    check(!originalLand || original, "prepare original shoreline");
+    check(!originalLand || uncorrected, "prepare original shoreline");
+
     each(coast.get(), [&](Raw p) {
-      if (dim(p) == 1) path(edges, p, 1, original.get(), banks);
+      if (dim(p) == 1) path(edges, p, 1, uncorrected.get(), banks);
     });
   }
   if (seams) signatures(*seams, i, b, land, edges);

@@ -20,6 +20,27 @@ std::string packSquare(Bounds b) {
   // Catalogs own disjoint 15-degree pack squares at every scale.
   return origin(b[1], 's', 'n') + "-" + origin(b[0], 'w', 'e');
 }
+namespace {
+// The southwest corner of a square name, the inverse of packSquare.
+Bounds squareBounds(const std::string &name) {
+  const auto dash = name.find('-');
+  require(dash != name.npos, "invalid release square");
+  Bounds b;
+  auto part = [&](std::string_view s, char negative, char positive) {
+    int n = 0;
+    require(s.size() > 1 && (s[0] == negative || s[0] == positive), "invalid release square");
+    const auto end = std::from_chars(s.data() + 1, s.data() + s.size(), n);
+    require(end.ec == std::errc{} && end.ptr == s.data() + s.size() && n >= 0 && n <= 180, "invalid release square");
+    return s[0] == negative ? -n : n;
+  };
+  b[1] = part(std::string_view(name).substr(0, dash), 's', 'n');
+  b[0] = part(std::string_view(name).substr(dash + 1), 'w', 'e');
+  b[2] = b[0] + 15;
+  b[3] = b[1] + 15;
+  require(valid(b) && packSquare(b) == name, "invalid release square");
+  return b;
+}
+} // namespace
 Tile tileIdentity(const std::string &id) {
   require(id.size() >= 11 && id.starts_with("b") && id[1] >= '1' &&
               id[1] <= '5' && id[2] == '_' && id.ends_with(".osea"),
@@ -57,8 +78,16 @@ Json parseCatalog(const std::filesystem::path &path, const Limits &limits) {
   auto data = in.get(0, in.size);
   if (le(data.data()) == ZSTD_MAGICNUMBER) {
     const auto raw = ZSTD_getFrameContentSize(data.data(), data.size());
-    require(raw <= limits.catalogBytes, "catalog limit");
-    data = inflate(in, decoder(limits.windowLog, false).get(), 0, unsigned(data.size()), unsigned(raw), {});
+    const auto end = ZSTD_findFrameCompressedSize(data.data(), data.size());
+    require(raw <= limits.catalogBytes && !ZSTD_isError(end), "catalog limit");
+    // Only skippable frames may follow. One of them can hold a signature,
+    // see osea/signature.hpp.
+    for (uint64_t at = end; at < data.size();) {
+      require(data.size() - at >= 8 && (le(&data[at]) & 0xfffffff0u) == ZSTD_MAGIC_SKIPPABLE_START &&
+                  le(&data[at + 4]) <= data.size() - at - 8, "trailing catalog data");
+      at += 8 + le(&data[at + 4]);
+    }
+    data = inflate(in, decoder(limits.windowLog, false).get(), 0, unsigned(end), unsigned(raw), {});
   }
   return Json::parse(data, [](int depth, Json::parse_event_t, Json &) {
     require(depth <= 40, "catalog too deep");
@@ -136,16 +165,18 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
   for (auto &[name, a] : assets.items()) {
     const auto kind = a.value("kind", "charts");
     require(name.size() > 65 && name[64] == '.' && isDigest(name.substr(0, 64)) &&
-                name.find('/') == name.npos && a.at("sha256") == name.substr(0, 64) &&
+                name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.", 65) == name.npos && a.at("sha256") == name.substr(0, 64) &&
                 a.at("bytes").is_number_unsigned() &&
                 a.at("bytes").get<uint64_t>() <= (128ull << 20) &&
-                a.contains("band") == (kind == "charts"),
+                a.contains("band") == (kind == "charts") && (kind == "charts" || a.contains("square")),
             "invalid chart pack");
     a["kind"] = kind;
   }
-  auto locate = [&](Json &a, const std::string &url) {
-    if (a.contains("url")) require(a.at("url") == url, "invalid pack address");
-    else a["url"] = url;
+  auto locate = [&](Json &a, const std::string &name, const std::string &square) {
+    const auto url = charts + square + "/" + name;
+    require(a.value("url", url) == url && a.value("square", square) == square, "invalid pack address");
+    a["url"] = url;
+    a["square"] = square;
   };
   const auto headers = j.value("hydrography", Json::object());
   const bool local = j.value("localEvaluation", false);
@@ -156,7 +187,8 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
     auto &a = assets.at(name);
     require(a.at("kind") == "charts" && a.at("band") == t.band && row.at("length").is_number_unsigned(),
             "invalid pack numbers");
-    locate(a, charts + packSquare(t.bounds) + "/" + name);
+    const auto square = packSquare(t.bounds);
+    locate(a, name, square);
     const auto length = a.at("bytes").get<uint64_t>();
     // Slices lie back to back in row order, so an offset only repeats
     // what the lengths already say.
@@ -172,7 +204,7 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
       readDepth(t, depth, headers, assets, path.parent_path(), local);
       if (depth.contains("pack")) {
         const auto pack = depth.at("pack").get<std::string>();
-        locate(assets.at(pack), charts + packSquare(t.bounds) + "/" + pack);
+        locate(assets.at(pack), pack, square);
         companions.insert(pack);
       }
     }
@@ -212,14 +244,26 @@ Catalog Catalog::open(const std::filesystem::path &path, Limits limits) {
     } else if (kind == "depth") {
       require(companions.contains(name), "unused depth pack");
     } else {
-      // Indexes and kinds added later sit beside the catalog.
-      locate(a, common + name);
+      // Indexes, and kinds this reader does not know yet.
+      const auto square = a.at("square").get<std::string>();
+      squareBounds(square);
+      locate(a, name, square);
     }
   }
   j.erase("tiles");
   c.metadata = std::move(j);
+  c.directory_ = path.parent_path();
   c.rebuildIndex();
   return c;
+}
+std::vector<Asset> Catalog::assets(std::string_view kind, Bounds area) const {
+  require(validQuery(area), "invalid query");
+  const auto query = windows(area, false);
+  std::vector<Asset> result;
+  for (const auto &[name, a] : metadata.at("assets").items())
+    if (a.at("kind") == kind && reaches(squareBounds(a.at("square")), query))
+      result.push_back({directory_ / name, a.at("url"), a.at("sha256"), a.at("bytes")});
+  return result;
 }
 void Catalog::rebuildIndex() {
   // Build one balanced bounding-volume hierarchy per requested band for

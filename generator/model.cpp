@@ -225,6 +225,7 @@ bool towerGroup(const J &t) {
 // A light whose name, or the article it links to, calls it a lighthouse
 // stands on one. Buoys and beacons keep their own type whatever their name
 // says.
+std::optional<double> tagMetres(const string &s) { return metres(s); }
 bool lighthouse(const J &t) {
   auto &type = str(t, "seamark:type");
   if (str(t, "man_made") == "lighthouse" ||

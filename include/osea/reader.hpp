@@ -133,6 +133,12 @@ Tile tileIdentity(const std::string &id);
 // Check the depth companion of one chart against the source headers in its
 // catalog. Tile::depthFile, offset and digest select the bytes.
 void verifyDepth(const Tile &, const Json &hydrography, std::stop_token = {});
+// One file of a release, beside the catalog once it is downloaded.
+struct Asset {
+  std::filesystem::path file;
+  std::string url, sha256;
+  uint64_t bytes{};
+};
 struct Catalog {
   // Every key of the catalog except its chart rows. Assets always carry url.
   Json metadata;
@@ -140,6 +146,8 @@ struct Catalog {
   // Accepts plain JSON and the published Zstandard form.
   static Catalog open(const std::filesystem::path &, Limits = {});
   std::vector<Tile> query(Bounds, unsigned scale, bool includeDisplay = true) const;
+  // Files of one kind that touch an area: charts, depth, names, waterways.
+  std::vector<Asset> assets(std::string_view kind, Bounds = {-180, -90, 180, 90}) const;
   // Check every referenced depth companion. open() remains usable before
   // any pack has been downloaded.
   void verifyDepths(std::stop_token = {}) const;
@@ -157,6 +165,7 @@ private:
   };
   std::array<std::array<SpatialIndex, bands.size()>, 2> spatial_;
   size_t indexedSize_ = 0;
+  std::filesystem::path directory_;
 };
 using Visitor = std::function<void(Feature &&)>;
 Stats read(const Tile &, const Query &, Visitor, Limits = {},

@@ -1,4 +1,6 @@
 #include "bands.hpp"
+#include "index.hpp"
+#include <osea/index.hpp>
 #include "pipeline.hpp"
 #include <atomic>
 #include <condition_variable>
@@ -68,6 +70,7 @@ struct Partition {
 struct Slice {
   J row;
   Bytes bytes;
+  SquareIndex index;
 };
 
 struct Pack {
@@ -75,6 +78,7 @@ struct Pack {
   J &tiles;
   File out;
   unsigned band;
+  map<Box, SquareIndex> &indexes;
   Box region;
   Bytes data;
   J rows = J::array();
@@ -94,6 +98,7 @@ struct Pack {
     rows.clear();
   }
   void append(Slice slice) {
+    indexes[region].merge(std::move(slice.index));
     if (data.size() + slice.bytes.size() > (32u << 20))
       flush();
     slice.row["offset"] = data.size();
@@ -152,7 +157,9 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
   Box display = b;
   size_t raw = 0, omitted = 0;
   osea::source::Shoreline shore;
+  SquareIndex index;
   const auto place = [&](vector<osea::Feature> &rows, const Block &block) {
+    index.collect(rows, band, block.scale);
     block.layers = osea::source::layerMask(rows);
     return placeBlock(rows, block, b, band == 4);
   };
@@ -198,7 +205,7 @@ Slice encodeTile(Box b, unsigned band, const Group &cells, const SheetReader &sh
            {"sha256", hash(bytes)}, {"length", bytes.size()}};
   if (omitted)
     row["omittedContext"] = omitted;
-  return {std::move(row), std::move(bytes)};
+  return {std::move(row), std::move(bytes), std::move(index)};
 } catch (const std::exception &e) {
   throw std::runtime_error("b" + std::to_string(band) + "_" + tileId(b) +
                            ".osea: " + e.what());
@@ -281,6 +288,8 @@ void verifyPacks(const File &file) {
   auto c = osea::Catalog::open(file);
   for (auto &[key, a] : c.metadata.at("assets").items())
     check(digest(file.parent_path() / key) == str(a, "sha256"), "bad pack " + key);
+  for (const auto &a : c.assets("names")) osea::NameIndex().add(a.file);
+  for (const auto &a : c.assets("waterways")) osea::WaterwayGraph().add(a.file);
   std::atomic<size_t> next{0};
   std::mutex lock;
   std::exception_ptr error;
@@ -418,6 +427,7 @@ void publishBands(const File &src, const File &cache, const File &out,
   // then skip local frames without discarding low-ranked route fragments.
   // The final catalog is still assembled in band order.
   PassageIndex passage;
+  map<Box, SquareIndex> indexes;
   for (unsigned band : {3u, 1u, 2u, 4u}) {
     const auto begin = Clock::now();
     const auto &spec = osea::bands[band - 1];
@@ -437,11 +447,12 @@ void publishBands(const File &src, const File &cache, const File &out,
             group({x, y, x + spec.step, y + spec.step}, nullptr);
     for (auto &tile : input.tiles)
       if (band != 4 || !excluded(cuts, tile.bounds)) group(tile.bounds, &tile);
-    Pack pack{cat, tables[band - 1], out, band, {}};
+    Pack pack{cat, tables[band - 1], out, band, indexes, {}};
     generate(areas, pack, sheet, geography, passage, muted, jobs, cuts);
     std::cout << spec.name << " group encoded in "
               << seconds(begin) << " s" << std::endl;
   }
+  for (auto &[region, index] : indexes) index.write(cat, out, region);
   for (size_t i = 0; i < tables.size(); ++i) {
     std::cout << osea::bands[i].name << " " << tables[i].size() << " charts" << std::endl;
     for (auto &row : tables[i]) cat["tiles"].push_back(std::move(row));

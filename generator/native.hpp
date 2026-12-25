@@ -217,6 +217,7 @@ bool ownLight(const J &, const J &);
 J names(const J &);
 bool bareLight(const Object &);
 bool structure(const string &);
+std::optional<double> tagMetres(const string &);
 void selectLakes(vector<Object *> &, vector<Object *> &, Box, J &);
 void trimIsolatedLakes(Geo &, Geo &, const vector<Object *> &,
                        vector<Object *> &, Box, Box, double, J &);

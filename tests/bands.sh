@@ -191,7 +191,7 @@ expect '.sourceCellCount==2 and (.sourceRegions|length)==2 and
   .coveragePolicy==3 and (.coverageEvidence|keys)==(.sourceRegions|keys) and
   all(.coverageEvidence[]; .sourceFeatures>=0 and .missingReferences>=0)' "$index"
 expect '.format==7 and .schema==7 and all(.assets[]; .url|contains("tiles-europe-v7-")) and [.bands[].name]==["Overview","General","Coastal","Approach","Harbor"] and
-  ([.assets[].band]|unique)==[1,2,3,4] and
+  ([.assets[].band|values]|unique)==[1,2,3,4] and
   .publicBounds==[-45,15,75,75] and
   ([.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==
     ([range(-30;60;15) as $x|range(30;75;15) as $y|"b1_\($x*10000000)_\($y*10000000).osea"]|sort) and
@@ -323,10 +323,44 @@ state=$root/restart
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
-[[ $(tail -1 "$root/uploads") == "$catalog_tag/catalog.json" ]]
-[[ $(grep -c '\.pack$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
+[[ $(tail -2 "$root/uploads" | paste -sd' ') == "$catalog_tag/catalog.json $catalog_tag/charts.json.zst" ]]
+[[ $(grep -Ec '\.(pack|names|waterways)$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
 cmp "$index" "$remote/$catalog_tag/catalog.json"
 rm "$root/uploads"
+# The sealed catalog serves the same charts from the same packs. It adds
+# nothing a client has to trust: every file is named by its digest.
+sealed=$root/result/charts.json.zst
+"$charts" "$sealed" --verify
+for view in "--scale 350000" "--scale 5000 --features-only"; do
+    cmp <("$charts" "$index" $view --dump 2>/dev/null) <("$charts" "$sealed" $view --dump 2>/dev/null)
+done
+[[ $(stat -c%s "$sealed") -lt $(($(stat -c%s "$index") / 2)) ]]
+zstd -dcq "$sealed" | jq -e --slurpfile full "$index" '
+    (has("sourceRegions") or has("coverageEvidence")|not) and .generation==$full[0].generation and
+    all(.assets[]; has("square") and (has("url")|not)) and all(.tiles[]; has("offset")|not)' >/dev/null
+# Search and navigate without opening a chart.
+"$charts" "$sealed" --find "test sea" | jq -se '.[0].names[0]=="Test Sea" and .[0].type=="SeaAreaNamedWaterArea"' >/dev/null
+"$charts" "$sealed" --find "WEST li" --near 4 52 | jq -se 'length>0 and .[0].names[0]=="West Light" and .[0].object=="n8101" and .[0].type=="Landmark"' >/dev/null
+"$charts" "$sealed" --route 4.15 52.13 4.32 52.18 |
+    jq -e '.metres>14000 and .metres<16000 and .locks==0 and ([.legs[][1]]|unique|index("River"))!=null and (.points|first==[4.15,52.13])' >/dev/null
+reject "$charts" "$sealed" --route 4.15 52.13 4.355 52.12
+# A signature covers the whole catalog. OpenSSL checks it independently of
+# the code that wrote it, and a changed byte or another key fails.
+openssl genpkey -algorithm ed25519 -out "$root/key.pem" 2>/dev/null
+openssl pkey -in "$root/key.pem" -pubout -out "$root/public.pem"
+mkdir "$root/signed"
+OSEA_SIGNING_KEY=$(<"$root/key.pem") seal "$index" "$root/signed"
+"$charts" "$root/signed/charts.json.zst" --catalog-only
+size=$(stat -c%s "$root/signed/charts.json.zst")
+head -c $((size-112)) "$root/signed/charts.json.zst" > "$root/message"
+tail -c 64 "$root/signed/charts.json.zst" > "$root/signature"
+cmp "$root/message" "$sealed"
+openssl pkeyutl -verify -pubin -inkey "$root/public.pem" -rawin -in "$root/message" -sigfile "$root/signature" >/dev/null
+printf x >> "$root/message"
+reject openssl pkeyutl -verify -pubin -inkey "$root/public.pem" -rawin -in "$root/message" -sigfile "$root/signature"
+reject "$charts" <(cat "$sealed"; echo tail) --catalog-only
+OSEA_SIGNING_KEY=broken reject seal "$index" "$root/signed"
+[[ -z $(find "$state" -name 'key.*') ]]
 publication_baseline "$root/work/catalog.json"
 publish_snapshot "$root/result"
 [[ ! -e $root/uploads ]]

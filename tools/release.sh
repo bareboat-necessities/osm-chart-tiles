@@ -107,19 +107,44 @@ download_asset() {
 references() {
     "$exe" "$validate_index" "$1" || return 1
     if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$1" || return 1; fi
-    catalog_references "$1"
+    catalog_references "$@"
+}
+# Name every file of a sealed catalog by release tag and address. This reads
+# the catalog without the native tools.
+inventory_of() {
+    zstd -dcq -- "$1" | jq -e --arg market "$market" --arg base "https://github.com/$repo/releases/download/" '
+        def need(ok; why): if ok then . else error(why) end;
+        need(.format==7 and .schema==7 and .releases.charts == $base+"tiles-"+$market+"-v7-"; "Unexpected sealed catalog") |
+        .releases.charts as $charts |
+        {generation, releases: ([.assets | to_entries[] |
+            need((.value.square | type=="string" and test("^[ns][0-9]+-[ew][0-9]+$")) and
+                 (.value.sha256 | type=="string" and test("^[a-f0-9]{64}$")) and
+                 (.key as $key | .value.sha256 as $sha | ["pack","depth","names","waterways"] | any($sha+"."+. == $key));
+                 "Unexpected file in the sealed catalog")] | group_by(.value.square) |
+            map({key:("tiles-"+$market+"-v7-"+.[0].value.square),
+                 value:(map(.key as $name | {key, value:{url:($charts+.value.square+"/"+$name), sha256:.value.sha256, bytes:.value.bytes}}) | from_entries)}) |
+            from_entries)}'
 }
 catalog_references() {
-    local file=$1 sha
+    local file=$1 sealed=${2:-} sha
+    if [[ -n $sealed ]]; then
+        # Clients read the sealed catalog. Its inventory also names the files
+        # that only sealing creates. The build record stays beside it.
+        inventory_of "$sealed" > "$state/sealed.json" || return 1
+        jq -e --slurpfile sealed "$state/sealed.json" '.generation==$sealed[0].generation' "$file" >/dev/null ||
+            { echo "The sealed catalog belongs to another build" >&2; return 1; }
+        jq --arg catalog "$catalog_tag" --arg record "$(hash_file "$file")" --arg client "$(hash_file "$sealed")" \
+            --argjson recordBytes "$(stat -c%s "$file")" --argjson clientBytes "$(stat -c%s "$sealed")" '
+            .releases | map_values(map_values({sha256,bytes})) |
+            .[$catalog] = {($record+".catalog.json"):{sha256:$record,bytes:$recordBytes},
+                           ($client+".charts.json.zst"):{sha256:$client,bytes:$clientBytes}}' "$state/sealed.json"
+        return
+    fi
     sha=$(hash_file "$file")
     jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$file")" '
-        . as $m |
         reduce (.assets | to_entries[]) as $a
           ({($catalog):{($sha+".catalog.json"):{sha256:$sha,bytes:$bytes}}};
-           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes})) |
-        reduce ($m.tiles[] | select(has("depth"))) as $t (.;
-          .[$m.assets[$t.pack].url | split("/")[-2]][$t.depth.sha256+".depth.pack"] =
-            ($t.depth | {sha256,bytes}))' "$file"
+           .[$a.value.url | split("/")[-2]][$a.key] = ($a.value | {sha256,bytes}))' "$file"
 }
 missing() {
     jq -r --arg tag "$1" --slurpfile remote "$state/assets/$1" '
@@ -234,7 +259,7 @@ check_bands() {
             (.thematic == (if .sourceFeatures==0 then "surface-only" else "community" end))) and
         all($next.sourceRegions | keys[]; $rows["b4_"+.] != null and $rows[coastal] != null) and
         ([$next.tiles[]|select(.id|startswith("b4_"))]|length)==$next.sourceCellCount and
-        ([$next.assets[].band] | unique) == [1,2,3,4] and
+        ([$next.assets[].band|values] | unique) == [1,2,3,4] and
         ([$next.tiles[]|select(.id|startswith("b1_"))|.id]|sort)==$overview and
         ([$next.tiles[]|select(.id|startswith("b2_"))|.id]|sort)==$general and
         ([$next.tiles[]|select(.id|startswith("b3_"))|.id]|sort)==($parents|keys) and
@@ -305,7 +330,8 @@ unchanged_bands() {
     check_coverage "$frozen" "$input" || return 1
     check_coverage "$active" "$input" || return 1
     public_assets "$active" || return 1
-    catalog_references "$active" > "$state/live" || return 1
+    retry download_asset "$public_tag" charts.json.zst "$state/active.zst" || return 1
+    catalog_references "$active" "$state/active.zst" > "$state/live" || return 1
     verify_inventory "$state/live" || return 1
     require_current_input "$input"
 }
@@ -335,7 +361,7 @@ public_inventory() {
         (.localEvaluation | not) and .format==7 and .schema==7 and (.assets | type=="object" and length > 0) and all(.assets | to_entries[];
             (.value.url | split("/")[-2]) as $tag |
             (.value.bytes | type=="number" and .==floor and .>0) and
-            .key == (.value.sha256 + ".pack") and
+            .key == (.value.sha256 + (if .value.kind then "." + .value.kind else ".pack" end)) and
             (.value.sha256 | test("^[a-f0-9]{64}$")) and
             ($tag | test("^tiles-"+$market+"-v7-[ns][0-9]+-[ew][0-9]+$")) and
             .value.url == ($base + $tag + "/" + .key))' "$active" >/dev/null || return 1
@@ -363,7 +389,20 @@ publication_baseline() {
         sha=$(hash_file "$state/active.json")
         matches "$catalog_tag" "$sha.catalog.json" "$sha" || return 1
         public_inventory "$state/active.json" || return 1
-        catalog_references "$state/active.json" > "$state/live"
+        # The record is written first, so an interrupted publication can leave
+        # the client catalog of the previous build. Keep every file of both.
+        retry download_asset "$catalog_tag" charts.json.zst "$state/active.zst"
+        sha=$(hash_file "$state/active.zst")
+        matches "$catalog_tag" "$sha.charts.json.zst" "$sha" || return 1
+        if ! catalog_references "$state/active.json" "$state/active.zst" > "$state/live"; then
+            echo "Completing an interrupted publication" >&2
+            inventory_of "$state/active.zst" > "$state/sealed.json" || return 1
+            catalog_references "$state/active.json" |
+                jq --arg catalog "$catalog_tag" --arg sha "$sha" --argjson bytes "$(stat -c%s "$state/active.zst")" \
+                    --slurpfile sealed "$state/sealed.json" '
+                    ($sealed[0].releases | map_values(map_values({sha256,bytes}))) * . |
+                    .[$catalog][$sha+".charts.json.zst"] = {sha256:$sha,bytes:$bytes}' > "$state/live"
+        fi
     else
         frozen_coverage > "$state/active.json"
     fi
@@ -390,14 +429,14 @@ baseline() {
 write_asset() {
     local tag=$1 path=$2 key=${2##*/} h args=() pause id
     h=$(hash_file "$path") || return 1
-    if [[ $tag == "$catalog_tag" && $key == catalog.json ]]; then
+    if [[ $tag == "$catalog_tag" && ( $key == catalog.json || $key == charts.json.zst ) ]]; then
         args=(--clobber)
     else
         [[ $key == "$h".* ]] || return 1
     fi
     for pause in 1 3 8 16; do
         if matches "$tag" "$key" "$h"; then return 0; fi
-        if [[ $key != catalog.json ]] && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
+        if (( ! ${#args[@]} )) && jq -e --arg k "$key" 'has($k)' "$state/assets/$tag" >/dev/null; then
             # An interrupted upload can reserve the full Content-Length.
             # Recheck the exact asset before removing a digestless starter.
             local bytes
@@ -426,7 +465,7 @@ write_asset() {
 }
 projected_count() {
     jq --arg tag "$1" --arg catalog "$catalog_tag" --slurpfile next "$state/next" '
-        . + $next[0][$tag] + (if $tag==$catalog then {"catalog.json":1} else {} end) | length' "$state/assets/$1"
+        . + $next[0][$tag] + (if $tag==$catalog then {"catalog.json":1,"charts.json.zst":1} else {} end) | length' "$state/assets/$1"
 }
 reserve() {
     local tag=$1 count id
@@ -437,7 +476,7 @@ reserve() {
         jq -r --arg tag "$tag" --slurpfile next "$state/next" --slurpfile live "$state/live" '
             (($live[0][$tag]//{}) + $next[0][$tag]) as $keep |
             to_entries | sort_by(.value.id)[] |
-            select(.key | test("^[a-f0-9]{64}\\.(pack|depth\\.pack|catalog\\.json|preservation\\.json|osm\\.pbf|preview\\.png|measurements\\.json)$")) |
+            select(.key | test("^[a-f0-9]{64}\\.(pack|depth|names|waterways|charts\\.json\\.zst|catalog\\.json|preservation\\.json|osm\\.pbf|preview\\.png|measurements\\.json)$")) |
             select($keep[.key]==null) | .value.id' "$state/assets/$tag" > "$state/retire"
         while read -r id; do
             api "releases/assets/$id" --method DELETE
@@ -608,9 +647,24 @@ compare_bands() {
         fi
     fi
 }
+# Write what clients download beside a build record. OSEA_SIGNING_KEY can hold
+# an Ed25519 private key in PEM form. Without it the catalog is not signed.
+seal() {
+    local key
+    if [[ -z ${OSEA_SIGNING_KEY:-} ]]; then "$exe" client-catalog "$1" "$2" >&2; return; fi
+    key=$(mktemp "$state/key.XXXXXXXX") || return 1
+    printf '%s\n' "$OSEA_SIGNING_KEY" > "$key"
+    "$exe" client-catalog "$1" "$2" "$key" >&2 || { rm "$key"; return 1; }
+    rm "$key"
+}
 publish_snapshot() {
-    local dir=$1 next=$1/catalog.json tag
-    references "$next" > "$state/next"
+    local dir=$1 next=$1/catalog.json tag key
+    local -a client=()
+    if [[ $catalog_tag == "$public_tag" ]]; then
+        seal "$next" "$dir" || { publication_error "seal"; return 1; }
+        client=("$dir/charts.json.zst")
+    fi
+    references "$next" "${client[@]}" > "$state/next"
     jq -r 'keys[]' "$state/next" > "$state/tags"
     echo "GitHub API requests left, reset time and hourly allowance: $(quota)" >&2
     while read -r tag; do
@@ -628,9 +682,12 @@ publish_snapshot() {
     if [[ -n ${2:-} ]]; then
         require_current_input "$2" || { publication_error "require_current_input"; return 1; }
     fi
-    write_asset "$catalog_tag" "$next" || { publication_error "write_asset $catalog_tag/catalog.json"; return 1; }
-    retry download_asset "$catalog_tag" catalog.json "$state/check"
-    cmp "$next" "$state/check"
+    # Clients follow the last pointer. Everything it names is already there.
+    for key in "$next" "${client[@]}"; do
+        write_asset "$catalog_tag" "$key" || { publication_error "write_asset $catalog_tag/${key##*/}"; return 1; }
+        retry download_asset "$catalog_tag" "${key##*/}" "$state/check"
+        cmp "$key" "$state/check"
+    done
     cp "$next" "$state/catalog.json"
     mv "$state/next" "$state/live"
     echo "Published $(hash_file "$next").catalog.json"
@@ -648,21 +705,34 @@ promote() {
     cp "$dir/$report" "$state/prior/"
     cp "$next" "$state/prior/catalog.json"
 }
-install_tiles() {
-    local root=$1 mode=${2:-all} url key h
-    mkdir -p "$root"
-    fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
-    "$exe" "$validate_index" "$root/incoming.json" || return 1
-    if [[ $catalog_tag == "$public_tag" ]]; then public_assets "$root/incoming.json" || return 1; fi
-    jq -r --arg mode "$mode" '. as $m | (.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack")))|[.key,.value.url,.value.sha256]),
-        (.tiles[]|select(has("depth"))| (.depth.sha256+".depth.pack") as $key |
-          [$key,($m.assets[.pack].url|sub("[^/]+$";$key)),.depth.sha256]) | @tsv' \
-        "$root/incoming.json" > "$root/incoming.tsv" || return 1
+install_files() {
+    local root=$1 key url h
     while IFS=$'\t' read -r key url h; do
         fetch "$url" "$root/$key" "$h" 134217728 || return 1
         [[ $(hash_file "$root/$key") == "$h" ]] || return 1
     done < "$root/incoming.tsv"
     rm "$root/incoming.tsv"
+}
+# Fetch the published charts the way any other client does.
+install_charts() {
+    local root=$1
+    fetch "https://github.com/$repo/releases/download/$catalog_tag/charts.json.zst" "$root/incoming.zst" "" 33554432 || return 1
+    inventory_of "$root/incoming.zst" > "$root/incoming.json" || return 1
+    jq -er '.releases[] | to_entries[] | [.key,.value.url,.value.sha256] | @tsv' "$root/incoming.json" > "$root/incoming.tsv" || return 1
+    rm "$root/incoming.json"
+    install_files "$root" || return 1
+    "${OSEA_INSPECT:-./osea-inspect}" "$root/incoming.zst" --verify || return 1
+    mv "$root/incoming.zst" "$root/charts.json.zst"
+}
+install_tiles() {
+    local root=$1 mode=${2:-all} url key h
+    mkdir -p "$root"
+    if [[ $catalog_tag == "$public_tag" ]]; then install_charts "$root"; return; fi
+    fetch "https://github.com/$repo/releases/download/$catalog_tag/catalog.json" "$root/incoming.json" "" 33554432 || return 1
+    "$exe" "$validate_index" "$root/incoming.json" || return 1
+    jq -r --arg mode "$mode" '.assets|to_entries[]|select($mode=="all" or (.key|endswith(".pack")))|[.key,.value.url,.value.sha256] | @tsv' \
+        "$root/incoming.json" > "$root/incoming.tsv" || return 1
+    install_files "$root" || return 1
     "${OSEA_INSPECT:-./osea-inspect}" "$root/incoming.json" --verify || return 1
     mv "$root/incoming.json" "$root/catalog.json"
 }
