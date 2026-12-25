@@ -401,6 +401,7 @@ rm "$root/download"
 (export -f fetch hash_file curl; root=$root OSEA_FETCH_WAIT=0 bash -euc 'fetch https://example.org/a "$1"' _ "$root/download")
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
+PYTHONDONTWRITEBYTECODE=1 python3 tests/extract-cache.py > "$root/extracts" 2>&1 || { cat "$root/extracts"; exit 1; }
 # The runtime is installed during the download. Either failure is reported.
 (
     script=$PWD/tools/with-runtime.sh
