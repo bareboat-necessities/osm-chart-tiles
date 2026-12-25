@@ -2,6 +2,7 @@
 /out*/
 /cache/
 *.osea
+!/tests/vectors/*.osea
 *.pack
 *.osm.pbf
 *.sqlite*

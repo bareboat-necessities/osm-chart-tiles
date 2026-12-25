@@ -27,3 +27,18 @@ jobs:
           cmake --install build --prefix "$RUNNER_TEMP/osea"
           cmake -S tests/consumer -B build/export -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/osea"
           cmake --build build/export
+  typescript:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: python3 tools/vocabulary.py --check
+      - run: npm test
+        working-directory: typescript
+      - run: |
+          npm install --no-save typescript@5.9 @types/node@22
+          npx tsc --project .
+        working-directory: typescript

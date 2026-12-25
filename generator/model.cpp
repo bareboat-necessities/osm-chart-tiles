@@ -1633,7 +1633,7 @@ void extras(Component &c, const J &t) {
               "ShorelineConstruction", "Pontoon", "osea:TurningBasin", "osea:Mooring"})) {
     for (auto [field, n] :
          {pair{"osea:maximumDraught", limit(t, {"maxdraught", "maxdraft"})},
-          {"osea:maximumLength", limit(t, {"maxlength:boat", "maxlength"})},
+          {"osea:maximumLength", limit(t, {"maxlength:boat", "maxlength", "seamark:turning_basin:clearance_width"})},
           {"osea:maximumBeam", limit(t, {"maxbeam", "maxwidth:boat", "maxwidth"})},
           {"osea:maximumHeight", limit(t, {"maxheight:marine", "maxheight:boat", "maxheight"})}})
       // A width or height on a pier usually concerns its road.

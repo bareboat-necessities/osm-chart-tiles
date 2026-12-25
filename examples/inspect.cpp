@@ -1,3 +1,4 @@
+#include "describe.hpp"
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -214,31 +215,8 @@ int main(int argc, char **argv) try {
       auto result = dataset::read(t, q, [&](Feature &&f) {
         if (f.ownsSymbol && !symbols.insert(std::to_string(t.band) + "/" + f.id).second)
           throw std::runtime_error("duplicate symbol " + f.id);
-        if (dump) {
-          Json j = {{"id", f.id},
-                    {"type", f.type},
-                    {"attributes", f.attributes},
-                    {"source", f.source},
-                    {"origin", f.provenance},
-                    {"owner", f.ownsSymbol}};
-          if (f.anchor)
-            j["anchor"] = {f.anchor->lonE7, f.anchor->latE7};
-          for (auto &a : f.associations)
-            j["links"].push_back({a.type, a.target});
-          for (auto key : {"paths", "edges"}) {
-            auto &paths =
-                key == std::string("paths") ? f.geometry : f.realEdges;
-            for (auto &path : paths) {
-              Json p = Json::array({int(path.kind)});
-              for (auto v : path.points) {
-                p.push_back(v.lonE7);
-                p.push_back(v.latE7);
-              }
-              j[key].push_back(std::move(p));
-            }
-          }
-          std::cout << j.dump() << '\n';
-        }
+        if (dump)
+          std::cout << describe(f).dump() << '\n';
       });
       count += result.features;
       bytes += result.decoded;

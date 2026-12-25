@@ -38,7 +38,7 @@
     <tag k="seamark:notice:2:category" v="speed_limit"/><tag k="seamark:notice:2:information" v="6"/>
   </node>
   <node id="105" lat="0.0500" lon="0.0800" version="1" timestamp="2026-01-01T00:00:00Z">
-    <tag k="waterway" v="turning_point"/><tag k="maxlength" v="60"/>
+    <tag k="seamark:type" v="turning_basin"/><tag k="seamark:turning_basin:clearance_width" v="60"/>
   </node>
   <node id="106" lat="0.0702" lon="0.1200" version="1" timestamp="2026-01-01T00:00:00Z">
     <tag k="man_made" v="monitoring_station"/><tag k="monitoring:water_level" v="yes"/>
