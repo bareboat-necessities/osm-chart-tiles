@@ -86,8 +86,8 @@ These extension classes hold objects that matter to a boat and have no class in 
 | osea:NoticeMark | `seamark:type=notice`, `waterway=sign` | `osea:notice` lists each board with its category, function, system, impact, orientation, addition and text |
 | osea:TurningBasin | `waterway=turning_point`, `seamark:type=turning_basin` | `osea:maximumLength` |
 | osea:LiveData | Gauges, weather and wave stations, webcams | `osea:liveData` and the address of the feed in `onlineResource` |
-| osea:SafetyEquipment | Life rings, defibrillators, lifeguards, emergency phones | `osea:safetyEquipment` |
-| osea:CrewService | Shops, pharmacies, doctors, hospitals, cash machines, laundries, showers, chandlers, transport | `osea:service` |
+| osea:SafetyEquipment | Life rings, throw lines, rescue equipment, defibrillators, first aid kits and emergency phones | `osea:safetyEquipment` |
+| osea:CrewService | Food shops, pharmacies, doctors, hospitals, laundries, showers, toilets, drinking water, bottled gas, waste disposal and public transport | `osea:service` |
 | osea:BoatCampsite | Camp sites and huts that boats or canoes may use | `osea:fee`, `osea:maximumStay` |
 | osea:WaterSportsArea | Water ski, kite, wind surf, jet ski and similar areas | `osea:waterSport` |
 | osea:DiveSite | `sport=scuba_diving` and dive spots | |
