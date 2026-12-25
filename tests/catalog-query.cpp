@@ -15,7 +15,7 @@ static void check(bool ok, int line = __builtin_LINE()) {
   if (!ok) throw std::runtime_error("catalog check failed at line " + std::to_string(line));
 }
 // A depth reference must agree with the header of its source.
-static void depthReferences() {
+static void depthReferences(const char *headers) {
   namespace fs = std::filesystem;
   const auto file = fs::temp_directory_path() / ("osea-catalog-query-" + std::to_string(std::random_device{}()) + ".json");
   const std::string sha(64, 'a'), depth(64, 'b'), pack = sha + ".pack", id = "survey";
@@ -48,11 +48,24 @@ static void depthReferences() {
   check(Catalog::open(file).tiles.size() == 2);
   check(!opens("/hydrography/survey/datum", "LAT"));
   check(!opens("/hydrography/survey/units", "ft"));
+  check(!opens("/hydrography/survey/dataset", "another"));
   check(!opens("/hydrography", Json::object()));
+  // The published survey headers have no field for their own ID.
+  const auto surveys = Json::parse(std::ifstream(headers));
+  check(surveys.size() == 2);
+  for (const auto &[key, header] : surveys.items()) {
+    check(!header.contains("dataset"));
+    auto j = base;
+    j["hydrography"] = {{key, header}};
+    j["tiles"][0]["depth"]["source"] = key;
+    std::ofstream(file) << j;
+    check(Catalog::open(file).tiles.at(1).depthSource == key);
+  }
   fs::remove(file);
 }
-int main() {
-  depthReferences();
+int main(int argc, char **argv) {
+  check(argc == 2);
+  depthReferences(argv[1]);
   Catalog catalog;
   // 10,000 physical detail cells, two views each and long sector reach.
   for (int i = 0; i < 10000; ++i) {

@@ -44,7 +44,7 @@ if(BUILD_TESTING)
   add_test(NAME public-v7 COMMAND public-tests ${CMAKE_CURRENT_BINARY_DIR})
   add_executable(catalog-query-tests tests/catalog-query.cpp)
   target_link_libraries(catalog-query-tests PRIVATE osea)
-  add_test(NAME catalog-query COMMAND catalog-query-tests)
+  add_test(NAME catalog-query COMMAND catalog-query-tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/he622-headers.json)
   add_executable(vector-tests tests/vectors.cpp)
   target_link_libraries(vector-tests PRIVATE osea)
   add_test(NAME vectors COMMAND vector-tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors)
@@ -52,10 +52,11 @@ endif()
 if(BUILD_TESTING AND OSEA_GENERATOR)
   add_executable(reader-tests tests/reader.cpp)
   target_link_libraries(reader-tests PRIVATE osea-source PkgConfig::ZSTD)
-  foreach(test integration policy generation publication bands)
+  foreach(test integration policy generation publication bands depths)
     add_test(NAME ${test} COMMAND bash ${PROJECT_SOURCE_DIR}/tests/${test}.sh
       $<TARGET_FILE:osea-translate> $<TARGET_FILE:osea-source-inspect>
-      $<TARGET_FILE:reader-tests> $<TARGET_FILE:surface-fixture> $<TARGET_FILE:osea-inspect>)
+      $<TARGET_FILE:reader-tests> $<TARGET_FILE:surface-fixture> $<TARGET_FILE:osea-inspect>
+      $<TARGET_FILE:depth-fixture>)
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
       ENVIRONMENT "OPENBLAS_NUM_THREADS=1")
   endforeach()
