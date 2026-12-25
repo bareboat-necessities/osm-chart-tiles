@@ -269,8 +269,20 @@ void WaterwayGraph::add(const std::filesystem::path &file) {
     edges_.push_back(std::move(e));
   }
 }
-std::optional<WaterwayGraph::Spot> WaterwayGraph::nearest(Point p, double reach) const {
-  std::optional<Spot> best;
+// Metres within which two places on the network are the same junction.
+constexpr double junction = 1;
+
+bool WaterwayGraph::passes(const Edge &e, const Vessel &vessel) const {
+  const std::array sizes{vessel.draught, vessel.beam, vessel.height, vessel.length};
+  const auto &t = traits_[e.traits];
+  if (t.closed) return false;
+  for (int i = 0; i < 4; ++i)
+    if (sizes[i] > 0 && t.limits[i] && sizes[i] * 100 > t.limits[i]) return false;
+  return true;
+}
+
+std::optional<WaterwayGraph::Spot> WaterwayGraph::nearest(Point p, const Vessel &vessel, double reach) const {
+  std::optional<Spot> best, usable;
   const double narrow = std::cos(p.latE7 / 1e7 * degree);
   const double margin = reach / 111000 * 1e7;
   for (size_t i = 0; i < edges_.size(); ++i) {
@@ -287,27 +299,25 @@ std::optional<WaterwayGraph::Spot> WaterwayGraph::nearest(Point p, double reach)
         const Point at{int32_t(std::lround(a.lonE7 + t * (double(b.lonE7) - a.lonE7))),
                        int32_t(std::lround(a.latE7 + t * (double(b.latE7) - a.latE7)))};
         const double distance = metres(p, at);
-        if (distance <= reach && (!best || distance < best->distance))
-          best = Spot{i, s, at, along + metres(a, at), distance};
+        if (distance <= reach) {
+          const Spot spot{i, s, at, along + metres(a, at), distance};
+          if (!best || distance < best->distance) best = spot;
+          if ((!usable || distance < usable->distance) && passes(edges_[i], vessel)) usable = spot;
+        }
       }
       along += length;
     }
   }
-  return best;
+  // Waterways that meet at a junction are equally near. Take one that the
+  // vessel can use.
+  return usable && usable->distance <= best->distance + junction ? usable : best;
 }
 std::optional<Route> WaterwayGraph::route(Point from, Point to, const Vessel &vessel, double reach) const {
-  const auto start = nearest(from, reach), goal = nearest(to, reach);
+  const auto start = nearest(from, vessel, reach), goal = nearest(to, vessel, reach);
   if (!start || !goal) return {};
   const std::array sizes{vessel.draught, vessel.beam, vessel.height, vessel.length};
-  auto passes = [&](const Edge &e) {
-    const auto &t = traits_[e.traits];
-    if (t.closed) return false;
-    for (int i = 0; i < 4; ++i)
-      if (sizes[i] > 0 && t.limits[i] && sizes[i] * 100 > t.limits[i]) return false;
-    return true;
-  };
   const auto &first = edges_[start->edge], &last = edges_[goal->edge];
-  if (!passes(first) || !passes(last)) return {};
+  if (!passes(first, vessel) || !passes(last, vessel)) return {};
   constexpr double never = std::numeric_limits<double>::infinity();
   std::unordered_map<uint32_t, std::pair<double, uint32_t>> best; // cost, edge that led here
   using Item = std::pair<double, uint32_t>;
@@ -337,7 +347,7 @@ std::optional<Route> WaterwayGraph::route(Point from, Point to, const Vessel &ve
       }
     for (auto i : links_[node]) {
       const auto &e = edges_[i];
-      if (passes(e)) push(e.from == node ? e.to : e.from, cost + e.metres, i);
+      if (passes(e, vessel)) push(e.from == node ? e.to : e.from, cost + e.metres, i);
     }
   }
   if (found == never) return {};
@@ -346,7 +356,8 @@ std::optional<Route> WaterwayGraph::route(Point from, Point to, const Vessel &ve
   std::optional<uint32_t> previous;
   auto leg = [&](const Edge &e, double length) {
     const auto &t = traits_[e.traits];
-    if (length <= 0) return;
+    // Rounding can leave a trace of a waterway that only touches the start.
+    if (length < junction) return;
     if (r.legs.empty() || r.legs.back().name != t.name || r.legs.back().type != t.type)
       r.legs.push_back({t.name, t.type, 0});
     r.legs.back().metres += length;

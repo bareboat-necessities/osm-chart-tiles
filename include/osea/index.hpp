@@ -76,7 +76,8 @@ private:
     Point point;
     double along{}, distance{};
   };
-  std::optional<Spot> nearest(Point, double reach) const;
+  bool passes(const Edge &, const Vessel &) const;
+  std::optional<Spot> nearest(Point, const Vessel &, double reach) const;
   std::vector<Point> nodes_;
   std::vector<Edge> edges_;
   std::vector<Traits> traits_;

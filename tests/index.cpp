@@ -119,6 +119,13 @@ int main(int argc, char **argv) try {
   check(shortest->metres > 95700 && shortest->metres < 97000);
   Vessel tall{.height = 7}, deep{.draught = 3}, both{3, 0, 7, 0};
   check(legs(*graph.route(start, end, tall)) == "South>Joined" && graph.route(start, end, tall)->locks == 0);
+  // Rounding must not add a leg on a waterway that only touches the start, nor
+  // refuse a start where a closed way meets an open one.
+  for (int offset : {-40, 0, 40}) {
+    check(legs(*graph.route({start.lonE7, start.latE7 + offset}, end, tall)) == "South>Joined");
+    const auto junction = graph.route({at(14900).lonE7 - offset, at(14900).latE7 + offset}, end, tall);
+    check(junction && legs(*junction) == "Joined");
+  }
   const auto unknown = graph.route(start, end, deep);
   check(legs(*unknown) == "North>Joined" && std::abs(unknown->unverifiedMetres - unknown->metres) < 1);
   check(!graph.route(start, end, both));
