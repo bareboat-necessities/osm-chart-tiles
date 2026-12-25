@@ -401,6 +401,22 @@ rm "$root/download"
 (export -f fetch hash_file curl; root=$root OSEA_FETCH_WAIT=0 bash -euc 'fetch https://example.org/a "$1"' _ "$root/download")
 [[ $(cat "$root/download") == data && ! -s $root/curl-plan ]]
 unset -f curl
+# The runtime is installed during the download. Either failure is reported.
+(
+    script=$PWD/tools/with-runtime.sh
+    mkdir -p "$root/overlap/tools"
+    cd "$root/overlap"
+    # Each side waits for the other, so running them in turn would time out.
+    meet='touch $1; for i in {1..100}; do [[ ! -e $2 ]] || exit $3; sleep .1; done; exit 9'
+    echo "set -- runtime download \"\$RUNTIME\"; echo installed; $meet" > tools/native-runtime.sh
+    overlap() { rm -f runtime download; RUNTIME=$1 bash "$script" bash -c "$meet" _ download runtime "$2"; }
+    [[ $(overlap 0 0) == installed ]]
+    for failure in '0 4' '5 0'; do
+        status=0
+        overlap $failure > log 2>&1 || status=$?
+        [[ $status == "${failure//[0 ]/}" ]] && grep -q installed log
+    done
+)
 # Freeze a real reference subset without downloading the city extract.
 pbf larger city
 cp "$fixture/source.osm" "$root/test0.osm"
