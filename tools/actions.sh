@@ -99,9 +99,11 @@ publish_recovered_coverage() {
         fi
     fi
 }
-# A resumed round starts without the regions that an earlier one built but
-# could not publish yet. Take them from its completed runs, newest first,
-# instead of building them again. Only accept outputs of this exact plan.
+# A round starts without the regions that an earlier one built but could not
+# publish yet. Take them from completed runs instead of building them again:
+# first those of this producer, then those of any other producer from the last
+# three days. Only accept outputs of this exact plan. The plan pins the source
+# date, the configuration and the generator code.
 # One worker can hold several regions, so check each of them separately.
 # The limit leaves room in the hourly API allowance for the publisher.
 # Old runs are optional. Cleanup can delete one at any time, so skip what
@@ -110,16 +112,19 @@ list_regional() {
     api "actions/workflows/regional.yml/runs?branch=main&event=workflow_dispatch&status=completed&per_page=100" --paginate --slurp
 }
 reuse_charts() {
-    local limit=${1:-300} run item dir path member id status usable count=0
+    local limit=${1:-300} since run producer item dir path member id status usable stale=' ' count=0
+    since=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
     retry list_regional |
-        jq -r --arg repo "$repo" --arg title "Coastal regions from $SOURCE" '
+        jq -r --arg repo "$repo" --arg source "$SOURCE" --arg since "$since" '
             [.[].workflow_runs[] | select(.head_branch=="main" and .head_repository.full_name==$repo and
-             .path==".github/workflows/regional.yml" and .display_title==$title and
-             .actor.login=="github-actions[bot]" and .triggering_actor.login=="github-actions[bot]") | .id] |
-            unique | reverse[]
+             .path==".github/workflows/regional.yml" and
+             .actor.login=="github-actions[bot]" and .triggering_actor.login=="github-actions[bot]") |
+             {id,created:(.created_at//""),source:(.display_title|capture("^Coastal regions from (?<id>[0-9]+)$").id)} |
+             select(.source==$source or .created>=$since)] |
+            unique_by(.id) | sort_by([.source==$source,.id]) | reverse[] | "\(.id) \(.source)"
         ' > "$state/reuse-runs"
-    : > "$state/reuse-list"
-    while read -r run; do
+    while read -r run producer; do
+        if [[ $stale == *" $producer "* ]]; then continue; fi
         # A condition around these calls would disable errexit inside them,
         # and with it every check in unpack. Collect the status instead.
         set +e
@@ -127,43 +132,71 @@ reuse_charts() {
         status=$?
         set -e
         if ((status)); then echo "::warning::Skipping regional run $run, which is not available"; continue; fi
-        jq -c 'to_entries[]|select(.key|startswith("chart-"))|.value' "$state/reuse-artifacts" >> "$state/reuse-list"
+        jq -c 'to_entries[]|select(.key|startswith("chart-"))|.value' "$state/reuse-artifacts" > "$state/reuse-list"
+        while read -r item; do
+            # Every region of a producer has the same plan. One look is enough.
+            if [[ $stale == *" $producer "* ]]; then break; fi
+            if ((limit-- <= 0)); then break 2; fi
+            dir=$(mktemp -d "$state/reuse.XXXXXXXX")
+            set +e
+            (set -e; unpack "$item" "$dir" chart) </dev/null
+            status=$?
+            set -e
+            if ((status)); then
+                echo "::warning::Skipping regional output $(jq -c .id <<< "$item"), which cannot be verified"
+                rm -rf "$dir" "$state"/unpack.*
+                continue
+            fi
+            for path in "$dir"/worker-*.json; do
+                [[ -f $path ]] || continue
+                member=${path##*/worker-}
+                member=${member%.json}
+                if ! jq -e --arg h "$identity" '.plan==$h' "$path" >/dev/null; then
+                    if [[ $producer != "$SOURCE" ]]; then stale+="$producer "; fi
+                    continue
+                fi
+                jq -e --arg k "$member" '.job==$k' "$path" >/dev/null || continue
+                if jq -e --arg k "$member" '.done[$k]' "$state/scheduled" >/dev/null; then continue; fi
+                jq -r '.tiles[].id' "$path" > "$state/reuse-tiles"
+                usable=yes
+                while read -r id; do
+                    if [[ $id == */* || ! -f $dir/$id || -e $inbox/$id ]]; then usable=no; fi
+                done < "$state/reuse-tiles"
+                if [[ $usable == no ]]; then echo "::warning::Skipping incomplete region $member"; continue; fi
+                while read -r id; do
+                    mv -- "$dir/$id" "$inbox/"
+                done < "$state/reuse-tiles"
+                mv -- "$path" "$inbox/"
+                echo "$member" >> "$state/waiting"
+                update_json "$state/scheduled" --arg k "$member" '.done[$k]=true'
+                count=$((count+1))
+            done
+            rm -r "$dir"
+        done < "$state/reuse-list"
     done < "$state/reuse-runs"
-    while read -r item; do
-        if ((limit-- <= 0)); then break; fi
-        dir=$(mktemp -d "$state/reuse.XXXXXXXX")
-        set +e
-        (set -e; unpack "$item" "$dir" chart) </dev/null
-        status=$?
-        set -e
-        if ((status)); then
-            echo "::warning::Skipping regional output $(jq -c .id <<< "$item"), which cannot be verified"
-            rm -rf "$dir" "$state"/unpack.*
-            continue
-        fi
-        for path in "$dir"/worker-*.json; do
-            [[ -f $path ]] || continue
-            member=${path##*/worker-}
-            member=${member%.json}
-            jq -e --arg h "$identity" --arg k "$member" '.plan==$h and .job==$k' "$path" >/dev/null || continue
-            if jq -e --arg k "$member" '.done[$k]' "$state/scheduled" >/dev/null; then continue; fi
-            jq -r '.tiles[].id' "$path" > "$state/reuse-tiles"
-            usable=yes
-            while read -r id; do
-                if [[ $id == */* || ! -f $dir/$id || -e $inbox/$id ]]; then usable=no; fi
-            done < "$state/reuse-tiles"
-            if [[ $usable == no ]]; then echo "::warning::Skipping incomplete region $member"; continue; fi
-            while read -r id; do
-                mv -- "$dir/$id" "$inbox/"
-            done < "$state/reuse-tiles"
-            mv -- "$path" "$inbox/"
-            echo "$member" >> "$state/waiting"
-            update_json "$state/scheduled" --arg k "$member" '.done[$k]=true'
-            count=$((count+1))
-        done
-        rm -r "$dir"
-    done < "$state/reuse-list"
     echo "Reused $count regions from earlier rounds"
+}
+# Forget extracts that only regions built already depend on.
+needed_inputs() {
+    update_json "$state/scheduled" --slurpfile plan "$plan" '
+        .done as $done |
+        ([$plan[0].jobs | to_entries[] | select($done[.key] | not) | .value.inputs[]] | unique) as $need |
+        .inputs |= map(select(. as $k | $need | index($k)))'
+}
+# A finished producer delivers nothing more. Treat every extract that it
+# neither routed nor reported as failed, so a resume routes it.
+unrouted_inputs() {
+    jq --slurpfile work "$1" '. as $have |
+        . + ([$work[0].inputs[] | select($have["pbf-"+.] == null) | {key:("retry-1-"+.),value:{}}] | from_entries)' "$2"
+}
+# Setting up a machine and waiting for one take longer than most regions.
+# Deal the ready groups, largest first, to a few machines. Each machine then
+# works through its hand.
+deal() {
+    jq -c --argjson machines "$1" '
+        . as $groups | length as $n | [range([$machines,$n] | min) as $i |
+        [$groups[range($i; $n; $machines)]] |
+        {key:.[0].key,members:(map(.members)|add),cells:(map(.cells)|add),artifacts:(map(.artifacts)|add)}]'
 }
 update_json() {
     local file=$1; shift
@@ -178,11 +211,11 @@ available_inputs() {
 retry_batch() {
     local attempt=$1 work=$2 listing=$3 recovered=$4 tries=$5
     shift 5
-    jq -sc --argjson attempt "$attempt" --slurpfile work "$work" --slurpfile files "$listing" \
+    jq -sc --argjson attempt "$attempt" --argjson slots "${recovery_slots:-8}" --slurpfile work "$work" --slurpfile files "$listing" \
         --slurpfile recovered "$recovered" --slurpfile tries "$tries" '
         ($recovered[0]+$files[0]) as $known |
         [(add//[])[] | select($known["pbf-"+.] == null)] as $busy |
-        ([0, 8-($busy|length)] | max) as $limit |
+        ([0, $slots-($busy|length)] | max) as $limit |
         [$work[0].inputs[] as $k |
          select($known["retry-1-"+$k] and ($known["pbf-"+$k] | not) and
                 (($tries[0][$k]//1)==($attempt-1)) and ($busy|index($k)|not)) | $k][:$limit]

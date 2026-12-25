@@ -47,8 +47,10 @@ recover() {
     # Retry early without waiting for the slowest PBF on a different runner.
     local run requested attempt
     collect_retries
+    cp "$listing" "$state/reported"
+    if [[ $delivered == yes ]]; then unrouted_inputs "$state/scheduled" "$listing" > "$state/reported"; fi
     for attempt in 2 3; do
-        requested=$(retry_batch "$attempt" "$state/scheduled" "$listing" "$state/recovered" \
+        requested=$(retry_batch "$attempt" "$state/scheduled" "$state/reported" "$state/recovered" \
             "$state/attempts" "$state"/retry/*)
         if [[ $requested == '[]' ]]; then continue; fi
         run=$(dispatch route "$(jq -cn --arg id "$SOURCE" --arg list "$requested" --arg n "$attempt" '{parent:$id,sources:$list,attempt:$n}')")
@@ -84,10 +86,17 @@ collect() {
     done
 }
 launch() {
-    local used matrix run
-    used=$(jq -s 'map(length)|add//0' "$state"/active/* /dev/null)
+    local free groups matrix='[]' run
+    # GitHub starts about twenty jobs at once for all repositories of the
+    # account. More workers would only wait.
+    free=$((16-$(jq -s 'map(length)|add//0' "$state"/active/* /dev/null)))
     available_inputs "$state/recovered" "$listing" > "$state/available"
-    matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$((32-used))")
+    # A dispatch holds at most 65,535 characters.
+    for groups in 6 4 3 2 1; do
+        if (( free <= 0 )); then break; fi
+        matrix=$("$exe" ready "$plan" "$state/available" "$state/scheduled" "$((free*groups))" | deal "$free")
+        if (( ${#matrix} <= 48000 )); then break; fi
+    done
     if [[ $matrix != '[]' ]]; then
         run=$(dispatch regional "$(jq -cn --arg src "$SOURCE" --arg rev "$GITHUB_SHA" --arg work "$matrix" '{source:$src,revision:$rev,workers:$work}')")
         echo "$matrix" > "$state/active/$run"
@@ -157,6 +166,15 @@ shopt -s nullglob
 end=$((SECONDS+330*60))
 last=no
 reuse_charts
+needed_inputs
+# A resume starts after its producer. Read the final list of extracts.
+delivered=no
+recovery_slots=8
+if complete "$SOURCE"; then
+    delivered=yes
+    recovery_slots=16
+    artifacts "$SOURCE" > "$listing"
+fi
 if [[ -s $state/waiting ]]; then drain; fi
 while (( SECONDS < end )); do
     before=$(wc -l < "$state/waiting")
