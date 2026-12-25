@@ -33,8 +33,9 @@ permissions:
   contents: read
 concurrency:
   group: pacific-${{ github.ref }}
-  # Never interrupt a production writer.
-  cancel-in-progress: false
+  # Newer code replaces a running build. Publishing survives an interruption,
+  # because the catalog is written last. A weekly run waits.
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 jobs:
   charts:
     strategy:
