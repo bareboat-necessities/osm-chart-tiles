@@ -692,7 +692,7 @@ bool landing(const J &t) {
          enabled(t, "harbour") || enabled(t, "harbor") ||
          one(str(t, "seamark:type"), {"harbour", "small_craft_facility", "berth",
                                       "mooring", "anchorage"}) ||
-         one(str(t, "waterway"), {"dock", "boatyard", "fuel", "access_point"}) ||
+         one(str(t, "waterway"), {"dock", "boatyard", "fuel", "access_point", "slipway"}) ||
          (enabled(t, "mooring") && str(t, "mooring") != "private");
 }
 bool pointOnly(const Object &o) {
@@ -1489,7 +1489,7 @@ J waterwayDistance(const J &t) {
   int unit = 3;
   auto &named = str(t, "seamark:distance_mark:units");
   static const vector<pair<string, int>> units = {
-      {"km", 3}, {"mi", 4}, {"miles", 4}, {"nmi", 5}, {"NM", 5}, {"yd", 2}, {"m", 1}};
+      {"km", 3}, {"nmi", 5}, {"mi", 4}, {"miles", 4}, {"NM", 5}, {"yd", 2}, {"m", 1}};
   static const map<string, int> words = {{"metres", 1},  {"yards", 2},
                                          {"kilometres", 3}, {"statute_miles", 4},
                                          {"nautical_miles", 5}};
@@ -1631,11 +1631,17 @@ void extras(Component &c, const J &t) {
   }
   if (one(k, {"River", "Canal", "Tideway", "LockBasin", "Gate", "Tunnel", "HarbourFacility",
               "ShorelineConstruction", "Pontoon", "osea:TurningBasin", "osea:Mooring"})) {
+    // On a road or railway the general limits concern its own traffic.
+    const bool traffic = !berthing && (t.contains("highway") || t.contains("railway"));
+    auto boats = [&](std::initializer_list<string> keys, std::initializer_list<string> general) {
+      auto n = limit(t, keys);
+      return n || traffic ? n : limit(t, general);
+    };
     for (auto [field, n] :
          {pair{"osea:maximumDraught", limit(t, {"maxdraught", "maxdraft"})},
-          {"osea:maximumLength", limit(t, {"maxlength:boat", "maxlength", "seamark:turning_basin:clearance_width"})},
-          {"osea:maximumBeam", limit(t, {"maxbeam", "maxwidth:boat", "maxwidth"})},
-          {"osea:maximumHeight", limit(t, {"maxheight:marine", "maxheight:boat", "maxheight"})}})
+          {"osea:maximumLength", boats({"maxlength:boat"}, {"maxlength", "seamark:turning_basin:clearance_width"})},
+          {"osea:maximumBeam", boats({"maxbeam", "maxwidth:boat"}, {"maxwidth"})},
+          {"osea:maximumHeight", boats({"maxheight:marine", "maxheight:boat"}, {"maxheight"})}})
       // A width or height on a pier usually concerns its road.
       if (n && (!berthing || one(string(field), {"osea:maximumDraught", "osea:maximumLength"})))
         a[field] = *n;
@@ -2801,7 +2807,7 @@ vector<Feature> translate(const Object &o, J &rep) {
     if (o.riverScale > 0 && one(k, {"River", "Canal"})) {
       c.scale = o.riverScale;
     }
-    scale = std::max(scale, c.scale);
+    if (!ashore(k)) scale = std::max(scale, c.scale);
     string id = o.key + "/" + k + (c.part.empty() ? "" : "/" + c.part);
     features.push_back({&o, std::move(c), id, features.empty()});
   }
@@ -2809,8 +2815,10 @@ vector<Feature> translate(const Object &o, J &rep) {
     auto &c = f.component;
     auto &k = c.kind;
     auto &a = c.attrs;
-    c.scale = scale;
-    a["scaleMinimum"] = scale;
+    // The parts of one object appear together, except that a service must not
+    // show at the scale of the building it is in.
+    if (!ashore(k)) c.scale = scale;
+    a["scaleMinimum"] = c.scale;
     add(rep["families"], k);
     for (auto &[attr, v] : a.items()) {
       add(rep["mapped"], attr);

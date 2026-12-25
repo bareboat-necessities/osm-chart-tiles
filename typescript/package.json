@@ -10,7 +10,7 @@
     "./node": "./src/node.ts"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": "^22.19 || >=24.6"
   },
   "scripts": {
     "test": "node --test \"test/*.ts\""

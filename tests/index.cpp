@@ -1,6 +1,7 @@
 #include "../generator/index.hpp"
-#include "../src/sha256.hpp"
+#include "../src/columns.hpp"
 #include <osea/index.hpp>
+#include <zstd.h>
 // Build both index files from hand-made charts, then use them as a client.
 namespace chart {
 File config;
@@ -30,7 +31,7 @@ Feature row(const char *id, const char *type, Json tags, std::vector<Point> poin
 }
 int main(int argc, char **argv) try {
   check(argc == 2);
-  const std::filesystem::path dir = std::filesystem::path(argv[1]) / "index-tests";
+  const std::filesystem::path dir = std::filesystem::path(argv[1]) / "index-files";
   std::filesystem::remove_all(dir);
   std::filesystem::create_directory(dir);
   Json manifest = {{"assets", Json::object()}, {"releases", {{"charts", "https://example.org/tiles-"}}}};
@@ -79,6 +80,11 @@ int main(int argc, char **argv) try {
   bridge.attributes["verticalClearanceFixed"]["verticalClearanceValue"] = 6.5;
   west.collect({bridge}, 4, 1000);
   east.collect({row("w5", "River", {{"name", "Joined"}}, {{150000000, y - 6}, at(15500)})}, 4, 1000);
+  // A limit for boats counts instead of the general one, a lock also has its own.
+  west.collect({row("w11", "Canal", {{"name", "Boats"}, {"maxwidth", "9"}, {"maxwidth:boat", "4"}, {"maxlength", "30"},
+                                     {"maxlength:boat", "12"}, {"maxheight", "2"}, {"maxheight:boat", "5"}}, {at(11000), at(11100)}),
+                row("w12", "LockBasin", {{"name", "Gate"}, {"lock", "yes"}, {"maxwidth", "8"}, {"lock:width", "6"},
+                                         {"lock:length", "20"}}, {at(11300), at(11400)})}, 4, 1000);
   west.write(manifest, dir, {0, 45, 15, 60});
   east.write(manifest, dir, {15, 45, 30, 60});
   check(manifest.at("assets").size() == 4);
@@ -110,6 +116,10 @@ int main(int argc, char **argv) try {
     for (auto &leg : r.legs) s += (s.empty() ? "" : ">") + leg.name;
     return s;
   };
+  auto fits = [&](int x, Vessel v) { return graph.route(at(x + 10), at(x + 90), v).has_value(); };
+  check(fits(11000, {.beam = 3.9}) && !fits(11000, {.beam = 4.1}) && fits(11000, {.length = 11.9}) && !fits(11000, {.length = 12.1}));
+  check(fits(11000, {.height = 4.9}) && !fits(11000, {.height = 5.1}));
+  check(fits(11300, {.beam = 5.9}) && !fits(11300, {.beam = 6.1}) && !fits(11300, {.length = 21}));
   // The canal is shorter. A deep vessel, or a tall one, must choose.
   const auto start = at(14000), end = at(15400);
   const auto shortest = graph.route(start, end);
@@ -131,6 +141,9 @@ int main(int argc, char **argv) try {
   check(!graph.route(start, end, both));
   const auto back = graph.route(end, start);
   check(back && std::abs(back->metres - shortest->metres) < .1 && legs(*back) == "Joined>North");
+  // The total covers a trace at the start that is too short for a leg.
+  const auto trace = graph.route({at(14900).lonE7 - 40, at(14900).latE7}, end, Vessel{.beam = 1});
+  check(trace && legs(*trace) == "Joined" && std::abs(trace->unverifiedMetres - trace->metres) < 1e-6);
   // Part of one line, in both directions.
   const auto part = graph.route(at(15100), at(15300)), reverse = graph.route(at(15300), at(15100));
   check(part && reverse && part->points.size() == 2 && std::abs(part->metres - reverse->metres) < .1);
@@ -138,6 +151,79 @@ int main(int argc, char **argv) try {
   check(graph.route(at(12000), at(12500)).has_value() && graph.route(at(13050), at(13100, 50)).has_value());
   check(!graph.route(at(12000), at(14000)) && !graph.route(at(14450, 500), end) && graph.route(at(14450, 500), end, {}, 60000));
 
+  // OSM numbers add up from steps. A sum out of range must not pass for one.
+  check(identity(INT64_MAX, 0) == INT64_MAX && identity(INT64_MAX, -INT64_MAX) == 0 && identity(3, -3) == 0);
+  for (auto [base, step] : {std::pair<int64_t, int64_t>{INT64_MAX, 1}, {INT64_MAX, INT64_MAX}, {0, -1}, {5, INT64_MIN}}) {
+    bool refused = false;
+    try {
+      identity(base, step);
+    } catch (const std::exception &) {
+      refused = true;
+    }
+    check(refused);
+  }
+  // The catalog's digest can be checked on the way.
+  {
+    std::ifstream in(file("names", "n45-e0"), std::ios::binary);
+    const std::string bytes(std::istreambuf_iterator<char>(in), {});
+    const auto digest = chart::sha(bytes.data(), bytes.size());
+    NameIndex checked;
+    checked.add(file("names", "n45-e0"), digest);
+    check(checked.places().size() == names.places().size());
+    bool refused = false;
+    try {
+      checked.add(file("names", "n45-e0"), std::string(64, '0'));
+    } catch (const std::exception &) {
+      refused = true;
+    }
+    check(refused && checked.places().size() == names.places().size());
+  }
+  // A later producer may add columns that a reader can skip, and classes.
+  {
+    auto var = [](std::string &s, uint64_t n) {
+      for (; n >= 128; n >>= 7) s += char(n | 128);
+      s += char(n);
+    };
+    auto save = [&](unsigned kind, std::vector<std::pair<unsigned, std::string>> columns) {
+      std::string body, bytes = "OSEI";
+      for (auto &[tag, data] : columns) {
+        var(body, tag);
+        var(body, data.size());
+        body += data;
+      }
+      std::string packed(ZSTD_compressBound(body.size()), 0);
+      packed.resize(ZSTD_compress(packed.data(), packed.size(), body.data(), body.size(), 1));
+      auto put = [&](uint32_t n, int size) { while (size--) bytes += char(n), n >>= 8; };
+      put(7, 2), put(kind, 2), put(0, 4), put(450000000, 4), put(body.size(), 4);
+      const auto path = dir / "later";
+      std::ofstream(path, std::ios::binary) << bytes << packed;
+      return path;
+    };
+    std::string later;
+    var(later, 2000);
+    const std::string zero(1, 0), one(1, 1);
+    std::vector<std::pair<unsigned, std::string>> place{
+        {1 << 1 | 1, std::string("\3New", 4)}, {2 << 1 | 1, one}, {3 << 1 | 1, zero}, {4 << 1 | 1, later},
+        {5 << 1 | 1, zero}, {6 << 1 | 1, zero}, {7 << 1 | 1, zero}, {8 << 1 | 1, zero}, {9 << 1 | 1, std::string(1, 14)}};
+    auto accepted = [&](unsigned kind, unsigned tag) {
+      auto columns = kind == 1 ? place : std::vector<std::pair<unsigned, std::string>>{};
+      columns.push_back({tag, "later"});
+      const auto path = save(kind, columns);
+      try {
+        if (kind == 2) return WaterwayGraph().add(path), true;
+        NameIndex index;
+        index.add(path);
+        const auto &p = index.places().at(0);
+        check(p.type == "osea:Unknown-2000" && p.object == "n7" && p.names.front() == "New");
+        return true;
+      } catch (const std::exception &) {
+        return false;
+      }
+    };
+    // Column numbers that only a chart frame knows are new here.
+    for (unsigned id : {10u, 12u, 40u}) check(accepted(1, id << 1) && !accepted(1, id << 1 | 1));
+    for (unsigned id : {11u, 12u, 40u}) check(accepted(2, id << 1) && !accepted(2, id << 1 | 1));
+  }
   // A damaged file changes nothing.
   const auto nodes = graph.nodes();
   const auto damaged = dir / "damaged";

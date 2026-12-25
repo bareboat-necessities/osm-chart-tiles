@@ -438,7 +438,7 @@ export function readSlice(slice: Uint8Array, query: Query, inflate: Inflate): Fe
     const block: Block = { count: counts[i]!, scale: scales[i]!, local: scales[i]! - locals[i]!, layers: masks[i]!,
       bounds: bounds.map((side) => side[i]!), core: core[i]!, coreRaw: coreRaw[i]!, info: info[i]!, infoRaw: infoRaw[i]! };
     const surface = i === 0, start = at;
-    check(block.count && surface === !block.scale && (surface || block.local > 0) && block.core && block.info &&
+    check(block.count && block.layers && surface === !block.scale && (surface || block.local > 0) && block.core && block.info &&
       block.coreRaw + block.infoRaw <= (surface ? limits.surface : limits.block), 'bad view directory');
     at += block.core + block.info;
     check(at <= slice.length, 'invalid frame extent');
@@ -448,7 +448,7 @@ export function readSlice(slice: Uint8Array, query: Query, inflate: Inflate): Fe
     const box = block.bounds.map((n) => n / 1e7) as unknown as Box;
     const wanted = areas.some((a) => overlaps(box, a)) && (block.layers & wantedLayers) !== 0 &&
       (surface ? query.surfaces !== false : query.features !== false && (query.scale ?? 0) <= scale);
-    if (!wanted && !(surface && shared && query.features !== false)) continue;
+    if (!wanted && !(surface && shared && query.features !== false && wantedLayers)) continue;
     const features = decodeCore(open(start, block.core, block.coreRaw), { block, scale, origin: [sides[0]!, sides[1]!],
       grid: surfaceGrids[band - 1]!, approach: band === 4, shore: shared || surface ? shore : null });
     if (!wanted) continue;
@@ -469,18 +469,18 @@ export interface Waterways {
     limits: [number, number, number, number] }[];
   edges: { from: number; to: number; traits: number; points: Positions }[];
 }
-function openIndex(file: Uint8Array, kind: number, inflate: Inflate): { c: Columns; west: number; south: number } {
+function openIndex(file: Uint8Array, kind: number, columns: number, inflate: Inflate): { c: Columns; west: number; south: number } {
   check(file.length > 20, 'short index');
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength), size = view.getUint32(16, true);
   check(view.getUint32(0, true) === 0x4945534f && view.getUint16(4, true) === 7 && view.getUint16(6, true) === kind && size <= limits.surface,
     'invalid OSEA 7 index');
   const bytes = inflate(file.subarray(20), size);
   check(bytes.length === size, 'incomplete frame');
-  return { c: new Columns(bytes), west: view.getInt32(8, true), south: view.getInt32(12, true) };
+  return { c: new Columns(bytes, columns), west: view.getInt32(8, true), south: view.getInt32(12, true) };
 }
 /** Read the named places of one 15 degree square. */
 export function readNames(file: Uint8Array, inflate: Inflate): Place[] {
-  const { c, west, south } = openIndex(file, 1, inflate);
+  const { c, west, south } = openIndex(file, 1, 9, inflate);
   const [counts, names, types, xs, ys, scales, forms, numbers] = [2, 3, 4, 5, 6, 7, 8, 9].map((i) => c.at(i)) as Stream[] & { length: 8 };
   const places: Place[] = [], ids = [0, 0, 0];
   let [x, y, expected] = [west / 10, south / 10, 0];
@@ -493,7 +493,7 @@ export function readNames(file: Uint8Array, inflate: Inflate): Place[] {
       expected = i + 1;
     }
     check(list.length, 'place without a name');
-    const type = c.symbol(types!, classes).name || 'osea:Unknown';
+    const known = c.symbol(types!, classes), type = known.name || `osea:Unknown-${known.code}`;
     x += xs!.delta();
     y += ys!.delta();
     const scale = scales!.number(), kind = forms!.number(3);
@@ -505,16 +505,21 @@ export function readNames(file: Uint8Array, inflate: Inflate): Place[] {
 }
 /** Read the waterway graph of one 15 degree square. */
 export function readWaterways(file: Uint8Array, inflate: Inflate): Waterways {
-  const { c, west, south } = openIndex(file, 2, inflate);
+  const { c, west, south } = openIndex(file, 2, 10, inflate);
   const [nodeX, nodeY, rows, from, to, edgeTraits, sizes, xs, ys] = [2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => c.at(i)) as Stream[] & { length: 9 };
   const result: Waterways = { nodes: [], traits: [], edges: [] };
   while (!rows!.done) {
+    c.spend(1);
     const type = c.symbol(rows!, classes).name, name = rows!.number(), flags = rows!.number();
     result.traits.push({ type, name: name ? c.text(name - 1) : '', lock: flags % 2 === 1, closed: (flags & 2) !== 0,
       limits: [rows!.number(), rows!.number(), rows!.number(), rows!.number()] });
   }
-  for (let x = west / 10, y = south / 10; !nodeX!.done; ) result.nodes.push([(x += nodeX!.delta()) * 10, (y += nodeY!.delta()) * 10]);
+  for (let x = west / 10, y = south / 10; !nodeX!.done; ) {
+    c.spend(1);
+    result.nodes.push([(x += nodeX!.delta()) * 10, (y += nodeY!.delta()) * 10]);
+  }
   for (let node = 0; !from!.done; ) {
+    c.spend(1);
     node += from!.delta();
     const end = node + to!.delta(), a = result.nodes[node], b = result.nodes[end], traits = edgeTraits!.number();
     check(a && b && traits < result.traits.length, 'bad waterway node');
@@ -534,9 +539,23 @@ export function catalogFrame(file: Uint8Array): Uint8Array {
   const tail = file.length - 112;
   return tail > 0 && view.getUint32(tail, true) === 0x184d2a5e && view.getUint32(tail + 4, true) === 104 ? file.subarray(0, tail) : file;
 }
-/** Read `charts.json.zst`. The frame states its own size, which `inflate` receives as a limit. */
+/** The decoded size that a Zstandard frame states in its header. */
+function frameSize(frame: Uint8Array): number {
+  check(frame.length > 18, 'short frame');
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength), descriptor = frame[4]!;
+  const single = (descriptor >> 5) & 1, width = descriptor >> 6;
+  check(view.getUint32(0, true) === 0xfd2fb528 && (width || single), 'frame without a size');
+  const at = 6 - single + [0, 1, 2, 4][descriptor & 3]!;
+  return width === 0 ? frame[at]! : width === 1 ? view.getUint16(at, true) + 256
+    : width === 2 ? view.getUint32(at, true) : Number(view.getBigUint64(at, true));
+}
+/** Read `charts.json.zst`. A catalog of more than `limit` bytes is refused before it is decoded. */
 export function readCatalog(file: Uint8Array, inflate: Inflate, limit = 64 << 20): Record<string, Value> {
-  const catalog = JSON.parse(utf8.decode(inflate(catalogFrame(file), limit))) as Record<string, Value>;
+  const frame = catalogFrame(file), size = frameSize(frame);
+  check(size <= limit, 'catalog is too large');
+  const bytes = inflate(frame, size);
+  check(bytes.length === size, 'incomplete frame');
+  const catalog = JSON.parse(utf8.decode(bytes)) as Record<string, Value>;
   check(catalog.format === 7 && catalog.schema === 7 && catalog.coveragePolicy === 3, 'unsupported scale catalog');
   return catalog;
 }

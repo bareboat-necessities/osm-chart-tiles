@@ -18,11 +18,12 @@ struct Square {
   Bytes bytes;
   Point origin;
 };
-Square open(const std::filesystem::path &file, unsigned kind) {
+Square open(const std::filesystem::path &file, unsigned kind, std::string_view digest) {
   Tile t;
   t.file = file;
   Limits limits;
   Input in(t, limits);
+  require(digest.empty() || sha(in.get(0, in.size)) == digest, "index digest mismatch");
   auto header = in.get(0, 20);
   require(le(header.data()) == 0x4945534f && le(&header[4], 2) == 7 && le(&header[6], 2) == kind,
           "invalid OSEA 7 index");
@@ -109,10 +110,10 @@ std::string foldName(std::string_view s) {
   return words;
 }
 
-void NameIndex::add(const std::filesystem::path &file) {
-  enum { Strings = 1, Counts, Names, Classes, X, Y, Scales, Kinds, Numbers };
-  const auto square = open(file, 1);
-  Columns c(square.bytes, Limits{}.metadataBytes);
+void NameIndex::add(const std::filesystem::path &file, std::string_view sha256) {
+  enum { Strings = 1, Counts, Names, Classes, X, Y, Scales, Kinds, Numbers, End };
+  const auto square = open(file, 1, sha256);
+  Columns c(square.bytes, Limits{}.metadataBytes, End);
   auto stream = [&](unsigned id) -> Stream & { return c.column[id]; };
   Positions at{stream(X), stream(Y), square.origin, square.origin};
   std::vector<Place> added;
@@ -129,8 +130,9 @@ void NameIndex::add(const std::filesystem::path &file) {
       expected = uint64_t(i) + 1;
     }
     require(!p.names.empty(), "place without a name");
-    p.type = c.symbol<vocabulary::classNames>(stream(Classes), vocabulary::classById, &p.classCode);
-    if (p.type.empty()) p.type = "osea:Unknown";
+    uint64_t number = 0;
+    p.type = c.symbol<vocabulary::classNames>(stream(Classes), vocabulary::classById, &p.classCode, &number);
+    if (p.type.empty()) p.type = "osea:Unknown-" + std::to_string(number);
     p.position = at.next();
     p.scale = unsigned(stream(Scales).number());
     const auto kind = stream(Kinds).number(3);
@@ -193,10 +195,10 @@ std::vector<const Place *> NameIndex::search(std::string_view text, size_t limit
   return result;
 }
 
-void WaterwayGraph::add(const std::filesystem::path &file) {
-  enum { Strings = 1, NodeX, NodeY, TraitRows, From, To, EdgeTraits, Sizes, X, Y };
-  const auto square = open(file, 2);
-  Columns c(square.bytes, Limits{}.metadataBytes);
+void WaterwayGraph::add(const std::filesystem::path &file, std::string_view sha256) {
+  enum { Strings = 1, NodeX, NodeY, TraitRows, From, To, EdgeTraits, Sizes, X, Y, End };
+  const auto square = open(file, 2, sha256);
+  Columns c(square.bytes, Limits{}.metadataBytes, End);
   auto stream = [&](unsigned id) -> Stream & { return c.column[id]; };
   std::vector<Traits> traits;
   for (auto &in = stream(TraitRows); !in.data.empty();) {
@@ -356,6 +358,11 @@ std::optional<Route> WaterwayGraph::route(Point from, Point to, const Vessel &ve
   std::optional<uint32_t> previous;
   auto leg = [&](const Edge &e, double length) {
     const auto &t = traits_[e.traits];
+    for (int i = 0; i < 4; ++i)
+      if (sizes[i] > 0 && !t.limits[i]) {
+        r.unverifiedMetres += length;
+        break;
+      }
     // Rounding can leave a trace of a waterway that only touches the start.
     if (length < junction) return;
     if (r.legs.empty() || r.legs.back().name != t.name || r.legs.back().type != t.type)
@@ -364,11 +371,6 @@ std::optional<Route> WaterwayGraph::route(Point from, Point to, const Vessel &ve
     // One lock can consist of several edges.
     r.locks += t.lock && previous != e.traits;
     previous = e.traits;
-    for (int i = 0; i < 4; ++i)
-      if (sizes[i] > 0 && !t.limits[i]) {
-        r.unverifiedMetres += length;
-        break;
-      }
   };
   auto put = [&](Point p) {
     if (r.points.empty() || r.points.back() != p) r.points.push_back(p);

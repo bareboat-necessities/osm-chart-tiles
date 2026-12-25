@@ -107,6 +107,11 @@ unsigned centimetres(const J &t, std::initializer_list<const char *> keys) {
   return least;
 }
 unsigned lower(unsigned a, unsigned b) { return a && b ? std::min(a, b) : a + b; }
+// A limit for boats replaces the general one of the same object.
+unsigned vesselLimit(const J &t, std::initializer_list<const char *> boats, std::initializer_list<const char *> general) {
+  const auto n = centimetres(t, boats);
+  return n ? n : centimetres(t, general);
+}
 
 double cross(Point o, Point a, Point b) {
   return (double(a.lonE7) - o.lonE7) * (double(b.latE7) - o.latE7) -
@@ -393,8 +398,9 @@ void SquareIndex::collect(const vector<osea::Feature> &rows, unsigned band, unsi
       if (f.type == "LockBasin" || str(t, "lock") == "yes") w.flags |= 1;
       if (str(t, "boat") == "no" || str(t, "disused") == "yes") w.flags |= 2;
       w.limits = {centimetres(t, {"maxdraught", "maxdraft", "seamark:fairway:minimum_depth", "seamark:recommended_track:minimum_depth"}),
-                  centimetres(t, {"maxwidth", "maxbeam", "lock:width"}), centimetres(t, {"maxheight", "maxheight:marine", "maxheight:boat"}),
-                  centimetres(t, {"maxlength", "lock:length"})};
+                  lower(vesselLimit(t, {"maxbeam", "maxwidth:boat"}, {"maxwidth"}), centimetres(t, {"lock:width"})),
+                  vesselLimit(t, {"maxheight:marine", "maxheight:boat"}, {"maxheight"}),
+                  lower(vesselLimit(t, {"maxlength:boat"}, {"maxlength"}), centimetres(t, {"lock:length"}))};
       for (const auto &path : f.geometry)
         if (path.kind == osea::Path::line)
           for (size_t i = 1; i < path.points.size(); ++i) {

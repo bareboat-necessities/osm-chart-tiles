@@ -133,7 +133,7 @@
 <way id="30" version="1"><nd ref="1009"/><nd ref="1010"/><tag k="railway" v="rail"/><tag k="name" v="Coast line"/></way>
 <way id="31" version="1"><nd ref="1011"/><nd ref="1012"/><tag k="railway" v="rail"/></way>
 <way id="32" version="1"><nd ref="1013"/><nd ref="1014"/><tag k="railway" v="rail"/><tag k="service" v="siding"/></way>
-<way id="33" version="1"><nd ref="1015"/><nd ref="1016"/><tag k="highway" v="primary"/><tag k="tunnel" v="yes"/><tag k="name" v="Strait Tunnel"/></way>
+<way id="33" version="1"><nd ref="1015"/><nd ref="1016"/><tag k="highway" v="primary"/><tag k="tunnel" v="yes"/><tag k="name" v="Strait Tunnel"/><tag k="maxheight" v="4.5"/><tag k="maxlength" v="15"/><tag k="maxheight:marine" v="12"/><tag k="maxwidth" v="3"/></way>
 <way id="34" version="1"><nd ref="1017"/><nd ref="1018"/><tag k="railway" v="subway"/><tag k="tunnel" v="yes"/></way>
 <way id="35" version="1"><nd ref="1019"/><nd ref="1020"/><tag k="man_made" v="dyke"/></way>
 <way id="36" version="1"><nd ref="1021"/><nd ref="1022"/><tag k="seamark:type" v="depth_contour"/><tag k="seamark:depth_contour:depth" v="10"/></way>

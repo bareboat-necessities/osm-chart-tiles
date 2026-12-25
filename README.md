@@ -86,7 +86,7 @@ A route is a planning aid only. It knows the limits in OpenStreetMap and nothing
 
 ## TypeScript
 
-The [TypeScript reader](typescript/src/osea.ts) runs in browsers, workers and Node without dependencies. Pass it a Zstandard decoder that accepts a dictionary. Node 22.18 has one built in.
+The [TypeScript reader](typescript/src/osea.ts) runs in browsers, workers and Node without dependencies. Pass it a Zstandard decoder that accepts a dictionary. Node 22.19 and 24.6 have one built in.
 
 ```ts
 import { readSlice } from './typescript/src/osea.ts';

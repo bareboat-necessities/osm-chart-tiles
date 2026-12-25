@@ -41,6 +41,17 @@ int main(int argc,char** argv) try {
         }
         return layers;
     });
+    // A block that does not match the header of its source is refused.
+    auto catalog=osea::Catalog::open(index);
+    catalog.verifyDepths();
+    for(const auto* id:{"PANGAEA.972152","PANGAEA.972153","gebco-2026-europe","de-bsh-north-50m"}) {
+        auto& datum=catalog.metadata.at("hydrography").at(id).at("datum");
+        const auto declared=std::exchange(datum,"other datum");
+        bool refused=false;
+        try { catalog.verifyDepths(); } catch(const std::exception&) { refused=true; }
+        check(refused);
+        datum=declared;
+    }
 } catch(const std::exception& e) {
     std::cerr<<e.what()<<'\n';
     return 1;

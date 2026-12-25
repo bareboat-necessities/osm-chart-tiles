@@ -17,8 +17,9 @@ struct Place {
 // Find charted objects by name without opening any chart.
 class NameIndex {
 public:
-  // Reads one names file. Throws without changing the index if it is invalid.
-  void add(const std::filesystem::path &);
+  // Reads one names file. Throws without changing the index if it is invalid
+  // or differs from the digest that the catalog lists for it.
+  void add(const std::filesystem::path &, std::string_view sha256 = {});
   // Every word has to begin a word of the same name. Case, accents and
   // punctuation do not matter. The best matches come first, and near breaks
   // ties by distance.
@@ -58,7 +59,8 @@ public:
     // Centimetres, zero when unknown: draught, beam, height and length.
     std::array<uint32_t, 4> limits{};
   };
-  void add(const std::filesystem::path &);
+  // Reads one waterways file under the same conditions.
+  void add(const std::filesystem::path &, std::string_view sha256 = {});
   // The shortest way the vessel can take. Empty when either end is further
   // than reach metres from the network, or when no way connects them.
   std::optional<Route> route(Point from, Point to, const Vessel & = {},

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bandForScale, catalogFrame, layers, readCatalog, readNames, readSlice, readWaterways } from '../src/osea.ts';
+import { bandForScale, catalogFrame, classes, layers, readCatalog, readNames, readSlice, readWaterways } from '../src/osea.ts';
 import type { Feature, Kind, Path } from '../src/osea.ts';
 import { inflate } from '../src/node.ts';
 import { zstdCompressSync } from 'node:zlib';
@@ -67,6 +67,57 @@ test('reads a sealed catalog with and without a signature', () => {
   signed.set([0x5e, 0x2a, 0x4d, 0x18, 104], frame.length);
   assert.equal(catalogFrame(signed).length, frame.length);
   for (const file of [frame, signed]) assert.equal(readCatalog(file, inflate).format, 7);
+});
+
+test('gives inflate the exact size of a catalog', () => {
+  // Sizes around each width of the size field.
+  for (const length of [80, 255, 256, 65791, 65792, 200000]) {
+    const head = '{"format":7,"schema":7,"coveragePolicy":3,"x":"', text = head + 'x'.repeat(length - head.length - 2) + '"}';
+    const frame = new Uint8Array(zstdCompressSync(text, { pledgedSrcSize: length }));
+    let asked = 0;
+    const exact: typeof inflate = (bytes, size) => (asked = size, inflate(bytes, size));
+    assert.equal(readCatalog(frame, exact).format, 7);
+    assert.equal(asked, length);
+    assert.throws(() => readCatalog(frame, exact, length - 1), /too large/);
+    assert.throws(() => readCatalog(frame, () => new Uint8Array(length - 1)), /incomplete/);
+  }
+  assert.throws(() => readCatalog(new Uint8Array(40), inflate));
+});
+
+const number = (n: number): number[] => (n < 128 ? [n] : [(n % 128) | 128, ...number(Math.floor(n / 128))]);
+/** An index file from its numbered columns. */
+function index(kind: number, columns: [number, number[]][]): Uint8Array {
+  const body = Uint8Array.from(columns.flatMap(([tag, data]) => [...number(tag), ...number(data.length), ...data]));
+  const packed = zstdCompressSync(body), file = new Uint8Array(20 + packed.length), view = new DataView(file.buffer);
+  view.setUint32(0, 0x4945534f, true);
+  view.setUint16(4, 7, true);
+  view.setUint16(6, kind, true);
+  view.setInt32(12, 450000000, true);
+  view.setUint32(16, body.length, true);
+  file.set(packed, 20);
+  return file;
+}
+
+test('indexes may grow columns and classes', () => {
+  const place: [number, number[]][] = [[3, [3, 78, 101, 119]], [5, [1]], [7, [0]], [9, number(2000)], [11, [0]], [13, [0]], [15, [0]], [17, [0]], [19, [14]]];
+  assert.ok(classes.length < 2000);
+  // Column numbers that only a chart frame knows are new here.
+  for (const id of [10, 12, 40]) {
+    const [found] = readNames(index(1, [...place, [id * 2, [1, 2]]]), inflate);
+    assert.equal(found!.type, 'osea:Unknown-2000');
+    assert.equal(found!.object, 'n7');
+    assert.throws(() => readNames(index(1, [...place, [id * 2 + 1, [1, 2]]]), inflate), /newer reader/);
+  }
+  for (const id of [11, 12, 40]) {
+    assert.equal(readWaterways(index(2, [[id * 2, [1, 2]]]), inflate).edges.length, 0);
+    assert.throws(() => readWaterways(index(2, [[id * 2 + 1, [1, 2]]]), inflate), /newer reader/);
+  }
+});
+
+test('counts every row of a waterway index', () => {
+  // A small file must not expand into millions of objects.
+  const many = 1000001, zeros = (n: number): number[] => new Array<number>(n).fill(0);
+  assert.throws(() => readWaterways(index(2, [[5, zeros(many)], [7, zeros(many)]]), inflate), /expanded metadata limit/);
 });
 
 test('rejects damaged files', () => {

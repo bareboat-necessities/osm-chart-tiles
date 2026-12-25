@@ -222,7 +222,10 @@ int main(int argc, char **argv) try {
   Query layered = core;
   layered.layers = layerBit(Layer::KAids);
   check(read(t, layered, [](Feature &&) {}).blocks == 0);
-  layered.layers |= layerBit(Layer::KLand);
+  // Without any layer not even the shared surface is needed.
+  layered.layers = 0;
+  check(read(t, layered, [](Feature &&) {}).blocks == 0);
+  layered.layers = layerBit(Layer::KAids) | layerBit(Layer::KLand);
   check(read(t, layered, [](Feature &&) {}).features == 1);
   // The tile lies on the far side of a query that crosses the antimeridian.
   Query crossing = core;
@@ -251,6 +254,24 @@ int main(int argc, char **argv) try {
     // Without a name for the class, its block is the only guide to its layer.
     layered.layers = 1u << 30;
     check(read(t, layered, [](Feature &&) {}).features == 1);
+  }
+  {
+    // A block has to say what it holds, and OSM numbers stay in range.
+    auto broken = plain;
+    broken.layers = 0;
+    rejects(broken);
+    const uint64_t far = zig(INT64_MAX / 2);
+    broken = plain;
+    broken.rows.set(Numbers, {far});
+    broken.rows.set(Links, {1, code(vocabulary::Association::KOsea_coLocated), 0, 4 << 2 | 0, far});
+    accepts(broken);
+    broken.rows.set(Links, {1, code(vocabulary::Association::KOsea_coLocated), 0, 4 << 2 | 0, zig(1)});
+    accepts(broken);
+    broken.rows.set(Numbers, {zig(-1)});
+    rejects(broken);
+    broken.rows.set(Numbers, {zig(5)});
+    broken.rows.set(Links, {1, code(vocabulary::Association::KOsea_coLocated), 0, 4 << 2 | 0, zig(-6)});
+    rejects(broken);
   }
   plain.write(t);
   {

@@ -3,6 +3,7 @@
 #include <fstream>
 #include <iostream>
 #include <osea/index.hpp>
+#include <set>
 // The files in tests/vectors belong to published format 7. Every later reader,
 // in any language, has to decode them into the same rows.
 using namespace osea;
@@ -12,7 +13,7 @@ int main(int argc, char **argv) try {
   const bool write = argc == 3 && argv[2] == std::string_view("--write");
   if (argc != 2 && !write) throw std::runtime_error("vector-tests DIRECTORY [--write]");
   const std::filesystem::path dir = argv[1];
-  unsigned files = 0;
+  std::set<std::string> seen;
   auto compare = [&](const std::string &name, const std::vector<Json> &rows) {
     const auto path = dir / (name + ".jsonl");
     if (write && !std::filesystem::exists(path)) {
@@ -23,7 +24,7 @@ int main(int argc, char **argv) try {
     std::vector<Json> expected;
     for (std::string line; std::getline(in, line);) expected.push_back(Json::parse(line));
     if (expected != rows) throw std::runtime_error("different rows in " + name);
-    ++files;
+    seen.insert(name + ".jsonl");
   };
   for (auto &entry : std::filesystem::directory_iterator(dir)) {
     const auto file = entry.path();
@@ -53,7 +54,10 @@ int main(int argc, char **argv) try {
       compare(stem + ".waterways", {{{"nodes", graph.nodes()}, {"edges", graph.edges()}}});
     }
   }
-  if (files < 8) throw std::runtime_error("missing vectors");
+  for (auto &entry : std::filesystem::directory_iterator(dir))
+    if (const auto name = entry.path().filename().string(); name.ends_with(".jsonl") && !seen.contains(name))
+      throw std::runtime_error("no vector for " + name);
+  if (seen.size() < 9) throw std::runtime_error("missing vectors");
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';
   return 1;

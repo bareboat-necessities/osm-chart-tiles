@@ -119,7 +119,7 @@ inventory_of() {
         {generation, releases: ([.assets | to_entries[] |
             need((.value.square | type=="string" and test("^[ns][0-9]+-[ew][0-9]+$")) and
                  (.value.sha256 | type=="string" and test("^[a-f0-9]{64}$")) and
-                 (.key as $key | .value.sha256 as $sha | ["pack","depth","names","waterways"] | any($sha+"."+. == $key));
+                 .key[:65] == .value.sha256+"." and (.key[65:] | test("^[a-z0-9.]+$"));
                  "Unexpected file in the sealed catalog")] | group_by(.value.square) |
             map({key:("tiles-"+$market+"-v7-"+.[0].value.square),
                  value:(map(.key as $name | {key, value:{url:($charts+.value.square+"/"+$name), sha256:.value.sha256, bytes:.value.bytes}}) | from_entries)}) |
@@ -391,6 +391,13 @@ publication_baseline() {
         public_inventory "$state/active.json" || return 1
         # The record is written first, so an interrupted publication can leave
         # the client catalog of the previous build. Keep every file of both.
+        # The first publication of a market can stop before it has either.
+        if jq -e 'has("charts.json.zst")|not' "$state/assets/$catalog_tag" >/dev/null; then
+            echo "Completing an interrupted first publication" >&2
+            catalog_references "$state/active.json" > "$state/live" || return 1
+            check_coverage "$state/active.json" "$1"
+            return
+        fi
         retry download_asset "$catalog_tag" charts.json.zst "$state/active.zst"
         sha=$(hash_file "$state/active.zst")
         matches "$catalog_tag" "$sha.charts.json.zst" "$sha" || return 1

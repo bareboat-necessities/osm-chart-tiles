@@ -322,6 +322,18 @@ reject check_coverage "$state/active.json" "$root/lost-source.json"
 state=$root/restart
 open_release "$catalog_tag" create
 publication_baseline "$root/work/catalog.json"
+(
+    # Stop between the two pointers. The market has never had a client catalog.
+    eval "$(declare -f write_asset | sed '1s/write_asset/write_one/')"
+    write_asset() { [[ $2 != */charts.json.zst ]] || exit 77; write_one "$@"; }
+    publish_snapshot "$root/result"
+) && exit 1 || [[ $? == 77 ]]
+[[ -f $remote/$catalog_tag/catalog.json && ! -f $remote/$catalog_tag/charts.json.zst ]]
+state=$root/resumed
+mkdir -p "$state/prior"
+open_release "$catalog_tag" create
+publication_baseline "$root/work/catalog.json"
+jq -e --arg tag "$catalog_tag" '[.[$tag]|keys[]|endswith(".catalog.json")]==[true]' "$state/live" >/dev/null
 publish_snapshot "$root/result"
 [[ $(tail -2 "$root/uploads" | paste -sd' ') == "$catalog_tag/catalog.json $catalog_tag/charts.json.zst" ]]
 [[ $(grep -Ec '\.(pack|names|waterways)$' "$root/uploads") == $(jq '.assets|length' "$index") ]]
@@ -332,7 +344,10 @@ rm "$root/uploads"
 sealed=$root/result/charts.json.zst
 "$charts" "$sealed" --verify
 for view in "--scale 350000" "--scale 5000 --features-only"; do
-    cmp <("$charts" "$index" $view --dump 2>/dev/null) <("$charts" "$sealed" $view --dump 2>/dev/null)
+    "$charts" "$index" $view --dump > "$root/plain-view" 2>/dev/null
+    "$charts" "$sealed" $view --dump > "$root/sealed-view" 2>/dev/null
+    [[ -s $root/plain-view ]]
+    cmp "$root/plain-view" "$root/sealed-view"
 done
 [[ $(stat -c%s "$sealed") -lt $(($(stat -c%s "$index") / 2)) ]]
 zstd -dcq "$sealed" | jq -e --slurpfile full "$index" '
@@ -347,6 +362,14 @@ zstd -dcq "$root/partial/charts.json.zst" | jq -e '.progress=={complete:false}' 
 # Search and navigate without opening a chart.
 "$charts" "$sealed" --find "test sea" | jq -se '.[0].names[0]=="Test Sea" and .[0].type=="SeaAreaNamedWaterArea"' >/dev/null
 "$charts" "$sealed" --find "WEST li" --near 4 52 | jq -se 'length>0 and .[0].names[0]=="West Light" and .[0].object=="n8101" and .[0].type=="Landmark"' >/dev/null
+reject "$charts" "$sealed" --find "WEST li" --near 4 52 extra
+reject "$charts" "$sealed" --route 4 52 4.1 52 --vessel 1 1 1 1 extra
+# Search and routing check the digest of every index they open.
+name=$(find "$root/result" -name '*.names' | head -1)
+cp "$name" "$root/names"
+printf x >> "$name"
+reject "$charts" "$sealed" --find "WEST li"
+mv "$root/names" "$name"
 "$charts" "$sealed" --route 4.15 52.13 4.32 52.18 |
     jq -e '.metres>14000 and .metres<16000 and .locks==0 and ([.legs[][1]]|unique|index("River"))!=null and (.points|first==[4.15,52.13])' >/dev/null
 reject "$charts" "$sealed" --route 4.15 52.13 4.355 52.12

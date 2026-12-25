@@ -46,7 +46,8 @@ void clientCatalog(const File &index, const File &out, const File &key) {
                     "attribution", "coverage", "sourceCatalogSHA256", "sourceCellCount", "hydrography", "targetFC",
                     "fcVerified", "mapping", "scamin", "maxLatitude", "detailSurface", "broadSurface"})
     if (record.contains(name)) cat[name] = record.at(name);
-  for (const auto &[name, source] : record.value("sourceInventory", J::object()).items())
+  const auto inventory = record.value("sourceInventory", J::object());
+  for (const auto &[name, source] : inventory.items())
     if (source.contains("date")) cat["sourceDates"][name] = source.at("date");
   // A client can use an unfinished release, but must not take it for a whole region.
   if (!record.value("progress", J::object()).value("complete", true)) cat["progress"] = {{"complete", false}};

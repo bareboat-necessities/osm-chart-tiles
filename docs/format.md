@@ -14,7 +14,7 @@ The files below are little endian. Coordinates are signed WGS84 longitude and la
 
 ## Catalog
 
-`charts.json.zst` in `tiles-<market>-catalog-v7` is the entry point for `europe`, `australia` and `japan`. The same release keeps every version as `<sha256>.charts.json.zst`. The file is one Zstandard frame of JSON. `format` and `schema` equal 7. The [band definitions](../README.md#what-is-available) give exclusive lower display denominators in `above`.
+`charts.json.zst` in `tiles-<market>-catalog-v7` is the entry point for `europe`, `australia` and `japan`. The same release keeps recent versions as `<sha256>.charts.json.zst`. The file is one Zstandard frame of JSON. `format` and `schema` equal 7. The [band definitions](../README.md#what-is-available) give exclusive lower display denominators in `above`.
 
 | Field | Meaning |
 |---|---|
@@ -160,7 +160,7 @@ A new vertex is a step from the last vertex in grid cells. Round a value to its 
 
 **Keep mask.** The mask has one bit for each original vertex of the surface, lowest bit first, geometry before real edges. Approach keeps the marked vertices. Harbor uses all. An empty mask keeps everything.
 
-**Anchors.** Form 0 has no anchor, form 1 uses the first vertex, and form 2 adds signed steps of 10 units to the first vertex.
+**Anchors.** Form 0 has no anchor, form 1 uses the first vertex, and form 2 adds signed steps of 10 units to the first vertex, which is first rounded to that grid like a path vertex.
 
 ## Vocabulary
 

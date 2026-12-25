@@ -78,7 +78,7 @@ static Point position(double lon, double lat) {
 // Answer a question from the indexes beside the charts.
 static int search(const Catalog &catalog, const std::string &text, std::optional<Point> near) {
   NameIndex index;
-  for (auto &a : catalog.assets("names")) index.add(a.file);
+  for (auto &a : catalog.assets("names")) index.add(a.file, a.sha256);
   for (auto *p : index.search(text, 20, near))
     std::cout << Json{{"names", p->names}, {"type", p->type}, {"object", p->object}, {"scale", p->scale},
                       {"position", {p->position.lonE7 / 1e7, p->position.latE7 / 1e7}}}.dump() << '\n';
@@ -87,7 +87,7 @@ static int search(const Catalog &catalog, const std::string &text, std::optional
 }
 static int navigate(const Catalog &catalog, Point from, Point to, const Vessel &vessel) {
   WaterwayGraph graph;
-  for (auto &a : catalog.assets("waterways")) graph.add(a.file);
+  for (auto &a : catalog.assets("waterways")) graph.add(a.file, a.sha256);
   std::cerr << graph.nodes() << " junctions, " << graph.edges() << " waterways\n";
   const auto route = graph.route(from, to, vessel);
   if (!route) throw std::runtime_error("no waterway connects these positions");
@@ -113,20 +113,27 @@ int main(int argc, char **argv) try {
   if (argc > 3 && (argv[2] == std::string_view("--find") || argv[2] == std::string_view("--route"))) {
     const bool find = argv[2] == std::string_view("--find");
     std::vector<std::string> args(argv + 3, argv + argc);
+    size_t used = find ? 1 : 0;
     auto numbers = [&](size_t at, const char *option, size_t count) {
       std::vector<double> values;
       if (args.size() == at) return values;
       const size_t skip = *option ? 1 : 0;
       if (args.size() - at < count + skip || (skip && args[at] != option)) throw std::runtime_error("unknown option");
       for (size_t i = 0; i < count; ++i) values.push_back(numeric<double>(args[at + skip + i]));
+      used = at + skip + count;
       return values;
+    };
+    auto complete = [&] {
+      if (used != args.size()) throw std::runtime_error("unknown option");
     };
     const auto catalog = Catalog::open(argv[1]);
     if (find) {
       const auto near = numbers(1, "--near", 2);
+      complete();
       return search(catalog, args[0], near.empty() ? std::nullopt : std::optional(position(near[0], near[1])));
     }
     const auto ends = numbers(0, "", 4), size = numbers(4, "--vessel", 4);
+    complete();
     Vessel vessel;
     if (!size.empty()) vessel = {size[0], size[1], size[2], size[3]};
     return navigate(catalog, position(ends[0], ends[1]), position(ends[2], ends[3]), vessel);
