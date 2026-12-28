@@ -141,32 +141,9 @@ void thin(const vector<Point> &in, size_t a, size_t b, vector<Point> &out) {
   }
 }
 
-Bytes nameFile(const map<string, SquareIndex::Named> &named, Box region) {
+using NameRow = pair<const string *, const SquareIndex::Named *>;
+Bytes nameFile(std::span<const NameRow> rows, Box region) {
   enum { Counts = 2, Names, Classes, X, Y, Scales, Kinds, Numbers };
-  using Row = pair<const string *, const SquareIndex::Named *>;
-  vector<Row> rows;
-  // A long river has hundreds of parts with one name, and a bridge can have a
-  // node for every span. Keep the most prominent within half a degree or a
-  // kilometre. Places that share a name further apart stay separate results.
-  for (const auto &[object, n] : named)
-    if (n.owned) rows.push_back({&object, &n});
-  std::ranges::stable_sort(rows, std::greater{}, [](const Row &r) { return r.second->scale; });
-  map<pair<string, string>, vector<Point>> seen;
-  std::erase_if(rows, [&](const Row &r) {
-    const auto &n = *r.second;
-    const int reach = waterway(n.type) ? 5000000 : 100000;
-    auto &others = seen[{n.type, n.names.front()}];
-    if (std::ranges::any_of(others, [&](Point p) {
-          return std::abs(p.lonE7 - n.position.lonE7) < reach && std::abs(p.latE7 - n.position.latE7) < reach;
-        }))
-      return true;
-    others.push_back(n.position);
-    return false;
-  });
-  auto place = [](const Row &r) {
-    return std::tuple(r.second->position.lonE7 / cellRim, r.second->position.latE7 / cellRim, r.second->type, *r.first);
-  };
-  std::ranges::sort(rows, {}, place);
   Writer w;
   int64_t expected = 0;
   std::array<int64_t, 3> ids{};
@@ -194,7 +171,53 @@ Bytes nameFile(const map<string, SquareIndex::Named> &named, Box region) {
     w.delta(Numbers, number - ids[kind]);
     ids[kind] = number;
   }
-  return rows.empty() ? Bytes{} : w.file(1, region);
+  return w.file(1, region);
+}
+
+void writeNames(const map<string, SquareIndex::Named> &named, Box region, const auto &put) {
+  vector<NameRow> rows;
+  // A long river has hundreds of parts with one name, and a bridge can have a
+  // node for every span. Keep the most prominent within half a degree or a
+  // kilometre. Places that share a name further apart stay separate results.
+  for (const auto &[object, n] : named)
+    if (n.owned) rows.push_back({&object, &n});
+  std::ranges::stable_sort(rows, std::greater{}, [](const NameRow &r) { return r.second->scale; });
+  map<pair<string, string>, vector<Point>> seen;
+  std::erase_if(rows, [&](const NameRow &r) {
+    const auto &n = *r.second;
+    const int reach = waterway(n.type) ? 5000000 : 100000;
+    auto &others = seen[{n.type, n.names.front()}];
+    if (std::ranges::any_of(others, [&](Point p) {
+          return std::abs(p.lonE7 - n.position.lonE7) < reach && std::abs(p.latE7 - n.position.latE7) < reach;
+        }))
+      return true;
+    others.push_back(n.position);
+    return false;
+  });
+  auto place = [](const NameRow &r) {
+    return std::tuple(r.second->position.lonE7 / cellRim, r.second->position.latE7 / cellRim, r.second->type, *r.first);
+  };
+  std::ranges::sort(rows, {}, place);
+
+  // Deduplicate across the whole square before partitioning. Charge a
+  // conservative 128 bytes per Place and 40 per string (pool entry and
+  // reference), even for shared strings. This bounds both decoded bytes
+  // and item count independently of the build host's standard library.
+  constexpr size_t limit = osea::Limits{}.surfaceBytes;
+  size_t start = 0, used = 0;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    const auto &n = *rows[i].second;
+    size_t cost = 128 + 40 + n.type.size();
+    for (const auto &name : n.names) cost += 40 + name.size();
+    check(cost <= limit, "oversize place in name index");
+    if (used + cost > limit) {
+      put("names", nameFile(std::span(rows).subspan(start, i - start), region));
+      start = i;
+      used = 0;
+    }
+    used += cost;
+  }
+  if (start < rows.size()) put("names", nameFile(std::span(rows).subspan(start), region));
 }
 
 struct Network {
@@ -437,7 +460,7 @@ void SquareIndex::write(J &manifest, const File &out, Box region) {
     manifest["assets"][name] = {{"kind", kind}, {"square", square}, {"sha256", digest}, {"bytes", data.size()},
                                 {"url", str(manifest.at("releases"), "charts") + square + "/" + name}};
   };
-  put("names", nameFile(named, region));
+  writeNames(named, region, put);
   Network network(std::move(ways));
   network.restrict(obstacles);
   put("waterways", network.file(region));
