@@ -9,7 +9,7 @@ The files below are little endian. Coordinates are signed WGS84 longitude and la
 | `charts.json.zst` | Client catalog of one market |
 | `<sha256>.pack` | Slices of one scale group in one 15° square |
 | `<sha256>.depth` | Depth companions of one 15° square |
-| `<sha256>.names` | Search index of one 15° square |
+| `<sha256>.names` | Search index part for one 15° square |
 | `<sha256>.waterways` | Waterway graph of one 15° square |
 
 ## Catalog
@@ -167,6 +167,8 @@ A new vertex is a step from the last vertex in grid cells. Round a value to its 
 [`schema/vocabulary.json`](../schema/vocabulary.json) is the source of all numbers. [`tools/vocabulary.py`](../tools/vocabulary.py) writes the tables for C++ and TypeScript, and CI checks that they agree. Numbers are only ever added. The dictionary is fixed for format 7.
 
 ## Indexes
+
+Dense squares can have multiple `.names` assets. Load every matching asset with the same name index. Each file has its own string pool and starts its coordinate deltas at the square origin. The generator removes duplicate hits across the whole square before writing the parts.
 
 Both indexes start with a 20-byte header: ASCII `OSEI`, version 7 as u16, kind as u16, the west and south of the square as i32 and the decoded size as u32. One Zstandard frame without the dictionary follows. It holds columns as above, with these IDs. Positions are signed steps of 10 units.
 

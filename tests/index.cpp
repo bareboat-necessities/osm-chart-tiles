@@ -250,6 +250,35 @@ int main(int argc, char **argv) try {
     refuse([](std::string &s) { s[8] ^= 1; }, kind);
   }
   check(graph.nodes() == nodes);
+
+  // A dense square must keep its aliases, object IDs and positions when
+  // the sorted names no longer fit in one reader frame.
+  chart::SquareIndex dense;
+  constexpr int count = 11000;
+  for (int i = 0; i < count; ++i) {
+    auto &place = dense.named["n" + std::to_string(i)];
+    place.owned = true;
+    place.type = "Berth";
+    place.position = {i * 1000, 500000000};
+    place.names.push_back("Berth " + std::to_string(i));
+    for (int j = 0; j < 7; ++j)
+      place.names.emplace_back(190, char('a' + j));
+  }
+  manifest["assets"].clear();
+  dense.write(manifest, dir, {0, 45, 15, 60});
+  check(manifest.at("assets").size() > 1);
+  NameIndex joined;
+  for (const auto &[name, a] : manifest.at("assets").items()) {
+    check(a.at("kind") == "names" && a.at("square") == "n45-e0");
+    joined.add(dir / name, a.at("sha256").get<std::string>());
+  }
+  check(joined.places().size() == count);
+  for (const auto &p : joined.places()) {
+    const auto &expected = dense.named.at(p.object);
+    check(p.names == expected.names && p.position == expected.position && p.type == expected.type);
+    dense.named.erase(p.object);
+  }
+  check(dense.named.empty());
   std::filesystem::remove_all(dir);
   return 0;
 } catch (const std::exception &e) {
