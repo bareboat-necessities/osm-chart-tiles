@@ -6,10 +6,17 @@ jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.
     --slurpfile areas config/inland-destinations.json '
     ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | range($a;$b) as $x | [$x,$y] | tostring] | INDEX(.)) as $shore |
     ([.[][]|tostring]|INDEX(.)) as $cuts |
-    (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
-    (.inland|length)==44 and (.interior|length)==3633 and
-    ([.[][]]|unique|length)==4417 and
-    ([.interior[] | select($shore[tostring]!=null)]|length)==757 and
+    (.DEU|length)==171 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
+    (.inland|length)==44 and (.interior|length)==3623 and
+    ([.[][]]|unique|length)==4393 and
+    ([.interior[] | select($shore[tostring]!=null)]|length)==754 and
+    # Port and inland controls remain distinct from the offshore overview.
+    # Use longitude and latitude so west-of-Greenwich cells round down.
+    all([[-2.29,53.47],[-6.26,53.35],[9.99,53.55],[10.01,53.53],[8.80,53.08],
+         [10.69,53.87],[13.39,52.52],[6.75,51.45],[4.35,50.86],[3.74,51.06],
+         [3.22,51.21],[-6.01,37.37],[12.47,41.89],[20.45,44.82],[23.76,61.5]][];
+        map(.*4|floor) as [$x,$y] | $cuts[[$x,$y]|tostring]==null and
+        any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
     # Gdańsk approaches, lower Vistula, Warsaw, Giżycko and Mikołajki.
     all([[75,219],[75,215],[84,208],[87,216],[86,215]][]; . as [$x,$y] |
         $cuts[tostring]==null and any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
