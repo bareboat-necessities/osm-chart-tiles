@@ -53,9 +53,11 @@ install_runtime absent
 # A worker unpacks the libraries of the compiler instead of installing them.
 program=$(command -v jq)
 dpkg-query() { echo 'libgeos 1'; }
-TMPDIR=$root bundle_runtime "$program" bundle.tar.zst
+printf 'fixture database' > proj.db
+TMPDIR=$root bundle_runtime "$program" bundle.tar.zst proj.db
 mkdir libraries
 zstd -dcq bundle.tar.zst | tar -C libraries -x
+cmp proj.db libraries/proj.db
 [[ $(cat libraries/packages) == 'libgeos 1' ]]
 [[ -f $(echo libraries/libjq.so.*) && ! -L $(echo libraries/libjq.so.*) ]]
 if ls libraries | grep -E '^(libc|libm|ld-linux.*)\.so'; then exit 1; fi

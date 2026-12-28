@@ -40,10 +40,12 @@ seed_archives() {
 # install packages. The C library itself always comes from the worker, and the
 # package versions identify the build in tools/cell-cache.sh.
 bundle_runtime() {
-    local program=$1 bundle=$2 dir
+    local program=$1 bundle=$2 proj_db=$3 dir
     dir=$(mktemp -d)
     ldd "$program" | awk '$2 == "=>" && $3 ~ /^\// {print $3}' |
         grep -vE '/(ld-linux[^/]*|lib(c|m|dl|rt|pthread|resolv|util))\.so' | xargs cp -Lt "$dir"
+    # ldd finds libproj, but GDAL also needs its matching CRS database.
+    cp "$proj_db" "$dir/proj.db"
     dpkg-query -W 'libgeos*' 'libgdal*' 'libzstd*' > "$dir/packages"
     tar -C "$dir" -c . | zstd -T0 -6 -q -f -o "$bundle"
     rm -r "$dir"

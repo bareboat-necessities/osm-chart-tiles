@@ -27,6 +27,6 @@ cmake --build build --parallel "$(nproc --all)" "${targets[@]}"
 install -m 755 build/generator/{osea-translate,osea-bathymetry,osea-helgoland} .
 install -m 755 build/osea-source-inspect ./osea-inspect
 install -m 755 build/osea-inspect ./public-inspect
-bundle_runtime ./osea-translate runtime.tar.zst
+bundle_runtime ./osea-translate runtime.tar.zst /usr/share/proj/proj.db
 bash tools/check-native.sh ./osea-translate ./osea-inspect
 echo "OSEA_TRANSLATE=$PWD/osea-translate" >> "$GITHUB_ENV"

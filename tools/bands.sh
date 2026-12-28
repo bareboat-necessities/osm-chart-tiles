@@ -109,6 +109,9 @@ part)
     wait "$runtime"
     wait "$packs"
     echo "All inputs ready at ${SECONDS}s"
+    # Runtime setup runs in the background. Set the data path here, leaving
+    # the default search path intact when packages were installed instead.
+    if [[ -s runtime/proj.db ]]; then export PROJ_DATA="$PWD/runtime"; fi
     "$exe" bands band-input cache result 4 "$2" "$parts"
     jq -r --slurpfile live band-input/reuse.json '
         .assets | to_entries[] | select(.value == $live[0][.key]) | .key
