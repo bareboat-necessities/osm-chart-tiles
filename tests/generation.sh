@@ -7,9 +7,12 @@ jq -e --slurpfile coast config/coast-grid.json --slurpfile grid config/coverage.
     ([$coast[0].coverage[][1][] | . as [$y,$a,$b] | range($a;$b) as $x | [$x,$y] | tostring] | INDEX(.)) as $shore |
     ([.[][]|tostring]|INDEX(.)) as $cuts |
     (.DEU|length)==185 and (.RUS|length)==555 and all(.RUS[]; .[0]>=180) and
-    (.inland|length)==44 and (.interior|length)==3668 and
-    ([.[][]]|unique|length)==4452 and
-    ([.interior[] | select($shore[tostring]!=null)]|length)==763 and
+    (.inland|length)==44 and (.interior|length)==3633 and
+    ([.[][]]|unique|length)==4417 and
+    ([.interior[] | select($shore[tostring]!=null)]|length)==757 and
+    # Gdańsk approaches, lower Vistula, Warsaw, Giżycko and Mikołajki.
+    all([[75,219],[75,215],[84,208],[87,216],[86,215]][]; . as [$x,$y] |
+        $cuts[tostring]==null and any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
     # The Oslofjord comparison crosses the eastern shore at 10.75 E.
     all([[42,237],[43,237],[42,238],[43,238]][]; . as [$x,$y] |
         $cuts[tostring]==null and any($grid[0][$y|tostring][]; .[0]<=$x and $x<=.[1])) and
