@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Keep reviewed depth inputs in a private registry, independent of their servers.
 
 restore preloads the generator's cache. Any miss or failure leaves the original

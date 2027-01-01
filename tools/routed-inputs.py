@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Fetch only the routed cells that a regional worker needs.
 
 A routed extract is one large archive for all of its regions. Storage serves

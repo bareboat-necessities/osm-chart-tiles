@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """A worker reads a few cells of a large archive and rejects anything unexpected."""
 import contextlib
 import importlib.util

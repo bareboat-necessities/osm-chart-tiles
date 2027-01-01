@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Historical research survey referenced to NN. Export only for opt-in evaluation.
 #include <osea/hydro.hpp>
 #include <fstream>

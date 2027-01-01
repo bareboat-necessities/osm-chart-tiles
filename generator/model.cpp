@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "buildings.hpp"
 #include "native.hpp"
 #include <charconv>

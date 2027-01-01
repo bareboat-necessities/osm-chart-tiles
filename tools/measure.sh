@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 set -euo pipefail
 # Separate reader process for independent RSS. Cold is advisory on Linux.
 exe=${OSEA_TRANSLATE:-./osea-translate}

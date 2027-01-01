@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # A single trusted coordinator consumes data only. Run from repository root.
 set -euo pipefail
 source tools/actions.sh

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "shore_index.hpp"
 #include <mutex>
 #include <numeric>

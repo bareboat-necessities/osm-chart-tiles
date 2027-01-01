@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 include(CMakeFindDependencyMacro)
 find_dependency(nlohmann_json 3.10)
 find_dependency(PkgConfig)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "geography.hpp"
 #include "pipeline.hpp"
 #include <gdal.h>

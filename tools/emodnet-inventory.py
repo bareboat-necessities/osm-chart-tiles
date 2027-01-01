@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Intersect EMODnet HR footprints with retained physical OSEA detail cells.
 
 This is a review queue. Never infer rights or download archives from WFS links.

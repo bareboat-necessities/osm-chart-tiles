@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "../generator/hydro_attach.hpp"
 // Attach small survey and model layers with the headers of the real sources.
 static Vertex at(const osea::Bounds& b,double x,double y) {

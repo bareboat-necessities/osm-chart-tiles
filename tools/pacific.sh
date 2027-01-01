@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Independent country snapshots. Only complete, verified catalogs can be published.
 set -euo pipefail
 case "$1" in australia|japan) export OSEA_MARKET=$1 ;; *) exit 2 ;; esac

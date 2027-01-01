@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Non-navigational research only. This executable deliberately has no chart writer.
 #include <osea/hydro.hpp>
 #include <openssl/evp.h>

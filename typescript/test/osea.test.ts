@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Decode the same vectors as the C++ reader. Run with: node --test "typescript/test/*.ts"
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Local tag-scoped release API with paginated inventories.
 state=$root/state
 remote=$root/remote

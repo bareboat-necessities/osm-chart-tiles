@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Offline refresh tool. Build with GDAL and nlohmann/json (see README).
 #include <algorithm>
 #include <array>

@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Ubuntu 24.04 Actions runners. Compile once and share within this run.
 set -euo pipefail
 source tools/ubuntu.sh

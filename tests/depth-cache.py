@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Private copies must save downloads without ever weakening the source checks."""
 import hashlib
 import importlib.util

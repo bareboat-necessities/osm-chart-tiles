@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "../generator/index.hpp"
 #include "../src/columns.hpp"
 #include <osea/index.hpp>

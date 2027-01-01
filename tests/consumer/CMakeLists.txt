@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 cmake_minimum_required(VERSION 3.20)
 project(consumer LANGUAGES CXX)
 find_package(osea 7 CONFIG REQUIRED)

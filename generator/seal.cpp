@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "bands.hpp"
 #include <osea/signature.hpp>
 #include <openssl/pem.h>

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #pragma once
 // Optional. Check who published a catalog. Needs OpenSSL 1.1.1 or newer: link
 // OpenSSL::Crypto. Everything else in OSEA works without it.

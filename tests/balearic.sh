@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Check actual label ownership and scale filtering in the read-only PR pilot.
 set -euo pipefail
 for scale in 100000 250000; do

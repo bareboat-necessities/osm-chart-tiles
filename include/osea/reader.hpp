@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #pragma once
 #include "identity.hpp"
 #include "vocabulary.hpp"

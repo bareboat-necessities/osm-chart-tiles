@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include <osea/reader.hpp>
 #include <algorithm>
 #include <chrono>

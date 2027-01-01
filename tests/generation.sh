@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 source tests/common.sh
 # The original mask excludes no coast-grid cells. The high-resolution
 # mask can also exclude inland cells inside the old one-cell buffer.

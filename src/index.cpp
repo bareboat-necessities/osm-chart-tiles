@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "columns.hpp"
 #include <osea/index.hpp>
 #include <queue>

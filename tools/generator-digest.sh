@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Digest of the generator code that shapes European tiles. The European plan
 # records it, so a code change rebuilds every region. The paths follow the
 # push filter of Coastal Europe. Keep the two lists in step.

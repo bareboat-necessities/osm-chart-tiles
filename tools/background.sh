@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Run a command while later steps of the same job continue, then collect it.
 # usage: background.sh start command... | background.sh wait
 set -euo pipefail

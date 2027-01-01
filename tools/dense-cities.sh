@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Optional maintainer command. The normal build reads the checked-in .inc.
 # Run at the repository root with GDAL's ogr2ogr, jq and the geography cache.
 source tools/sources.sh
@@ -9,6 +10,7 @@ mkdir -p "$cache"
 file=$(realpath "$cache")/${url##*/}
 fetch "$url" "$file" "$hash" 16777216
 cat <<'HEADER'
+// Copyright (c) 2026 Mikhail Grushinskiy
 #pragma once
 #include <string_view>
 #include <utility>

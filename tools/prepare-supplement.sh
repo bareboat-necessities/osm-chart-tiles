@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Prepare a dependency-complete regional supplement from a dated OSM planet
 # PBF. Run where bulk snapshots and temporary disk are available.
 set -euo pipefail

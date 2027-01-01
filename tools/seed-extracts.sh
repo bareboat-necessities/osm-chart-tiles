@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Run a step of tools/extract-cache.py for every market in plans/.
 set -euo pipefail
 # A gap in one market must not keep the others from recording their day.

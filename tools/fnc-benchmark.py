@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Run with python tools/fnc-benchmark.py catalog.json fnc-de.zip fnc-nl.zip (Shapely 2)."""
 import json
 import struct

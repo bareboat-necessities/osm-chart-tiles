@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 source tests/common.sh
 source tools/release.sh
 setup '[0,0,0.5,0.25]' -1 -1 1 0.125

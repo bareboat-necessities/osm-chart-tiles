@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "frame.hpp"
 #include "../src/columns.hpp"
 #include <unordered_set>

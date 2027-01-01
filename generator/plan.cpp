@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "pipeline.hpp"
 #include <ctime>
 #include <iomanip>
