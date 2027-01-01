@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Check the executable header before ldd, tests or generation can run it.
 set -euo pipefail
 export LC_ALL=C

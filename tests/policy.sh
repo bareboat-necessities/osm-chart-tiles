@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 source tests/common.sh
 "$exe" classify <<'EOF' | jq -se '
   .[0]==["osea:Mooring"] and .[1]==["MooringBuoy"] and .[2]==["Dolphin"] and

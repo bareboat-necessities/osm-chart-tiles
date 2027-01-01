@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Offline S-57 engineering import. Never publishes source data.
 #include <osea/hydro.hpp>
 #include <gdal_priv.h>

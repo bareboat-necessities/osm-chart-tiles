@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Acquire and freeze upstream inputs. The translator only consumes local locks.
 set -euo pipefail
 config=${OSEA_CONFIG:-config}

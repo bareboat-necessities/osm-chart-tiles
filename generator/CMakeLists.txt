@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
 find_package(ZLIB REQUIRED)

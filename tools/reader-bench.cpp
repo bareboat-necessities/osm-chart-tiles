@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Standalone Linux/glibc probe. Link the same source against each pinned
 // reader. Time and C++ memory accounting exclude catalog parsing and visits.
 #include <algorithm>

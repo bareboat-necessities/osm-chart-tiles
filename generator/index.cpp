@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "index.hpp"
 #include "frame.hpp"
 #include <osea/index.hpp>

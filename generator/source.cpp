@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "source.hpp"
 #include "../src/columns.hpp"
 namespace osea::source {

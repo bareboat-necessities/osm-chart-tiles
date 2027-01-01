@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Single trusted writer. Only the catalog pointer is mutable.
 set -euo pipefail
 repo=bareboat-necessities/osm-chart-tiles

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Acquire only pinned inputs. The NetCDF history includes a server timestamp,
 so hash the elevation plane in north-first little-endian order after checking
 its spatial reference, sign, units and grid alignment.

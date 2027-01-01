@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Reader for OSEA 7 chart slices and index files. It has no dependencies and
 // runs in browsers, workers and Node. The caller supplies Zstandard, because
 // platforms differ in how they provide it. See docs/format.md.

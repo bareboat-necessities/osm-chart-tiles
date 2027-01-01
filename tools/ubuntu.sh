@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # The native CI jobs use only Ubuntu packages. A runner may have unrelated
 # third-party feeds whose outages should not stop routing an entire region.
 set -euo pipefail

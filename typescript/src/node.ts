@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 import { zstdDecompressSync } from 'node:zlib';
 import type { Inflate } from './osea.ts';
 

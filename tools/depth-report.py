@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Augment CI's verified catalog report with band/source and regional coverage.
 
 A covered chart cell is NOT a depth measurement at the named anchor; inspect

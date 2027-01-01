@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 set -euo pipefail
 export OSEA_TRANSLATE=$1 OSEA_INSPECT=$2
 exe=$1 reader=$2 limits=$3 surface=$4

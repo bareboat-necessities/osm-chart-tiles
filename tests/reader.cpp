@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include <fstream>
 #include <future>
 #include <iostream>

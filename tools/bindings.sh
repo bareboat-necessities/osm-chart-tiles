@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT

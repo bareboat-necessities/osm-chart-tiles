@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "hydro_topology.hpp"
 #include <atomic>
 #include <new>

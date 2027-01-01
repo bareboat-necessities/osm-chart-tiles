@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Only consume earlier production workers on main. Cache misses are normal.
 set -euo pipefail
 repo="repos/$GITHUB_REPOSITORY"

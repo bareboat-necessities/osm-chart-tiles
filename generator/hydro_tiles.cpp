@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Repartition private normalized blocks without touching geographic packs.
 #include <osea/hydro.hpp>
 #include <osea/reader.hpp>

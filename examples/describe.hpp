@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #pragma once
 #include <osea/reader.hpp>
 // The JSON row that osea-inspect prints for one object.

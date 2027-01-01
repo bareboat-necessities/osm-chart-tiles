@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Preload reviewed originals only. The generator rechecks them on every use.
 set -euo pipefail
 set +x

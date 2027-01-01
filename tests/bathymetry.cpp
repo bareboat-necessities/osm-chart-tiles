@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "../generator/hydro_topology.hpp"
 #include <set>
 

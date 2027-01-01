@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """The private extract cache must never change what a build reads."""
 import datetime
 import hashlib

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Discover candidate GA survey records; never authorize or download them.
 
 A place-name query searches the provider's metadata and can return adjacent

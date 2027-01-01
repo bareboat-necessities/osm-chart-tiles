@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Build one immutable working snapshot on read-only runners. Only the
 # final main-branch job may move the public catalog pointer.
 set -euo pipefail

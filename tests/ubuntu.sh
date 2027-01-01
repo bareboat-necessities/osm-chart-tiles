@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 source tools/ubuntu.sh
 root=$(mktemp -d)
 trap 'rm -r "$root"' EXIT

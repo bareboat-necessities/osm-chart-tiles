@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Keep dated Geofabrik extracts in a private registry, independent of their server.
 
 Geofabrik refuses some build machines for a long time. seed stores one day of

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Acquire Dutch source archives for local study. Never publish these files."""
 import datetime
 import hashlib

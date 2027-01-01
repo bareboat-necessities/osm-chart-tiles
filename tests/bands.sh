@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 source tests/common.sh
 charts=$5
 setup '[4.01,52.01,4.49,52.24]' 3 51 4.2 53

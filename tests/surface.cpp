@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 // Generate a tiny synthetic land sheet through the same GDAL driver as OSMSHP.
 #include <gdal.h>
 #include <ogr_api.h>

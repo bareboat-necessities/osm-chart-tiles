@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "native.hpp"
 #include <charconv>
 #include <queue>

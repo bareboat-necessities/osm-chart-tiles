@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "hydro_attach.hpp"
 namespace {
 constexpr auto sha="3979daa7f27f9d303a8cd4aa368c78e7f90c291a8584ba2993740a72639bfea2";

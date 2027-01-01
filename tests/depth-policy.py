@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Mutate a minimal public reference without acquiring any national data."""
 import hashlib
 import json

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include "bands.hpp"
 #include "index.hpp"
 #include <osea/index.hpp>

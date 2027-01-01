@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #include <osea/hydro.hpp>
 using namespace osea::hydro;
 int main() {

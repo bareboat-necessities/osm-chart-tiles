@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Common transport for the producer, fallback routing and chart workers.
 set -euo pipefail
 source tools/release.sh

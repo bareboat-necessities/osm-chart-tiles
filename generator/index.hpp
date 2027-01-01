@@ -1,3 +1,4 @@
+// Copyright (c) 2026 Mikhail Grushinskiy
 #pragma once
 #include "native.hpp"
 #include <osea/vocabulary.hpp>

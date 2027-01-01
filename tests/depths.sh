@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Release a catalog with surveys, models and shared depth files, in the order
 # of the European job.
 source tests/common.sh

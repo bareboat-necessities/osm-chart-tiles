@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Deterministic validation evidence from a verified public catalog.
 set -euo pipefail
 grid=${OSEA_CONFIG:-config}/coverage.json

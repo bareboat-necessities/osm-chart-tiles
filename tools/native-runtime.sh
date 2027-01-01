@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 Mikhail Grushinskiy
 # Read-only workers receive the translator built by their plan job.
 set -euo pipefail
 source tools/ubuntu.sh

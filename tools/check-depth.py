@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """Public supplements may contain only reviewed, region-bound derivatives."""
 import hashlib
 import json

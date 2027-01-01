@@ -1,3 +1,4 @@
+# Copyright (c) 2026 Mikhail Grushinskiy
 """List the depth bytes each source adds per physical band, largest first."""
 import json
 from pathlib import Path
